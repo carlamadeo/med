@@ -9,13 +9,11 @@ export type {AnalysisProgress} from '@workers/protocol';
 const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 
 async function runWorkerTask<Api, Result>(
-    workerUrl: URL,
-    workerName: string,
+    worker: Worker,
     signal: AbortSignal,
     startupError: string,
     run: (api: Remote<Api>, base: string) => Promise<Result>,
 ): Promise<Result> {
-    const worker = new Worker(workerUrl, {type: 'module', name: workerName});
     const api = wrap<Api>(worker);
     try {
         signal.throwIfAborted();
@@ -62,8 +60,7 @@ export async function analyzePdf(
     if (type !== 'application/pdf') {
         onScan();
         const text = await runWorkerTask<OcrWorkerApi, string>(
-            new URL('../workers/ocr.worker.ts', import.meta.url),
-            'ocr-analysis',
+            new Worker(new URL('../workers/ocr.worker.ts', import.meta.url), {type: 'module', name: 'ocr-analysis'}),
             signal,
             'No pudimos iniciar la lectura de la imagen.',
             (api, base) =>
@@ -75,8 +72,7 @@ export async function analyzePdf(
     }
     let scanned = false;
     return runWorkerTask<PdfWorkerApi, ExtractedFields>(
-        new URL('../workers/pdf.worker.ts', import.meta.url),
-        'pdf-analysis',
+        new Worker(new URL('../workers/pdf.worker.ts', import.meta.url), {type: 'module', name: 'pdf-analysis'}),
         signal,
         'No pudimos iniciar la lectura del PDF.',
         (api, base) =>
