@@ -194,7 +194,7 @@ export function EditorDialog({
     useFocusTrap(dialogRef, isEditorOpen.value);
 
     const applyAllSuggestions = () => {
-        for (const name of ['date', 'types', 'doctor', 'title'] as const) {
+        for (const name of ['date', 'types', 'doctor'] as const) {
             const val = candidates[name];
             if (val) applySuggestion(name, val);
         }
@@ -211,12 +211,7 @@ export function EditorDialog({
                 if (busy || operationBusy) event.preventDefault();
             }}
         >
-            <form ref={formRef} id="editor-form" onInput={(event) => {
-                const name = (event.target as HTMLInputElement).name;
-                if (name === 'date' || name === 'types' || name === 'doctor' || name === 'title') {
-                    // suggested.current.delete(name) - handled by hook
-                }
-            }} onSubmit={handleSubmit}>
+            <form ref={formRef} id="editor-form" onSubmit={handleSubmit}>
                 <div className="editor-content">
                     <fieldset hidden={sessionLost} disabled={busy || operationBusy || sessionLost}
                               style={{border: 0, padding: 0, margin: 0}}>
@@ -356,14 +351,13 @@ export function EditorDialog({
                                     </div>
                                     <p className="hint">Estas sugerencias no se guardan hasta que las aceptes.</p>
                                     <div className="suggestions-grid">
-                                        {(['date', 'types', 'doctor', 'title'] as const).map((name) => {
+                                        {(['date', 'types', 'doctor'] as const).map((name) => {
                                             const value = candidates[name];
                                             if (!value) return null;
                                             const label = {
                                                 date: 'Fecha',
                                                 types: 'Tipos',
-                                                doctor: 'Médico',
-                                                title: 'Título'
+                                                doctor: 'Médico'
                                             }[name];
                                             return (
                                                 <div key={name} className="suggestion-chip">

@@ -327,3 +327,44 @@ it('allows creating and selecting a custom study type', async () => {
     render(null, root);
     root.remove();
 });
+
+it('builds a name from the selected types and preserves a typed name', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const save = vi.fn().mockResolvedValue(undefined);
+    try {
+        await act(() => render(h(EditorDialog, {
+            onClose: () => {}, onSave: save, verifyOwner: async () => true, error: null, busy: false,
+            availableTypes: ['Mamografía', 'Ecografía mamaria', 'Otro']
+        }), root));
+        await act(() => setEditingStudy(null));
+        const form = root.querySelector<HTMLFormElement>('form')!;
+        const title = form.elements.namedItem('title') as HTMLInputElement;
+        const select = async (name: string) => {
+            const trigger = form.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+            if (trigger.getAttribute('aria-expanded') === 'false') await act(() => trigger.click());
+            const option = [...form.querySelectorAll<HTMLElement>('[role="option"]')]
+                .find((item) => item.textContent?.trim() === name)!;
+            await act(() => option.click());
+        };
+
+        await select('Mamografía');
+        expect(title.value).toBe('Mamografía');
+        await select('Ecografía mamaria');
+        expect(title.value).toBe('Mamografía y ecografía mamaria');
+        await act(() => {
+            form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        });
+        expect(save).toHaveBeenCalledWith(expect.objectContaining({title: 'Mamografía y ecografía mamaria'}));
+
+        await act(() => {
+            title.value = 'Control anual';
+            title.dispatchEvent(new Event('input', {bubbles: true}));
+        });
+        await select('Otro');
+        expect(title.value).toBe('Control anual');
+    } finally {
+        render(null, root);
+        root.remove();
+    }
+});

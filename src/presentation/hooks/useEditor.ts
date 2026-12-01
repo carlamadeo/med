@@ -5,7 +5,7 @@
  * - Estado del formulario (signal reactivo `draft` + setters individuales).
  * - Lectura de informes: `handleReportChange` orquesta `validateDocument` + `analyzePdf`
  *   (pdf.js + OCR) con `AbortController` + timeout 45s + progreso.
- * - Sugerencias: propone fecha, tipos, médico, título; usuario acepta/descarta (`applySuggestion`/`discardSuggestion`).
+ * - Sugerencias: propone fecha, tipos y médico; usuario acepta/descarta (`applySuggestion`/`discardSuggestion`).
  * - Operación nueva: `createOperation` valida, guarda en Drive, actualiza signal `operations`.
  * - Limpieza: `resetForm` cancela análisis, limpia archivo y sugerencias.
  * - Ciclo de vida: sincroniza con `isEditorOpen` + `editingStudy` signals; aborta workers al cerrar/cambiar estudio.
@@ -28,11 +28,20 @@ import {useEffect, useRef, useState, useCallback} from 'preact/hooks';
 import {useSignal} from '@preact/signals';
 import {analyzePdf, validateDocument} from '@data/pdf-analysis';
 import {driveAuth, driveOperationRepo, DriveSessionError} from '@data';
-import {isValidDate} from '@domain/utils';
+import {isValidDate, normalize} from '@domain/utils';
 import type {Operation, Study, StudyDraft} from '@domain/models';
 import {isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy} from '../state/store';
 
 const ANALYSIS_TIMEOUT_MS = 45_000;
+
+const titleList = new Intl.ListFormat('es');
+
+function titleFromTypes(types: string[]): string {
+    const namedTypes = types.filter((type) => normalize(type) !== 'otro');
+    return titleList.format(namedTypes.map((type, index) =>
+        index && type !== type.toUpperCase() ? type.charAt(0).toLowerCase() + type.slice(1) : type
+    ));
+}
 
 /**
  * Opciones de configuración para useEditor.
@@ -63,7 +72,7 @@ export function useEditor({
     const analysisCtrl = useRef<AbortController | null>(null);
     const analysisTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     const reportFileRef = useRef<File | null>(null);
-    const suggested = useRef<Map<'date' | 'types' | 'doctor' | 'title', string>>(new Map());
+    const suggested = useRef<Map<'date' | 'types' | 'doctor', string>>(new Map());
     const editorGeneration = useRef(0);
 
     const draft = useSignal({
@@ -112,7 +121,7 @@ export function useEditor({
     const [selectedReport, setSelectedReport] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [checkingReport, setCheckingReport] = useState(false);
-    const [candidates, setCandidates] = useState<Partial<Record<'date' | 'types' | 'doctor' | 'title', string | string[]>>>({});
+    const [candidates, setCandidates] = useState<Partial<Record<'date' | 'types' | 'doctor', string | string[]>>>({});
     const [creatingOperation, setCreatingOperation] = useState(false);
     const [operationBusy, setOperationBusy] = useState(false);
     const [operationError, setOperationError] = useState('');
@@ -239,7 +248,7 @@ export function useEditor({
         };
         const markTouched = (event: Event) => {
             const name = (event.target as HTMLInputElement).name;
-            if (name === 'date' || name === 'types' || name === 'doctor' || name === 'title') {
+            if (name === 'date' || name === 'types' || name === 'doctor') {
                 suggested.current.delete(name);
             }
         };
@@ -258,11 +267,11 @@ export function useEditor({
         };
     }, []);
 
-    const fieldValue = useCallback((name: 'date' | 'types' | 'doctor' | 'title'): string | string[] => {
+    const fieldValue = useCallback((name: 'date' | 'types' | 'doctor'): string | string[] => {
         return draft.value[name];
     }, [draft]);
 
-    const setFieldValue = useCallback((name: 'date' | 'types' | 'doctor' | 'title', value: string | string[]): void => {
+    const setFieldValue = useCallback((name: 'date' | 'types' | 'doctor', value: string | string[]): void => {
         if (name === 'types') {
             for (const input of formRef.current?.querySelectorAll<HTMLInputElement>('[name="types"]') ?? []) input.checked = value.includes(input.value);
             setTypes(value as string[]);
@@ -270,8 +279,7 @@ export function useEditor({
             const input = formRef.current?.querySelector<HTMLInputElement>(`[name="${name}"]`);
             if (input) input.value = String(value);
             if (name === 'date') setDate(String(value));
-            else if (name === 'doctor') setDoctor(String(value));
-            else setTitle(String(value));
+            else setDoctor(String(value));
         }
     }, []);
 
@@ -280,7 +288,7 @@ export function useEditor({
      * 1. Aborta análisis previo + limpia sugerencias ya aplicadas.
      * 2. Valida formato y tamaño del adjunto (límite 20 MB).
      * 3. Lanza `analyzePdf` con AbortSignal + timeout 45s + callbacks de progreso.
-     * 4. Extrae candidatos (fecha, tipos, doctor, título) y expone en `candidates`.
+     * 4. Extrae candidatos (fecha, tipos y doctor) y expone en `candidates`.
      */
     const processFile = useCallback(async (file: File) => {
         analysisCtrl.current?.abort();
@@ -360,19 +368,8 @@ export function useEditor({
             });
             if (!active()) return;
 
-            const detected: Record<string, string | string[]> = {...(found as Record<string, string | string[]>)};
-            if (found.types?.length) {
-                detected.title = new Intl.ListFormat('es').format(
-                    found.types.map((t, i) => (i && t !== t.toUpperCase() ? t[0]!.toLowerCase() + t.slice(1) : t))
-                );
-            }
-            const proposals: Partial<Record<'date' | 'types' | 'doctor' | 'title', string | string[]>> = {};
-            for (const name of ['date', 'types', 'doctor', 'title'] as const) {
-                const value = detected[name];
-                if (value?.length) proposals[name] = value;
-            }
-            setCandidates(proposals);
-            setStatus(Object.keys(proposals).length ? 'Revisá las sugerencias y aceptá las que correspondan.' : 'No encontramos sugerencias. Podés completar los datos manualmente.');
+            setCandidates(found);
+            setStatus(Object.keys(found).length ? 'Revisá las sugerencias y aceptá las que correspondan.' : 'No encontramos sugerencias. Podés completar los datos manualmente.');
             setStatusState('review');
         } catch {
             if (active()) {
@@ -499,7 +496,7 @@ export function useEditor({
      * Registra en `suggested` Map para no sobrescribir si usuario edita manualmente luego.
      * Remueve la sugerencia de la UI (`candidates`).
      */
-    const applySuggestion = useCallback((name: 'date' | 'types' | 'doctor' | 'title', value: string | string[]) => {
+    const applySuggestion = useCallback((name: 'date' | 'types' | 'doctor', value: string | string[]) => {
         setFieldValue(name, value);
         suggested.current.set(name, JSON.stringify(value));
         setCandidates((current) => {
@@ -513,7 +510,7 @@ export function useEditor({
      * Descarta sugerencia sin aplicarla; solo la quita de la UI (`candidates`).
      * No modifica el valor del campo en el borrador.
      */
-    const discardSuggestion = useCallback((name: 'date' | 'types' | 'doctor' | 'title') => {
+    const discardSuggestion = useCallback((name: 'date' | 'types' | 'doctor') => {
         setCandidates((current) => {
             const next = {...current};
             delete next[name];
@@ -557,7 +554,7 @@ export function useEditor({
         const currentStudy = editingStudy.value;
         const fields = draft.value;
         await onSave({
-            title: fields.title.trim(),
+            title: fields.title.trim() || titleFromTypes(fields.types),
             date: fields.date.trim(),
             doctor: fields.doctor.trim(),
             specialty: fields.specialty.trim(),
@@ -581,7 +578,7 @@ export function useEditor({
         dialogRef,
         formRef,
         reportInputRef,
-        title,
+        title: title || titleFromTypes(types),
         setTitle,
         date,
         setDate,

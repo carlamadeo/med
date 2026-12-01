@@ -4,6 +4,7 @@ import {StudyDetailDialog} from './StudyDetailDialog';
 import {formatStudyDate, hasStudyAttachment, reportUrl, type StudySortOrder} from '@domain/library';
 import {isSourceUnavailable, studies as allStudies} from '../state/store';
 import type {Study} from '@domain/models';
+import {normalize} from '@domain/utils';
 
 type SortColumn = 'title' | 'date' | 'doctor' | 'portal';
 const PAGE_SIZE = 50;
@@ -14,6 +15,10 @@ const COLUMN_ORDERS: Record<SortColumn, { asc: StudySortOrder; desc: StudySortOr
     doctor: {asc: 'doctor', desc: 'doctor-desc', defaultOrder: 'doctor'},
     portal: {asc: 'portal', desc: 'portal-desc', defaultOrder: 'portal'},
 };
+
+function titleWords(text: string): string {
+    return ` ${normalize(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+}
 
 function isShareableStudy(study: Study): boolean {
     return !study.syncStatus && Boolean(
@@ -225,6 +230,10 @@ export function StudyList({
                             );
                         }
 
+                        const title = titleWords(study.title);
+                        const visibleTypes = study.types.filter((type) =>
+                            normalize(type) !== 'otro' && !title.includes(titleWords(type))
+                        );
                         rows.push(
                             <tr key={study.id} role="row" className="study-row" onClick={event => {
                                 if (event.target instanceof Element && !event.target.closest('a, button, input, .study-source')) {
@@ -248,25 +257,19 @@ export function StudyList({
                                                     onClick={event => openDetail(study, event.currentTarget)}>{study.title}</button>
                                             {study.syncStatus && <span className="record-status"
                                                                        data-tone={study.syncStatus === 'conflict' || study.syncStatus === 'failed' ? 'danger' : 'warning'}>{study.syncStatus === 'conflict' ? 'Requiere revisión' : study.syncStatus === 'failed' ? 'No se puede sincronizar' : 'Pendiente de sincronización'}</span>}
-                                            <span className="study-types">
-                                                {study.types.length ? (
-                                                    <>
-                                                        {study.types.slice(0, 2).map((type) => (
-                                                            <span className="type-badge" key={type}>{type}</span>
-                                                        ))}
-                                                        {study.types.length > 2 && (
-                                                            <span
-                                                                className="type-badge"
-                                                                title={study.types.slice(2).join(', ')}
-                                                            >
-                                                                +{study.types.length - 2}
-                                                            </span>
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    <span className="type-badge">Sin tipo</span>
-                                                )}
-                                            </span>
+                                            {(visibleTypes.length > 0 || !study.types.length) && (
+                                                <span className="study-types">
+                                                    {visibleTypes.slice(0, 2).map((type) => (
+                                                        <span className="type-badge" key={type}>{type}</span>
+                                                    ))}
+                                                    {visibleTypes.length > 2 && (
+                                                        <span className="type-badge" title={visibleTypes.slice(2).join(', ')}>
+                                                            +{visibleTypes.length - 2}
+                                                        </span>
+                                                    )}
+                                                    {!study.types.length && <span className="type-badge">Sin tipo</span>}
+                                                </span>
+                                            )}
                                             {study.specialty &&
                                                 <span className="study-specialty">{study.specialty}</span>}
                                         </span>

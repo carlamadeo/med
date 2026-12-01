@@ -291,13 +291,13 @@ it('groups linked studies under their own heading in the detail dialog', async (
     expect(relatedSection()).toBeUndefined();
 });
 
-it('shows a +N badge when a study has more than two types', async () => {
+it('counts only informative badges when a study has more than two visible types', async () => {
     setStudies([{
         id: 'multi',
         driveFileId: 'multi',
-        title: 'Control anual',
+        title: 'Mamografía y ecografía mamaria',
         date: '2024-01-01',
-        types: ['Laboratorio', 'Ecografía', 'Radiografía', 'Otro'],
+        types: ['Mamografía', 'Ecografía mamaria', 'Otro', 'Laboratorio', 'Radiografía', 'PAP'],
         doctor: '',
         portal: '',
         viewer: '',
@@ -312,8 +312,8 @@ it('shows a +N badge when a study has more than two types', async () => {
         }, studies: visibleStudies.value
     }), root));
     const badges = [...root.querySelectorAll('.type-badge')];
-    expect(badges.map((badge) => badge.textContent)).toEqual(['Laboratorio', 'Ecografía', '+2']);
-    expect(badges[2]?.getAttribute('title')).toBe('Radiografía, Otro');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Laboratorio', 'Radiografía', '+1']);
+    expect(badges[2]?.getAttribute('title')).toBe('PAP');
 });
 
 it('renders a year divider row between studies from different years when sorted by date', async () => {

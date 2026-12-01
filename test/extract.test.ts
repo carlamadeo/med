@@ -26,7 +26,7 @@ describe('extractFields: study types and date', () => {
             ].join('\n')
         );
 
-        expect(found).toEqual({date: '2024-03-18', types: ['Mamografía', 'Ecografía'], doctor: 'Perez Ana'});
+        expect(found).toEqual({date: '2024-03-18', types: ['Mamografía', 'Ecografía mamaria'], doctor: 'Perez Ana'});
         expect(found.types?.every((type) => catalogue.includes(type))).toBe(true);
     });
 
@@ -48,7 +48,9 @@ describe('extractFields: study types and date', () => {
 
     it('a single modality and an explicit study type keep their existing priority', () => {
         expect(extractFields('MAMOGRAFIA BILATERAL').types).toEqual(['Mamografía']);
-        expect(extractFields('ECOGRAFÍA MAMARIA').types).toEqual(['Ecografía']);
+        expect(extractFields('ECOGRAFÍA MAMARIA').types).toEqual(['Ecografía mamaria']);
+        expect(extractFields('ECOGRAFÍA BILATERAL DE MAMAS').types).toEqual(['Ecografía mamaria']);
+        expect(extractFields('Estudio: Mamografía y ecografía mamaria').types).toEqual(['Mamografía', 'Ecografía mamaria']);
         expect(extractFields('Estudio: Mamografía bilateral\nEcografía previa').types).toEqual(['Mamografía']);
     });
 
