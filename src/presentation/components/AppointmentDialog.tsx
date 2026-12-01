@@ -252,10 +252,10 @@ function AppointmentForm({
                             defaultValue={registering ? 'completed' : (appointment?.status ?? 'scheduled')}
                             disabled={busy}
                         >
-                            <option value="scheduled">Programado</option>
-                            <option value="completed">Realizado</option>
                             <option value="cancelled">Cancelado</option>
                             <option value="absent">No asistí</option>
+                            <option value="scheduled">Programado</option>
+                            <option value="completed">Realizado</option>
                         </select>
                         <svg className="icon" aria-hidden="true">
                             <use href="#i-chevron-down"/>
@@ -291,9 +291,9 @@ function AppointmentForm({
                                     disabled={busy}
                                 >
                                     <option value="">Desconocida</option>
-                                    <option value="all">Total</option>
                                     <option value="partial">Parcial</option>
                                     <option value="none">Sin cobertura</option>
+                                    <option value="all">Total</option>
                                 </select>
                                 <svg className="icon" aria-hidden="true">
                                     <use href="#i-chevron-down"/>

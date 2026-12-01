@@ -16,6 +16,7 @@ import {
 } from '../state/store';
 import {useFocusTrap, useModalDialog} from '../utils/focusTrap';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
+import {OperationContactFields} from './OperationContactFields';
 import {OperationStudyLinks} from './OperationStudyLinks';
 
 const outbox = new Outbox();
@@ -483,11 +484,7 @@ export function Operations() {
                         <label><span className="field-label">Fecha <small>(obligatoria)</small></span> <input
                             id="operation-date" name="date" type="date" required
                             defaultValue={editing?.date ?? ''}/></label>
-                        <label><span className="field-label">Cirujano <small aria-hidden="true">Opcional</small></span>
-                            <input name="surgeon" defaultValue={editing?.surgeon ?? ''}/></label>
-                        <label><span className="field-label">Institución <small
-                            aria-hidden="true">Opcional</small></span> <input name="institution"
-                                                                              defaultValue={editing?.institution ?? ''}/></label>
+                        {formOpen && <OperationContactFields operation={editing} disabled={busy}/>}
                         <label className="wide"><span className="field-label">Procedimiento <small>(obligatorio)</small></span>
                             <input id="operation-type" name="type" required
                                    defaultValue={editing?.type ?? ''}/></label>

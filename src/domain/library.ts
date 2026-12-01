@@ -3,7 +3,7 @@
  * what matches a search, how matches are ordered, and which institutions the editor suggests.
  */
 import type {Filters, Study} from './models';
-import {normalize} from './utils';
+import {compareOptionLabels, normalize} from './utils';
 
 export const COMMON_SPECIALTIES = [
     'Cardiología', 'Clínica médica', 'Dermatología', 'Endocrinología', 'Gastroenterología',
@@ -179,7 +179,7 @@ function addNormalizedName(names: Map<string, string>, raw: unknown): void {
 }
 
 function sortDisplayNames(names: Map<string, string>): string[] {
-    return [...names.values()].sort((a, b) => a.localeCompare(b, 'es', {sensitivity: 'base'}));
+    return [...names.values()].sort(compareOptionLabels);
 }
 
 export function specialtyNames(records: readonly { specialty?: string }[], defaults: readonly string[] = []): string[] {
@@ -233,10 +233,10 @@ export function studyTypeNames(
     for (const study of studies) {
         for (const type of study.types) addNormalizedName(names, type);
     }
-    return [...names.values()];
+    return sortDisplayNames(names);
 }
 
-/** Counts how many studies use each type, ordered by frequency descending then alphabetically. */
+/** Counts how many studies use each type and returns the options in display order. */
 export function usedStudyTypeCounts(
     studies: readonly Study[],
     selectedTypes: readonly string[] = [],
@@ -266,10 +266,7 @@ export function usedStudyTypeCounts(
             countsByKey.set(key, 0);
         }
     }
-    const entries = [...displayNames.entries()].sort(([keyA, nameA], [keyB, nameB]) => {
-        const diff = (countsByKey.get(keyB) ?? 0) - (countsByKey.get(keyA) ?? 0);
-        return diff !== 0 ? diff : nameA.localeCompare(nameB, 'es', {sensitivity: 'base'});
-    });
+    const entries = [...displayNames.entries()].sort(([, nameA], [, nameB]) => compareOptionLabels(nameA, nameB));
     const options: string[] = [];
     const counts: Record<string, number> = {};
     for (const [key, name] of entries) {

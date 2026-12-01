@@ -7,6 +7,13 @@ export function normalize(str: string): string {
         .trim();
 }
 
+/** Orders Spanish option labels alphabetically, with generic alternatives at the end. */
+export function compareOptionLabels(a: string, b: string): number {
+    const other = /^otr[oa]s?$/;
+    return Number(other.test(normalize(a))) - Number(other.test(normalize(b)))
+        || a.localeCompare(b, 'es-AR', {sensitivity: 'base'});
+}
+
 /**
  * Validates a viewer link: empty is allowed, anything else must be a plain http(s) URL without credentials.
  * Returns the normalized href; throws for anything unsafe or unparseable.

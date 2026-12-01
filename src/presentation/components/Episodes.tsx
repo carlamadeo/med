@@ -4,7 +4,7 @@ import {driveAuth, driveEpisodeRepo} from '@data';
 import {Outbox} from '@data/outbox';
 import {episodeEndDateError} from '@domain/episodes';
 import {episodeSummary} from '@domain/episode-summary';
-import {normalize, todayLocal} from '@domain/utils';
+import {compareOptionLabels, normalize, todayLocal} from '@domain/utils';
 import {formatStudyDate} from '@domain/library';
 import type {Episode, EpisodeDraft, SymptomObservation, Medication} from '@domain/models';
 import {episodes, isLocalDemo, visibleEpisodes} from '../state/store';
@@ -14,7 +14,7 @@ import {EpisodesSummary} from './EpisodesSummary';
 
 const outbox = new Outbox();
 
-const COMMON_SYMPTOMS = ['dolor de panza', 'fiebre', 'dolor de cuerpo', 'dolor de cabeza'];
+const COMMON_SYMPTOMS = ['dolor de cabeza', 'dolor de cuerpo', 'dolor de panza', 'fiebre'];
 
 let nextFormKey = 0;
 const createKey = () => `ep-item-${++nextFormKey}`;
@@ -758,7 +758,7 @@ export function Episodes() {
 
                     <fieldset>
                         <legend>Medicamentos e indicaciones</legend>
-                        <datalist id="episode-medications">{[...medicationNames.values()].map(name => <option key={name}
+                        <datalist id="episode-medications">{[...medicationNames.values()].sort(compareOptionLabels).map(name => <option key={name}
                                                                                                               value={name}/>)}</datalist>
                         {medications.map((med: FormMedication, medIndex: number) => (
                             <div key={med._key} className="medication-row">

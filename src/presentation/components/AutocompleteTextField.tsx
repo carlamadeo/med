@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
-import {normalize} from '@domain/utils';
+import {compareOptionLabels, normalize} from '@domain/utils';
 
 let nextAutocompleteId = 0;
 
@@ -68,13 +68,13 @@ export function AutocompleteTextField({
         };
     }, []);
 
-    const normalizedOptions: AutocompleteOption[] = options.map((option) =>
-        typeof option === 'string' ? {value: option} : option,
-    );
+    const sortedOptions = options
+        .map(option => typeof option === 'string' ? {value: option} : option)
+        .sort((a, b) => compareOptionLabels(a.value, b.value));
     const query = normalize(value);
     const filtered = query
-        ? normalizedOptions.filter((option) => normalize(option.value).includes(query))
-        : normalizedOptions;
+        ? sortedOptions.filter((option) => normalize(option.value).includes(query))
+        : sortedOptions;
 
     useEffect(() => {
         setActiveIndex(-1);
@@ -113,10 +113,10 @@ export function AutocompleteTextField({
                         suppressFocusRef.current = false;
                         return;
                     }
-                    if (!disabled && normalizedOptions.length > 0) setOpen(true);
+                    if (!disabled && sortedOptions.length > 0) setOpen(true);
                 }}
                 onClick={() => {
-                    if (!disabled && normalizedOptions.length > 0) setOpen(true);
+                    if (!disabled && sortedOptions.length > 0) setOpen(true);
                 }}
                 onKeyDown={(e: KeyboardEvent) => {
                     if (e.key === 'ArrowDown' && filtered.length > 0) {

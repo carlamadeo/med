@@ -240,9 +240,9 @@ describe('groupStudiesByDoctor', () => {
 describe('studyTypeNames', () => {
     it('combines predefined types with custom types saved in studies without duplicates', () => {
         const names = studyTypeNames(
-            ['Ecografía', 'Laboratorio'],
-            [study('1', {types: ['ecografia', 'Resonancia magnética']})],
+            ['Otro', 'Laboratorio', 'Ecografía'],
+            [study('1', {types: ['ecografia', 'Resonancia magnética', 'Otros', 'Ánalisis']})],
         );
-        expect(names).toEqual(['Ecografía', 'Laboratorio', 'Resonancia magnética']);
+        expect(names).toEqual(['Ánalisis', 'Ecografía', 'Laboratorio', 'Resonancia magnética', 'Otro', 'Otros']);
     });
 });

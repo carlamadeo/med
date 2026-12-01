@@ -50,8 +50,9 @@ import {
     COMMON_SPECIALTIES, doctorNames, formatStudyDate, hasStudyAttachment, normalizeDoctorName,
     portalNames, specialtyNames, studyAttachmentName, studyTypeNames,
 } from '@domain/library';
-import {todayLocal} from '@domain/utils';
+import {compareOptionLabels, todayLocal} from '@domain/utils';
 import {AutocompleteTextField} from './AutocompleteTextField';
+import {OperationContactFields} from './OperationContactFields';
 import {MultiSelectCombobox} from './MultiSelectCombobox';
 import {useEffect, useState} from 'preact/hooks';
 import {
@@ -535,8 +536,9 @@ export function EditorDialog({
                                     <select id="operation-id" name="operationId" value={operationId}
                                             onChange={(event) => setOperationId(event.currentTarget.value)}>
                                         <option value="">Sin operación</option>
-                                        {operations.value.map((op) => <option key={op.id}
-                                                                              value={op.id}>{op.name}</option>)}
+                                        {operations.value.toSorted((a, b) => compareOptionLabels(a.name, b.name)).map(op => (
+                                            <option key={op.id} value={op.id}>{op.name}</option>
+                                        ))}
                                     </select>
                                     <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
                                 </span>
@@ -553,8 +555,7 @@ export function EditorDialog({
                                             <label>Nombre <input id="new-operation-name" name="newOperationName"
                                                                  maxLength={120}/></label>
                                             <label>Fecha <input name="newOperationDate" type="date"/></label>
-                                            <label>Cirujano <input name="newOperationSurgeon"/></label>
-                                            <label>Institución <input name="newOperationInstitution"/></label>
+                                            <OperationContactFields inline disabled={operationBusy}/>
                                         </div>
                                         <label>Intervención <input name="newOperationType"/></label>
                                         <label>Notas <textarea name="newOperationNotes"/></label>
