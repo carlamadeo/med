@@ -63,7 +63,7 @@
     gap: var(--space-6);
 }
 
-.portals-head h2, .operations-head h2, .operation-detail-head h2,
+.portals-head h2, .operations-head h2,
 .episodes-head h2, .appointments-head h2, .intake-head h2 {
     font-size: clamp(1.625rem, 2.8vw, 2rem);
     line-height: 1.2;
@@ -119,7 +119,7 @@
 }
 
 .row-actions .icon-button, .event-actions .button, .episode-actions .button,
-.operation-actions .button, .portal-card-actions .button, .appointment-actions .button {
+.portal-card-actions .button, .appointment-actions .button {
     min-width: 2.75rem;
     min-height: 2.75rem;
 }

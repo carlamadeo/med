@@ -21,15 +21,15 @@ function StudyDetails({study}: { study: Study }) {
 }
 
 export function OperationStudyLinks({linked, ...pickerProps}: OperationStudyLinksProps) {
-    const [managing, setManaging] = useState(false);
+    const [managing, setManaging] = useState(studies.value.length > 0);
 
     return <section className="operation-studies" aria-labelledby="operation-studies-title">
         <div className="linked-head">
-            <h3 id="operation-studies-title">Estudios vinculados</h3>
+            <h3 id="operation-studies-title">{managing ? 'Vincular estudios' : 'Estudios vinculados'}</h3>
             {studies.value.length > 0 && (
-                <button className="button secondary" type="button" aria-expanded={managing}
+                <button className="button ghost button-sm" type="button" aria-expanded={managing}
                         aria-controls="operation-study-picker" onClick={() => setManaging(!managing)}>
-                    {managing ? 'Ver vinculados' : 'Gestionar estudios'}
+                    {managing ? 'Ver vinculados' : 'Vincular estudios'}
                 </button>
             )}
         </div>

@@ -29,11 +29,13 @@ it('muestra solo los estudios vinculados y permite buscar, paginar y cambiar sus
         studies.value = archive;
         $('#nav-operaciones').click();
     });
-    await act(() => $('.operation-card [data-detail]').click());
-    expect($('#operation-detail').textContent).toContain('Informe vinculado');
-    expect($('#operation-detail').textContent).not.toContain('Control de laboratorio');
-
-    await act(() => detailButton('Gestionar estudios').click());
+    await act(() => {
+        const manage = [...document.querySelectorAll<HTMLButtonElement>('.operation-card button')]
+            .find((item) => item.textContent?.trim() === 'Vincular estudios');
+        expect(manage).toBeDefined();
+        manage!.click();
+    });
+    expect($('#operation-study-picker').hasAttribute('hidden')).toBe(false);
     const options = () => [...document.querySelectorAll<HTMLInputElement>(
         '#operation-study-picker input[type="checkbox"]',
     )];
@@ -61,7 +63,7 @@ it('muestra solo los estudios vinculados y permite buscar, paginar y cambiar sus
     expect($('#operation-detail').textContent).toContain('Control preoperatorio');
     expect($('#operation-detail').textContent).not.toContain('Control de laboratorio');
 
-    await act(() => detailButton('Gestionar estudios').click());
+    await act(() => detailButton('Vincular estudios').click());
     await act(() => typeInto('#operation-study-search', 'preoperatorio'));
     expect(options()[0]!.checked).toBe(true);
     await act(() => options()[0]!.click());

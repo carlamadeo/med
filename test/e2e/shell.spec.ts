@@ -205,7 +205,7 @@ test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesib
 
     await navigateTo(page, 'operaciones');
     await expect(page.locator('.operation-date').getByText('2024', {exact: true})).toBeVisible();
-    await page.getByRole('button', {name: 'Ver ficha'}).click();
+    await page.getByRole('button', {name: 'Vincular estudios', exact: true}).click();
     await expect(page.locator('#operation-detail-title')).toHaveText('Operación de prueba');
 });
 
@@ -258,6 +258,13 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
         expect(second.x).toBeGreaterThan(first.x);
         expect(second.y).toBeCloseTo(first.y);
         expect(second.height).toBeCloseTo(first.height);
+        if (view === 'operaciones') {
+            const compactActions = cards.first().getByRole('button');
+            await expect(compactActions).toHaveCount(4);
+            for (const action of await compactActions.all()) {
+                expect((await action.boundingBox())!.height).toBeLessThan(44);
+            }
+        }
         const deleteButtons = cards.getByRole('button', {name: 'Eliminar', exact: true});
         expect((await deleteButtons.first().boundingBox())!.y).toBeCloseTo((await deleteButtons.last().boundingBox())!.y);
         await page.setViewportSize({width: 1100, height: 900});
@@ -1004,7 +1011,7 @@ test('muestra registros largos completos en las secciones secundarias', async ({
     }
 });
 
-test('abre la ficha de una operación sin desborde horizontal en móvil', async ({page}) => {
+test('abre la vinculación de estudios sin desborde horizontal en móvil', async ({page}) => {
     const name = 'ProcedimientoDePrueba'.repeat(5);
     await page.route('https://www.googleapis.com/drive/v3/files?**', (route) => {
         const query = new URL(route.request().url()).searchParams.get('q') ?? '';
@@ -1023,9 +1030,9 @@ test('abre la ficha de una operación sin desborde horizontal en móvil', async 
     await page.goto('/');
     await expect(page.locator('#resumen')).toBeVisible();
     await navigateTo(page, 'operaciones');
-    await page.getByRole('button', {name: 'Ver ficha'}).click();
+    await page.getByRole('button', {name: 'Vincular estudios', exact: true}).click();
     await expect(page.getByRole('heading', {name})).toBeVisible();
-    await expect(page.getByRole('heading', {name: 'Estudios vinculados'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Vincular estudios'})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
 });

@@ -1,9 +1,9 @@
 import {enqueueOffline} from '../utils/enqueueOffline';
-import {useRef, useState} from 'preact/hooks';
+import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, driveOperationRepo, driveStudyRepo, DriveConflictError} from '@data';
 import {Outbox} from '@data/outbox';
 import {isValidDate, normalize} from '@domain/utils';
-import {formatStudyDate, sortStudies} from '@domain/library';
+import {sortStudies} from '@domain/library';
 import type {Operation, OperationDraft, Study} from '@domain/models';
 import {
     isLocalDemo,
@@ -54,6 +54,18 @@ export function Operations() {
     const [query, setQuery] = useState('');
     const [pendingDelete, setPendingDelete] = useState<Operation | null>(null);
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const detailTitleRef = useRef<HTMLHeadingElement>(null);
+    const returningTo = useRef<string | null>(null);
+    const manageButtonRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (detailId) {
+            detailTitleRef.current?.focus();
+        } else if (returningTo.current) {
+            manageButtonRef.current?.focus();
+            returningTo.current = null;
+        }
+    }, [detailId]);
 
     useFocusTrap(dialogRef, formOpen);
     useModalDialog(dialogRef, formOpen);
@@ -311,25 +323,18 @@ export function Operations() {
 
     if (detail) {
         const linked = sortStudies(studies.value.filter(study => study.operationId === detail.id));
-        const linkedCount = linked.length;
         return <section className="operation-detail" id="operation-detail" aria-labelledby="operation-detail-title">
-            <button className="button ghost button-sm operation-back" type="button" onClick={() => setDetailId(null)}>
+            <button className="button ghost button-sm operation-back" type="button" onClick={() => {
+                returningTo.current = detail.id;
+                setDetailId(null);
+            }}>
                 <svg className="icon">
                     <use href="#i-chevron-left"/>
                 </svg>
                 Volver a operaciones
             </button>
 
-            <div className="operation-detail-head">
-                <div>
-                    <p className="eyebrow">Ficha</p>
-                    <h2 id="operation-detail-title">{detail.name}</h2>
-                    <p className="operation-meta">{[detail.date ? formatStudyDate(detail.date) : '', detail.surgeon, detail.institution, detail.type].filter(Boolean).join(' · ')}</p>
-                </div>
-                <span className="count-badge">{linkedCount} {linkedCount === 1 ? 'estudio' : 'estudios'}</span>
-            </div>
-
-            {detail.notes && <p className="operation-notes">{detail.notes}</p>}
+            <h2 id="operation-detail-title" ref={detailTitleRef} tabIndex={-1}>{detail.name}</h2>
             {!formOpen && message && <p className="operation-message" role="alert">{message}</p>}
 
             <OperationStudyLinks key={detail.id} operationId={detail.id} linked={linked} busy={busy}
@@ -373,6 +378,8 @@ export function Operations() {
             <ul id="operations-list" className="operation-grid">
                 {visible.map((operation) => {
                     const count = studies.value.filter((study) => study.operationId === operation.id).length;
+                    const countLabel = count === 1 ? '1 estudio' : `${count} estudios`;
+                    const procedure = operation.type || 'Cirugía';
                     const [year, monthNumber, day] = (operation.date ?? '').split('-');
                     const month = monthNumber ? new Intl.DateTimeFormat('es-AR', {month: 'short'}).format(new Date(Number(year), Number(monthNumber) - 1, 1)).replace('.', '') : '';
                     const syncLabel = operation.syncStatus === 'conflict' ? 'Requiere revisión'
@@ -388,7 +395,7 @@ export function Operations() {
                             </div>
                             <div className="operation-title">
                                 <h3>{operation.name}</h3>
-                                <p>{operation.type || 'Cirugía'}</p>
+                                {normalize(procedure) !== normalize(operation.name) && <p>{procedure}</p>}
                             </div>
                             {syncLabel && <span className="status-pill" data-tone={syncTone}>{syncLabel}</span>}
                         </div>
@@ -397,28 +404,33 @@ export function Operations() {
                         {operation.notes && <p className="operation-notes">{operation.notes}</p>}
 
                         <div className="operation-card-foot">
-                            <span className="count-badge">{count} {count === 1 ? 'estudio' : 'estudios'}</span>
+                            <button className="button secondary button-sm card-studies-action" type="button"
+                                    aria-label={`${countLabel} · Ver estudios de ${operation.name}`}
+                                    disabled={Boolean(operation.syncStatus)}
+                                    onClick={() => {
+                                        resetLibraryFilters();
+                                        libraryOperation.value = {id: operation.id, name: operation.name};
+                                        view.value = 'cronologia';
+                                    }}>
+                                {countLabel}
+                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+                            </button>
                             <div className="operation-actions">
-                                <button className="button secondary button-sm" type="button" data-detail
-                                        disabled={Boolean(operation.syncStatus)}
-                                        onClick={() => setDetailId(operation.id)}>Ver ficha
-                                </button>
-                                <button className="button secondary button-sm card-studies-action" type="button"
-                                        aria-label={`Ver estudios de ${operation.name}`}
-                                        disabled={Boolean(operation.syncStatus)}
-                                        onClick={() => {
-                                            resetLibraryFilters();
-                                            libraryOperation.value = {id: operation.id, name: operation.name};
-                                            view.value = 'cronologia';
-                                        }}>Ver estudios
-                                </button>
                                 <button className="button ghost button-sm" type="button"
+                                        ref={returningTo.current === operation.id ? manageButtonRef : undefined}
                                         disabled={Boolean(operation.syncStatus)}
-                                        onClick={() => openEdit(operation)}>Editar
+                                        onClick={() => setDetailId(operation.id)}>Vincular estudios
                                 </button>
-                                <button className="button ghost button-sm operation-delete" type="button"
+                                <button className="button ghost icon-button" type="button" aria-label="Editar"
+                                        title="Editar operación" disabled={Boolean(operation.syncStatus)}
+                                        onClick={() => openEdit(operation)}>
+                                    <svg className="icon" aria-hidden="true"><use href="#i-edit"/></svg>
+                                </button>
+                                <button className="button ghost icon-button operation-delete" type="button"
+                                        aria-label="Eliminar" title="Eliminar operación"
                                         disabled={busy || Boolean(operation.syncStatus)}
-                                        onClick={() => void remove(operation)}>Eliminar
+                                        onClick={() => void remove(operation)}>
+                                    <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                                 </button>
                             </div>
                         </div>
