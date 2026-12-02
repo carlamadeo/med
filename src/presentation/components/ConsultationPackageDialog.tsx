@@ -215,7 +215,7 @@ export function ConsultationPackageDialog({sources, onClose}: Props) {
                                                    });
                                                }}/>
                                         <span>
-                                            {source.title} · {source.kind === 'attachment' ? action : 'Enlace al visor'}
+                                            {source.title}{source.kind === 'viewer' && ' · Enlace al visor'}
                                         </span>
                                     </label>
                                     {currentSources.get(source.key)?.href === source.href && (

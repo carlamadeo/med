@@ -217,6 +217,13 @@ it('keeps Resumen read-only and offers available files and viewers when preparin
     expect(card.querySelector('a')).toBeNull();
     await act(() => $('.appointment-prepare', card).click());
     const dialog = $('dialog[open][aria-label="Preparar consulta"]');
+    const sourceLabels = [...dialog.querySelectorAll('.consultation-source label')]
+        .map(label => label.textContent?.trim());
+    expect(sourceLabels).toEqual(expect.arrayContaining([
+        'Ecografía abdominal',
+        'Receta fotografiada',
+        'Ecografía abdominal · Enlace al visor',
+    ]));
     expect($('a[aria-label="Abrir PDF de Ecografía abdominal"]', dialog).getAttribute('href'))
         .toBe(`https://drive.google.com/file/d/${SEED_PDF_ID}/view`);
     expect($('a[aria-label="Abrir imagen de Receta fotografiada"]', dialog).getAttribute('href'))
