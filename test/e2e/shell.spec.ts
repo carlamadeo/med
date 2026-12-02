@@ -1102,7 +1102,7 @@ test('permite desplazar el editor solo en vertical y mantiene visibles sus accio
     const longTitle = 'Estudio de laboratorio con resultados de seguimiento '.repeat(4).slice(0, 160);
     await title.fill(longTitle);
     await expect(title).toHaveValue(longTitle);
-    expect(await content.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+    await expect.poll(() => content.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 
     const reportText = 'BT /F1 16 Tf 50 750 Td (Fecha: 09/02/2024 - Informe de laboratorio sintetico para pruebas de lectura.) Tj ET';
     const attachment = Buffer.from(pdf([
@@ -1119,11 +1119,7 @@ test('permite desplazar el editor solo en vertical y mantiene visibles sus accio
     });
     await expect(editor.locator('#detection')).toHaveAttribute('data-state', 'review');
     await expect(title).toHaveValue(longTitle);
-    const widths = await content.evaluate((element) => ({
-        scrollWidth: element.scrollWidth,
-        clientWidth: element.clientWidth,
-    }));
-    expect(widths.scrollWidth).toBe(widths.clientWidth);
+    await expect.poll(() => content.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     const removeReport = editor.getByRole('button', {name: 'Quitar archivo seleccionado'});
     await removeReport.scrollIntoViewIfNeeded();
     await expect(removeReport).toBeInViewport({ratio: 1});
