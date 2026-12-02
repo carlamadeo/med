@@ -1,9 +1,12 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
-import type {Appointment} from '@domain/models';
+import type {Appointment, AppointmentAttachment} from '@domain/models';
 import {isLocalDemo, offline} from '../state/store';
-import {getAppointmentPrescription} from '../utils/appointmentEditor';
+import {getAppointmentAttachment} from '../utils/appointmentEditor';
 
-export function AppointmentPrescriptionDownload({appointment}: { appointment: Appointment }) {
+export function AppointmentAttachmentDownload({appointment, attachment}: {
+    appointment: Appointment;
+    attachment: AppointmentAttachment;
+}) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const current = useRef<Appointment | null>(appointment);
@@ -17,7 +20,7 @@ export function AppointmentPrescriptionDownload({appointment}: { appointment: Ap
         setBusy(true);
         setError('');
         try {
-            const file = await getAppointmentPrescription(appointment);
+            const file = await getAppointmentAttachment(appointment, attachment.id);
             if (current.current !== appointment) return;
             const url = URL.createObjectURL(file);
             const link = document.createElement('a');
@@ -32,7 +35,7 @@ export function AppointmentPrescriptionDownload({appointment}: { appointment: Ap
             }
         } catch (cause) {
             if (current.current === appointment) {
-                setError(cause instanceof Error ? cause.message : 'No se pudo descargar la receta.');
+                setError(cause instanceof Error ? cause.message : 'No se pudo descargar el archivo.');
             }
         } finally {
             if (current.current) setBusy(false);
@@ -40,13 +43,14 @@ export function AppointmentPrescriptionDownload({appointment}: { appointment: Ap
     }
 
     const unavailable = offline.value && !isLocalDemo.value;
-    return <div className="appointment-prescription">
-        <span className="appointment-prescription-name">Receta · {appointment.prescription?.name}</span>
+    return <div className="appointment-attachment">
+        <span className="appointment-attachment-name">{attachment.name}</span>
         {unavailable
-            ? <p className="appointment-study-note">Conectate para descargar la receta.</p>
+            ? <p className="appointment-study-note">Conectate para descargar el archivo.</p>
             : <button type="button" className="button secondary button-sm"
+                      aria-label={`Descargar ${attachment.name}`}
                       disabled={busy || Boolean(appointment.syncStatus)} onClick={() => void download()}>
-                {busy ? 'Descargando…' : 'Descargar receta'}
+                {busy ? 'Descargando…' : 'Descargar'}
             </button>}
         {error && <p className="form-error" role="alert">{error}</p>}
     </div>;

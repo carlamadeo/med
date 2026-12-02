@@ -1,4 +1,5 @@
 import type {OutboxEntry} from '@data/outbox';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
 import {hasStudyAttachment, studyAttachmentName} from '@domain/library';
 import {
     pendingChanges,
@@ -96,6 +97,11 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                         )}
                         {entry.kind === 'appointment-save' && (entry.attachmentName || entry.appointmentDraft?.removePrescription) &&
                             <p>Receta: {entry.attachmentName || 'Se quitará el archivo'}</p>}
+                        {entry.appointmentAttachments?.map(item => (
+                            <p key={item.id}>{APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]} · {item.name}</p>
+                        ))}
+                        {Boolean(entry.appointmentDraft?.removeAttachmentIds?.length) &&
+                            <p>Archivos marcados para quitar: {entry.appointmentDraft?.removeAttachmentIds?.length}</p>}
                         {entry.lastError && <p>{entry.lastError}</p>}
                         {entry.draft && (
                             <details>
@@ -144,8 +150,9 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                                     const remoteAppointment = appointments.value.find(item => item.id === entry.appointmentId);
                                     return remoteAppointment ? <>
                                         <p>Versión de Drive</p><AppointmentDetails value={remoteAppointment}/>
-                                        {remoteAppointment.prescription &&
-                                            <p>Receta: {remoteAppointment.prescription.name}</p>}
+                                        {appointmentAttachments(remoteAppointment).map(item => (
+                                            <p key={item.id}>{APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]} · {item.name}</p>
+                                        ))}
                                         <p>Revisión de Drive: {remoteAppointment.revision}</p>
                                         <button type="button" className="button secondary"
                                                 disabled={isSyncing || !navigator.onLine || !remoteAppointment.revision}

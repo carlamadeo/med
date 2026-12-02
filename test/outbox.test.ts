@@ -85,6 +85,11 @@ describe('offline outbox', () => {
             professional: 'Dra. Paz',
             specialty: 'Dermatología',
             prescriptionFile,
+            newAttachments: [
+                {id: 'prescription-1', category: 'prescription' as const, file: prescriptionFile},
+                {id: 'order-1', category: 'order' as const, file: new File(['%PDF-1.7\norden'], 'orden.pdf', {type: 'application/pdf'})},
+            ],
+            removeAttachmentIds: ['replaced-order'],
             notes: '',
             status: 'scheduled' as const,
             cost: null,
@@ -103,10 +108,16 @@ describe('offline outbox', () => {
             revision: '2',
             professional: 'Dra. Paz',
             specialty: 'Dermatología',
+            removeAttachmentIds: ['replaced-order'],
         }));
         const sent = vi.mocked(remote.saveAppointment).mock.lastCall?.[0].prescriptionFile;
         expect(sent?.name).toBe('receta.pdf');
         expect(await sent?.text()).toBe('%PDF-1.7');
+        const attachments = vi.mocked(remote.saveAppointment).mock.lastCall?.[0].newAttachments;
+        expect(attachments?.map(({id, category, file}) => [id, category, file.name])).toEqual([
+            ['prescription-1', 'prescription', 'receta.pdf'], ['order-1', 'order', 'orden.pdf'],
+        ]);
+        expect(await attachments?.[1]?.file.text()).toBe('%PDF-1.7\norden');
         expect(await queue.list(owner)).toEqual([]);
     });
     it('preserves a queued restoration for its owner and retries failures', async () => {

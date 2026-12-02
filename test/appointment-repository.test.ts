@@ -79,6 +79,50 @@ it('recovers a retried turn creation with the original prescription bytes', asyn
     expect(await driveAppointmentRepo.list()).toHaveLength(1);
 });
 
+it('keeps legacy prescriptions when adding orders and removes files individually', async () => {
+    const file = (contents: string) => new File([`%PDF-1.7\n${contents}`], 'indicaciones.pdf', {type: 'application/pdf'});
+    const legacy = await driveAppointmentRepo.save({...draft, prescriptionFile: file('receta')});
+    const updated = await driveAppointmentRepo.save({
+        ...legacy,
+        newAttachments: [
+            {id: 'order-1', category: 'order', file: file('orden 1')},
+            {id: 'order-2', category: 'order', file: file('orden 2')},
+        ],
+    });
+    const [prescription, firstOrder, secondOrder] = updated.attachments!;
+    expect(updated.attachments?.map(item => item.category)).toEqual(['prescription', 'order', 'order']);
+    expect(new Set(updated.attachments?.map(item => item.id)).size).toBe(3);
+    const refreshed = await driveAppointmentRepo.get(updated.id);
+    const download = async (id: string) => (await driveAppointmentRepo.getAttachment(refreshed, id)).text();
+    await expect(download(prescription!.id)).resolves.toContain('receta');
+    await expect(download(firstOrder!.id)).resolves.toContain('orden 1');
+    await expect(download(secondOrder!.id)).resolves.toContain('orden 2');
+    const edited = await driveAppointmentRepo.save({...refreshed, removeAttachmentIds: [firstOrder!.id]});
+    expect(edited.attachments).toEqual([prescription, secondOrder]);
+    await expect(driveAppointmentRepo.getAttachment(refreshed, firstOrder!.id)).rejects.toBeInstanceOf(DriveConflictError);
+    expect(await (await driveAppointmentRepo.getAttachment(edited, secondOrder!.id)).text()).toContain('orden 2');
+    const cleared = await driveAppointmentRepo.save({...edited, removeAttachmentIds: [prescription!.id, secondOrder!.id]});
+    expect(cleared.attachments).toBeUndefined();
+    expect(cleared.prescription).toBeUndefined();
+});
+
+it('verifies saved archive bytes when retrying a new turn with multiple files', async () => {
+    const prescription = new File(['%PDF-1.7\nreceta'], 'receta.pdf', {type: 'application/pdf'});
+    const order = (text: string) => new File([`%PDF-1.7\n${text}`], 'orden.pdf', {type: 'application/pdf'});
+    const newAttachments = (text: string) => [
+        {id: 'prescription-1', category: 'prescription' as const, file: prescription},
+        {id: 'order-1', category: 'order' as const, file: order(text)},
+    ];
+    const createId = 'reserved-attachment-turn';
+    const created = await driveAppointmentRepo.save({...draft, createId, newAttachments: newAttachments('original')});
+    const updated = await driveAppointmentRepo.save({...draft, createId, newAttachments: newAttachments('original')});
+    expect(updated).toEqual(created);
+    await expect(driveAppointmentRepo.save({...draft, createId, newAttachments: newAttachments('distinta')}))
+        .rejects.toBeInstanceOf(DriveConflictError);
+    const retriedEdit = await driveAppointmentRepo.save({...updated, newAttachments: newAttachments('original')});
+    expect(retriedEdit.attachments).toEqual(created.attachments);
+});
+
 it('persists and clears appointment location in Drive', async () => {
     const created = await driveAppointmentRepo.save({...draft, location: '  Hospital Italiano · Sede Almagro  '});
     expect(created.location).toBe('Hospital Italiano · Sede Almagro');

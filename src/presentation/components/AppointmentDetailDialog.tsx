@@ -1,0 +1,108 @@
+import {useEffect, useRef} from 'preact/hooks';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
+import {formatStudyDate} from '@domain/library';
+import type {Appointment} from '@domain/models';
+import {setEditingAppointment, setEditingConsultation, studies} from '../state/store';
+import {useFocusTrap} from '../utils/focusTrap';
+import {AppointmentAttachmentDownload} from './AppointmentAttachmentDownload';
+
+export const appointmentStatusLabels = {
+    upcoming: 'Próximo', overdue: 'Vencido', completed: 'Realizado', cancelled: 'Cancelado', absent: 'No asistí',
+};
+
+export const appointmentCoverageLabels = {all: 'Total', partial: 'Parcial', none: 'Sin cobertura'};
+
+interface Props {
+    appointment: Appointment;
+    returnFocus: HTMLButtonElement;
+    message: string;
+    onClose: () => void;
+    onDelete: (appointment: Appointment) => void;
+}
+
+export function AppointmentDetailDialog({appointment, returnFocus, message, onClose, onDelete}: Props) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const status = appointmentStatus(appointment, new Date());
+    const files = appointmentAttachments(appointment);
+    const linkedStudies = appointment.studyIds?.map(id => studies.value.find(study => study.id === id)?.title ?? 'Estudio no disponible');
+    const editable = !appointment.syncStatus;
+    const hasConsultation = status === 'completed' || Boolean(appointment.notes?.trim() || files.length);
+
+    useEffect(() => {
+        const element = dialog.current;
+        element?.showModal();
+        return () => {
+            element?.close();
+            returnFocus.focus();
+        };
+    }, [returnFocus]);
+    useFocusTrap(dialog);
+
+    return (
+        <dialog ref={dialog} className="dialog appointment-detail-dialog" aria-labelledby="appointment-detail-title"
+                onCancel={event => {
+                    event.preventDefault();
+                    onClose();
+                }}>
+            <div className="dialog-heading">
+                <div>
+                    <h2 id="appointment-detail-title">Detalle del turno</h2>
+                    <p>{appointment.professional || 'Turno médico'}</p>
+                </div>
+                <button className="icon-button" type="button" aria-label="Cerrar" onClick={onClose}>
+                    <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
+                </button>
+            </div>
+            {message && <p className="appointment-message" role="status">{message}</p>}
+            <dl className="appointment-detail-fields">
+                <div><dt>Fecha y hora</dt><dd>{formatStudyDate(appointment.date)} · {appointment.time}</dd></div>
+                <div><dt>Estado</dt><dd>{appointmentStatusLabels[status]}</dd></div>
+                {appointment.specialty && <div><dt>Especialidad</dt><dd>{appointment.specialty}</dd></div>}
+                {appointment.location && <div><dt>Lugar</dt><dd>{appointment.location}</dd></div>}
+                {appointment.reason && <div><dt>Motivo</dt><dd>{appointment.reason}</dd></div>}
+                {appointment.cost !== null && <div><dt>Importe</dt><dd>${appointment.cost.toLocaleString('es-AR', {maximumFractionDigits: 2})}</dd></div>}
+                {appointment.coverage && <div><dt>Cobertura</dt><dd>{appointmentCoverageLabels[appointment.coverage]}</dd></div>}
+            </dl>
+            {Boolean(linkedStudies?.length) && (
+                <section className="appointment-detail-section" aria-labelledby="appointment-detail-studies">
+                    <h3 id="appointment-detail-studies">Estudios vinculados</h3>
+                    <ul>{linkedStudies?.map((title, index) => <li key={appointment.studyIds?.[index]}>{title}</li>)}</ul>
+                </section>
+            )}
+            {hasConsultation && (
+                <section className="appointment-detail-section" aria-labelledby="appointment-detail-consultation">
+                    <h3 id="appointment-detail-consultation">Consulta</h3>
+                    {appointment.notes?.trim() && <p className="appointment-detail-notes">{appointment.notes}</p>}
+                    {(['prescription', 'order'] as const).map(category => {
+                        const group = files.filter(file => file.category === category);
+                        if (!group.length) return null;
+                        const label = APPOINTMENT_ATTACHMENT_CATEGORIES[category];
+                        return (
+                            <section key={category} aria-label={label} className="appointment-attachment-group">
+                                <h4>{label}</h4>
+                                {group.map(file => <AppointmentAttachmentDownload key={file.id} appointment={appointment} attachment={file}/>)}
+                            </section>
+                        );
+                    })}
+                    {!appointment.notes?.trim() && !files.length && <p>Sin notas ni archivos adjuntos.</p>}
+                </section>
+            )}
+            {editable && (
+                <div className="dialog-actions">
+                    <button type="button" className="button ghost appointment-delete" onClick={() => onDelete(appointment)}>
+                        Eliminar
+                    </button>
+                    <button type="button" className="button secondary" onClick={() => setEditingAppointment(appointment)}>
+                        Editar datos del turno
+                    </button>
+                    {status !== 'upcoming' && (
+                        <button type="button" className={status === 'overdue' ? 'button primary' : 'button secondary'}
+                                onClick={() => setEditingConsultation(appointment)}>
+                            {status === 'overdue' ? 'Registrar consulta' : 'Editar consulta'}
+                        </button>
+                    )}
+                </div>
+            )}
+        </dialog>
+    );
+}

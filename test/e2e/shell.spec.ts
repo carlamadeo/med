@@ -265,8 +265,10 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
                 expect((await action.boundingBox())!.height).toBeLessThan(44);
             }
         }
-        const deleteButtons = cards.getByRole('button', {name: 'Eliminar', exact: true});
-        expect((await deleteButtons.first().boundingBox())!.y).toBeCloseTo((await deleteButtons.last().boundingBox())!.y);
+        const actions = view === 'operaciones'
+            ? cards.getByRole('button', {name: 'Eliminar', exact: true})
+            : cards.getByRole('button', {name: /^Ver turno de /});
+        expect((await actions.first().boundingBox())!.y).toBeCloseTo((await actions.last().boundingBox())!.y);
         await page.setViewportSize({width: 1100, height: 900});
         for (const card of await cards.all()) {
             expect((await card.boundingBox())!.width).toBeCloseTo(384);
@@ -540,6 +542,10 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page})
 
     const card = page.locator('.appointment-card').filter({hasText: name});
     await expect(card).toContainText(longReason);
+    await card.getByRole('button', {name: `Ver turno de ${name}`}).click();
+    const detail = page.getByRole('dialog', {name: 'Detalle del turno'});
+    await expect(detail).toContainText(longReason);
+    await expect.poll(() => detail.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
 });
@@ -1136,7 +1142,7 @@ test('permite desplazar el editor solo en vertical y mantiene visibles sus accio
     await expect(editor.getByRole('button', {name: 'Guardar cambios'})).toBeInViewport();
 });
 
-test('registra la consulta y descarga la receta desde el turno', async ({page}) => {
+test('registra la consulta con varios adjuntos y muestra sus notas a demanda', async ({page, isMobile}) => {
     await page.goto('/?sin-sesion');
     await page.locator('#enter-demo').click();
     await navigateTo(page, 'turnos');
@@ -1157,20 +1163,37 @@ test('registra la consulta y descarga la receta desde el turno', async ({page}) 
     await expect(dialog).toBeHidden();
 
     const card = page.locator('.appointment-card').filter({hasText: 'Dra. Pérez'});
+    const detail = page.getByRole('dialog', {name: 'Detalle del turno'});
+    const view = card.getByRole('button', {name: 'Ver turno de Dra. Pérez'});
     await expect(card.getByText('10:30', {exact: true})).toBeVisible();
     await card.click({position: {x: 8, y: 8}});
+    await expect(detail).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await detail.getByRole('button', {name: 'Editar datos del turno'}).click();
     await expect(dialog).toHaveAccessibleName('Editar turno');
     await dialog.getByRole('button', {name: 'Cancelar'}).click();
-    await card.getByRole('button', {name: 'Registrar consulta'}).click();
+    await detail.getByRole('button', {name: 'Registrar consulta'}).click();
     await expect(dialog).toHaveAccessibleName('Registrar consulta');
     await expect(dialog.getByLabel('Estado')).toHaveValue('completed');
-    await expect(dialog.locator('input, select, textarea')).toHaveCount(4);
+    await expect(dialog.locator('input, select, textarea')).toHaveCount(5);
     await dialog.getByLabel('Importe').fill('1250');
-    await dialog.getByLabel('Notas de la consulta').fill('Control en una semana');
+    const notes = 'Control en una semana\n- Llevar estudios\n- Confirmar horario';
+    await dialog.getByLabel('Notas de la consulta').fill(notes);
     const file = {name: 'receta.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n')};
-    await dialog.getByLabel(/Adjuntar receta/).setInputFiles(file);
+    await dialog.getByLabel(/Adjuntar recetas/).setInputFiles([file, {...file, name: 'receta-2.pdf'}]);
+    await dialog.getByLabel(/Adjuntar recetas/).setInputFiles({...file, name: 'receta-3.pdf'});
+    await dialog.getByLabel(/Adjuntar órdenes/).setInputFiles({...file, name: 'orden.pdf'});
     await dialog.getByRole('button', {name: 'Guardar consulta'}).click();
     await expect(dialog).toBeHidden();
+    const prescriptions = detail.getByRole('region', {name: 'Recetas de farmacia'});
+    const orders = detail.getByRole('region', {name: 'Órdenes de estudio'});
+    await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(3);
+    await expect(orders.getByRole('button', {name: 'Descargar orden.pdf'})).toBeVisible();
+    const consult = detail.getByRole('region', {name: 'Consulta', exact: true});
+    await expect(consult.getByText('Control en una semana', {exact: false})).toHaveCSS('white-space', 'pre-wrap');
+    expect(await consult.locator('.appointment-detail-notes').textContent()).toBe(notes);
+    await detail.getByRole('button', {name: 'Cerrar'}).click();
+    await expect(view).toBeFocused();
 
     await page.getByRole('searchbox', {name: 'Buscar turnos, consultas y recetas'}).fill('control de audicion');
     await expect(card).toContainText('Realizado');
@@ -1180,12 +1203,30 @@ test('registra la consulta y descarga la receta desde el turno', async ({page}) 
     await expect(card).toContainText('Importe: $1.250');
     await expect(card).toContainText('Cobertura: Parcial');
     await expect(card).not.toContainText('Ecografía abdominal completa');
-    await expect(card).toContainText('Control en una semana');
-    await expect(card).toContainText('receta.pdf');
+    const notesPanel = card.getByRole('region', {name: 'Notas de la consulta'});
+    await expect(notesPanel).toBeHidden();
+    if (isMobile) await card.getByRole('button', {name: 'Ver notas'}).click();
+    else await card.hover();
+    await expect(notesPanel).toBeVisible();
+    expect(await notesPanel.textContent()).toBe(notes);
+    await expect(notesPanel).toHaveCSS('white-space', 'pre-wrap');
+    if (isMobile) await card.getByRole('button', {name: 'Ocultar notas'}).click();
+    else await page.getByRole('heading', {name: 'Turnos, consultas y recetas', level: 2}).hover();
+    await expect(notesPanel).toBeHidden();
+    if (!isMobile) {
+        const notesButton = card.getByRole('button', {name: 'Ver notas'});
+        await notesButton.focus();
+        await notesButton.press('Enter');
+        await expect(notesPanel).toBeVisible();
+        await card.getByRole('button', {name: 'Ocultar notas'}).press('Escape');
+        await expect(notesPanel).toBeHidden();
+    }
 
-    const edit = card.getByRole('button', {name: 'Editar turno de Dra. Pérez'});
-    await edit.focus();
-    await edit.press('Enter');
+    await view.focus();
+    await view.press('Enter');
+    await expect(detail).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await detail.getByRole('button', {name: 'Editar datos del turno'}).click();
     await expect(dialog.getByLabel('Motivo de la consulta')).toHaveValue('Control de audición');
     await expect(dialog.getByRole('checkbox', {name: /Ecografía abdominal completa/})).toBeChecked();
     await expect(dialog.getByLabel('Notas de la consulta')).toHaveCount(0);
@@ -1193,11 +1234,15 @@ test('registra la consulta y descarga la receta desde el turno', async ({page}) 
     await dialog.getByRole('button', {name: 'Guardar turno'}).click();
     await expect(dialog).toBeHidden();
 
-    await card.getByRole('button', {name: 'Editar consulta'}).click();
-    await expect(dialog.getByLabel('Notas de la consulta')).toHaveValue('Control en una semana');
-    await dialog.getByRole('button', {name: 'Cancelar'}).click();
+    await detail.getByRole('button', {name: 'Editar consulta'}).click();
+    await expect(dialog.getByLabel('Notas de la consulta')).toHaveValue(notes);
+    await dialog.getByRole('checkbox', {name: 'Quitar receta-2.pdf'}).check();
+    await dialog.getByRole('button', {name: 'Guardar consulta'}).click();
+    await expect(dialog).toBeHidden();
+    await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(2);
+    await expect(orders.getByRole('button', {name: 'Descargar orden.pdf'})).toBeVisible();
     const download = page.waitForEvent('download');
-    await card.getByRole('button', {name: 'Descargar receta'}).click();
+    await prescriptions.getByRole('button', {name: 'Descargar receta.pdf'}).click();
     expect((await download).suggestedFilename()).toBe(file.name);
 });
 

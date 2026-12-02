@@ -1,6 +1,6 @@
 import type {Appointment, Portal, Study, ViewMode} from './models';
 import {formatStudyDate} from './library';
-import {appointmentStatus} from './appointments';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from './appointments';
 
 export type ArchiveSearchKind = 'study' | 'portal' | 'appointment';
 
@@ -108,7 +108,8 @@ export function searchArchive({
     for (const appointment of appointments) {
         const status = appointmentStatus(appointment, now);
         const fields = [appointment.professional, appointment.specialty ?? '', appointment.location ?? '',
-            appointment.reason ?? '', appointment.prescription?.name ?? '', appointment.notes,
+            appointment.reason ?? '', appointment.notes,
+            ...appointmentAttachments(appointment).flatMap(item => [item.name, APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]]),
             appointment.date, appointment.time, appointment.timeZone, statusLabels[status]];
         if (bestScore(fields, normalized) < 0 && !matchesAllTerms(fields, terms)) continue;
         appointmentResults.push({

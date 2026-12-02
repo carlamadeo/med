@@ -1,7 +1,19 @@
-import type {Appointment, AppointmentDraft} from './models';
+import type {Appointment, AppointmentAttachment, AppointmentDraft} from './models';
 import {isValidDate} from './utils';
 
 export const DEFAULT_APPOINTMENT_TIME_ZONE = 'America/Argentina/Buenos_Aires';
+export const LEGACY_APPOINTMENT_PRESCRIPTION_ID = '0';
+
+export const APPOINTMENT_ATTACHMENT_CATEGORIES = {
+    prescription: 'Recetas de farmacia',
+    order: 'Órdenes de estudio',
+} as const;
+
+export function appointmentAttachments(appointment?: Appointment | null): AppointmentAttachment[] {
+    if (appointment?.attachments) return appointment.attachments;
+    const prescription = appointment?.prescription;
+    return prescription ? [{...prescription, id: LEGACY_APPOINTMENT_PRESCRIPTION_ID, category: 'prescription'}] : [];
+}
 
 export function validateAppointment(appointment: AppointmentDraft): string[] {
     const errors: string[] = [];

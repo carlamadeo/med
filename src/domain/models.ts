@@ -217,6 +217,8 @@ export interface AppointmentDraft {
     studyIds?: string[];
     prescriptionFile?: File;
     removePrescription?: boolean;
+    newAttachments?: AppointmentAttachmentInput[];
+    removeAttachmentIds?: string[];
     id?: string;
     createId?: string;
     revision?: string;
@@ -227,8 +229,22 @@ export interface AppointmentPrescription {
     mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
 }
 
-export interface Appointment extends Omit<AppointmentDraft, 'prescriptionFile' | 'removePrescription'> {
+export type AppointmentAttachmentCategory = 'prescription' | 'order';
+
+export interface AppointmentAttachment extends AppointmentPrescription {
+    id: string;
+    category: AppointmentAttachmentCategory;
+}
+
+export interface AppointmentAttachmentInput {
+    id: string;
+    category: AppointmentAttachmentCategory;
+    file: File;
+}
+
+export interface Appointment extends Omit<AppointmentDraft, 'prescriptionFile' | 'removePrescription' | 'newAttachments' | 'removeAttachmentIds'> {
     prescription?: AppointmentPrescription;
+    attachments?: AppointmentAttachment[];
     id: string;
     revision: string;
     syncStatus?: 'pending' | 'conflict' | 'failed';

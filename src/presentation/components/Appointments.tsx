@@ -1,11 +1,11 @@
-import {useState} from 'preact/hooks';
-import {appointmentStatus} from '@domain/appointments';
+import {useEffect, useState} from 'preact/hooks';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
 import {normalize} from '@domain/utils';
 import type {Appointment} from '@domain/models';
-import {setEditingAppointment, setEditingConsultation, visibleAppointments} from '../state/store';
+import {setEditingAppointment, visibleAppointments} from '../state/store';
 import {deleteAppointment as removeAppointment} from '../utils/appointmentEditor';
 import {PrepareAppointment} from './AppointmentStudies';
-import {AppointmentPrescriptionDownload} from './AppointmentPrescriptionDownload';
+import {AppointmentDetailDialog, appointmentCoverageLabels, appointmentStatusLabels} from './AppointmentDetailDialog';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 import {MedicalEvents} from './MedicalEvents';
 
@@ -14,6 +14,13 @@ export function Appointments() {
     const [message, setMessage] = useState('');
     const [query, setQuery] = useState('');
     const [pendingDelete, setPendingDelete] = useState<Appointment | null>(null);
+    const [hoveredNotes, setHoveredNotes] = useState<string | null>(null);
+    const [pinnedNotes, setPinnedNotes] = useState<string | null>(null);
+    const [detail, setDetail] = useState<{id: string; trigger: HTMLButtonElement} | null>(null);
+    const selectedAppointment = detail && visibleAppointments.value.find(item => item.id === detail.id);
+    useEffect(() => {
+        if (detail && !selectedAppointment) setDetail(null);
+    }, [detail, selectedAppointment]);
 
     function remove(appointment: Appointment) {
         setPendingDelete(appointment);
@@ -28,6 +35,7 @@ export function Appointments() {
                 setMessage(result.error);
                 return;
             }
+            setDetail(null);
             if (result.message) {
                 setMessage(result.message);
                 return;
@@ -45,9 +53,10 @@ export function Appointments() {
     const visible = [...visibleAppointments.value]
         .filter(appointment => {
             if (!normalizedQuery) return true;
+            const files = appointmentAttachments(appointment);
             return [appointment.date, appointment.time, appointment.professional, appointment.specialty,
-                appointment.location, appointment.reason, appointment.notes, appointment.prescription?.name,
-                appointment.prescription ? 'receta' : '',
+                appointment.location, appointment.reason, appointment.notes,
+                ...files.flatMap(item => [item.name, APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]]),
                 appointment.status === 'completed' ? 'consulta' : 'turno'].some(
                 value => normalize(value ?? '').includes(normalizedQuery)
             );
@@ -61,7 +70,7 @@ export function Appointments() {
                     <p className="eyebrow">Seguimiento</p>
                     <h2 id="appointments-title">Turnos, consultas y recetas</h2>
                     <p className="appointments-desc">
-                        Agendá un turno y, después de la consulta, guardá las notas y la receta.
+                        Agendá un turno y, después de la consulta, guardá notas, recetas y órdenes de estudio.
                     </p>
                 </div>
                 <div className="appointments-head-actions">
@@ -91,7 +100,7 @@ export function Appointments() {
                 </label>
             </div>
 
-            {message && (
+            {message && !selectedAppointment && (
                 <p className="appointment-message" role="status">
                     {message}
                 </p>
@@ -101,16 +110,6 @@ export function Appointments() {
                 <ul id="appointments-list" className="appointment-list">
                     {visible.map(item => {
                         const status = appointmentStatus(item, new Date());
-                        const statusLabel =
-                            status === 'upcoming'
-                                ? 'Próximo'
-                                : status === 'overdue'
-                                    ? 'Vencido'
-                                    : status === 'completed'
-                                        ? 'Realizado'
-                                        : status === 'cancelled'
-                                            ? 'Cancelado'
-                                            : 'No asistí';
                         const tone =
                             status === 'upcoming'
                                 ? 'primary'
@@ -135,8 +134,23 @@ export function Appointments() {
                                         ? 'No se puede sincronizar'
                                         : '';
                         const professional = item.professional || 'Turno médico';
+                        const hasNotes = Boolean(item.notes?.trim());
+                        const showNotes = hasNotes && (pinnedNotes ?? hoveredNotes) === item.id;
+                        const notesId = `appointment-notes-${item.id}`;
                         return (
-                            <li key={item.id} className="appointment-card">
+                            <li key={item.id} className="appointment-card"
+                                onPointerEnter={event => {
+                                    if (event.pointerType === 'mouse' && matchMedia('(hover: hover)').matches) {
+                                        setHoveredNotes(hasNotes ? item.id : null);
+                                    }
+                                }}
+                                onPointerLeave={() => setHoveredNotes(previous => previous === item.id ? null : previous)}
+                                onKeyDown={event => {
+                                    if (event.key !== 'Escape' || !showNotes) return;
+                                    setHoveredNotes(null);
+                                    setPinnedNotes(null);
+                                    event.currentTarget.querySelector<HTMLButtonElement>('.appointment-notes-toggle')?.focus();
+                                }}>
                                 <div className="appointment-date" aria-label={`${day ?? ''} de ${monthLabel}`}>
                                     <span>{monthLabel || '—'}</span>
                                     <strong>{day ?? '—'}</strong>
@@ -145,22 +159,23 @@ export function Appointments() {
                                     <div className="appointment-card-top">
                                         <h3>
                                             <button
-                                                className="appointment-card-edit"
+                                                className="appointment-card-detail"
                                                 type="button"
-                                                aria-label={item.professional ? `Editar turno de ${item.professional}` : 'Editar turno'}
-                                                disabled={Boolean(item.syncStatus)}
-                                                onClick={() => setEditingAppointment(item)}
+                                                aria-label={item.professional ? `Ver turno de ${item.professional}` : 'Ver turno'}
+                                                aria-haspopup="dialog"
+                                                onClick={event => {
+                                                    setMessage('');
+                                                    setHoveredNotes(null);
+                                                    setPinnedNotes(null);
+                                                    setDetail({id: item.id, trigger: event.currentTarget});
+                                                }}
                                             >
                                                 {professional}
-                                                {!item.syncStatus && (
-                                                    <svg className="icon" aria-hidden="true">
-                                                        <use href="#i-edit"/>
-                                                    </svg>
-                                                )}
+                                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
                                             </button>
                                         </h3>
                                         <span className="status-pill" data-tone={tone}>
-                      {statusLabel}
+                      {appointmentStatusLabels[status]}
                     </span>
                                     </div>
                                     <p className="appointment-card-meta">
@@ -169,8 +184,6 @@ export function Appointments() {
                                     </p>
                                     {item.location && <p className="appointment-location">{item.location}</p>}
                                     {item.reason && <p className="appointment-notes">Motivo: {item.reason}</p>}
-                                    {item.notes && <p className="appointment-notes">{item.notes}</p>}
-                                    {item.prescription && <AppointmentPrescriptionDownload appointment={item}/>}
                                     {(item.cost !== null || item.coverage) && (
                                         <div className="appointment-tags">
                                             {item.cost !== null && (
@@ -180,12 +193,7 @@ export function Appointments() {
                                             )}
                                             {item.coverage && (
                                                 <span className="tag">
-                          Cobertura:{' '}
-                                                    {item.coverage === 'all'
-                                                        ? 'Total'
-                                                        : item.coverage === 'partial'
-                                                            ? 'Parcial'
-                                                            : 'Sin cobertura'}
+                          Cobertura: {appointmentCoverageLabels[item.coverage]}
                         </span>
                                             )}
                                         </div>
@@ -200,23 +208,22 @@ export function Appointments() {
                                     )}
                                 </div>
                                 <div className="appointment-actions">
-                                    <PrepareAppointment studyIds={item.studyIds}/>
-                                    {status !== 'upcoming' && (
-                                        <button className="button secondary button-sm" type="button"
-                                                disabled={Boolean(item.syncStatus)}
-                                                onClick={() => setEditingConsultation(item)}>
-                                            {status === 'overdue' ? 'Registrar consulta' : 'Editar consulta'}
+                                    {hasNotes && (
+                                        <button type="button" className="button ghost button-sm appointment-notes-toggle"
+                                                aria-controls={notesId} aria-expanded={showNotes}
+                                                onClick={() => {
+                                                    setPinnedNotes(pinnedNotes === item.id ? null : item.id);
+                                                    setHoveredNotes(null);
+                                                }}>
+                                            {pinnedNotes === item.id ? 'Ocultar notas' : 'Ver notas'}
                                         </button>
                                     )}
-                                    <button
-                                        className="button ghost button-sm appointment-delete"
-                                        type="button"
-                                        disabled={Boolean(item.syncStatus)}
-                                        onClick={() => remove(item)}
-                                    >
-                                        Eliminar
-                                    </button>
+                                    <PrepareAppointment studyIds={item.studyIds}/>
                                 </div>
+                                {hasNotes && (
+                                    <section id={notesId} className="appointment-notes-preview" hidden={!showNotes}
+                                             aria-label="Notas de la consulta" tabIndex={0}>{item.notes}</section>
+                                )}
                             </li>
                         );
                     })}
@@ -250,6 +257,11 @@ export function Appointments() {
             )}
 
             <MedicalEvents query={normalizedQuery}/>
+
+            {detail && selectedAppointment && (
+                <AppointmentDetailDialog appointment={selectedAppointment} returnFocus={detail.trigger}
+                                         message={message} onClose={() => setDetail(null)} onDelete={remove}/>
+            )}
 
             <ConfirmActionDialog
                 open={Boolean(pendingDelete)}

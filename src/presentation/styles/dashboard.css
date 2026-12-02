@@ -3599,24 +3599,38 @@ label.linked-row {
     flex: none;
 }
 
-.appointment-prescription {
+.appointment-attachment-group {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.appointment-attachment-group h4 {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+}
+
+.appointment-attachment {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
 }
 
-.appointment-prescription-name {
+.appointment-attachment-name {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
 }
 
-.appointment-prescription-remove {
+.appointment-attachment-remove {
     display: flex;
     align-items: center;
     gap: var(--space-2);
     margin-top: var(--space-2);
+}
+
+.appointment-attachment-remove span {
+    overflow-wrap: anywhere;
 }
 
 .appointment-note {
@@ -3788,7 +3802,7 @@ label.linked-row {
     letter-spacing: -0.01em;
 }
 
-.appointment-card-edit {
+.appointment-card-detail {
     display: inline-flex;
     align-items: baseline;
     gap: 0.35rem;
@@ -3801,7 +3815,7 @@ label.linked-row {
     overflow-wrap: anywhere;
 }
 
-.appointment-card-edit .icon {
+.appointment-card-detail .icon {
     flex: none;
     width: 0.875rem;
     height: 0.875rem;
@@ -3809,7 +3823,7 @@ label.linked-row {
     color: var(--color-brand);
 }
 
-.appointment-card-edit:enabled::after {
+.appointment-card-detail::after {
     position: absolute;
     z-index: 1;
     inset: 0;
@@ -3818,11 +3832,11 @@ label.linked-row {
     content: '';
 }
 
-.appointment-card:has(.appointment-card-edit:enabled:hover) {
+.appointment-card:has(.appointment-card-detail:hover) {
     border-color: var(--color-border-strong);
 }
 
-.appointment-card-edit:focus-visible::after {
+.appointment-card-detail:focus-visible::after {
     outline: 2px solid var(--color-border-focus);
     outline-offset: 2px;
 }
@@ -3842,6 +3856,30 @@ label.linked-row {
     line-height: 1.4;
 }
 
+.appointment-notes-preview {
+    grid-column: 1 / -1;
+    max-height: min(16rem, 40dvh);
+    padding: var(--space-3);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+}
+
+@media (hover: hover) {
+    .appointment-notes-preview {
+        position: absolute;
+        inset-inline: var(--space-3);
+        top: 100%;
+        z-index: 3;
+        box-shadow: var(--shadow-lg);
+    }
+}
+
 .appointment-tags {
     display: flex;
     flex-wrap: wrap;
@@ -3859,11 +3897,34 @@ label.linked-row {
     border-top: 1px solid var(--color-border);
 }
 
-/* Keep the separate actions above the edit button's full-card hit area. */
-.appointment-actions > .button,
-.appointment-prescription > .button {
+/* Keep the separate actions above the detail button's full-card hit area. */
+.appointment-actions > .button {
     position: relative;
     z-index: 2;
+}
+
+.appointment-actions:empty {
+    display: none;
+}
+
+.appointment-detail-notes {
+    white-space: pre-wrap;
+}
+
+.appointment-detail-section {
+    display: grid;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+}
+
+.appointment-detail-section ul {
+    margin: 0;
+    padding-inline-start: var(--space-5);
+}
+
+.appointment-detail-dialog .dialog-actions {
+    flex-wrap: wrap;
 }
 
 .appointment-delete {

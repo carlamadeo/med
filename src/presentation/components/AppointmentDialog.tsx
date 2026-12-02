@@ -1,8 +1,8 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
-import {DEFAULT_APPOINTMENT_TIME_ZONE} from '@domain/appointments';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, DEFAULT_APPOINTMENT_TIME_ZONE} from '@domain/appointments';
 import {findDoctorByName} from '@domain/doctors';
 import {COMMON_SPECIALTIES, specialtyNames} from '@domain/library';
-import type {Appointment, AppointmentDraft} from '@domain/models';
+import type {Appointment, AppointmentAttachmentInput, AppointmentDraft} from '@domain/models';
 import {normalize} from '@domain/utils';
 import {driveAuth} from '@data';
 import {
@@ -39,7 +39,7 @@ interface AppointmentFormProps {
     busy: boolean;
     message: string;
     error: string | null;
-    onSubmit: (event: Event) => Promise<void>;
+    onSubmit: (event: Event, attachments: AppointmentAttachmentInput[]) => Promise<void>;
     onClose: () => void;
     onRequestDelete: () => void;
 }
@@ -62,6 +62,8 @@ function AppointmentForm({
     const [professional, setProfessional] = useState(appointment?.professional ?? '');
     const [specialty, setSpecialty] = useState(appointment?.specialty ?? '');
     const [location, setLocation] = useState(appointment?.location ?? '');
+    const [newAttachments, setNewAttachments] = useState<AppointmentAttachmentInput[]>([]);
+    const savedAttachments = appointmentAttachments(appointment);
 
     const autoLocationRef = useRef<string | null>(
         appointment?.location &&
@@ -125,7 +127,7 @@ function AppointmentForm({
     const saveLabel = consultation ? 'Guardar consulta' : 'Guardar turno';
 
     return (
-        <form id="appointment-form" onSubmit={onSubmit}>
+        <form id="appointment-form" onSubmit={event => void onSubmit(event, newAttachments)}>
             <div className="dialog-heading">
                 <div>
                     <p className="eyebrow">Seguimiento</p>
@@ -329,28 +331,35 @@ function AppointmentForm({
                 )}
             </div>
 
-            {consultation && (
-                <fieldset className="appointment-study-picker" disabled={busy || Boolean(message)}>
-                    <legend>Receta</legend>
-                    {appointment?.prescription && (
-                        <p className="appointment-prescription-name">{appointment.prescription.name}</p>
-                    )}
-                    <label className="field">
-                        <span>{appointment?.prescription ? 'Reemplazar receta' : 'Adjuntar receta'} (PDF, JPG o PNG)</span>
-                        <input
-                            id="appointment-prescription"
-                            name="prescriptionFile"
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                        />
-                    </label>
-                    {appointment?.prescription && (
-                        <label className="appointment-prescription-remove">
-                            <input type="checkbox" name="removePrescription"/> Quitar la receta actual
+            {consultation && (['prescription', 'order'] as const).map(category => (
+                <fieldset key={category} className="appointment-study-picker" disabled={busy || Boolean(message)}>
+                    <legend>{APPOINTMENT_ATTACHMENT_CATEGORIES[category]}</legend>
+                    {savedAttachments.filter(item => item.category === category).map(item => (
+                        <label key={item.id} className="appointment-attachment-remove">
+                            <input type="checkbox" name="removeAttachmentId" value={item.id}/>
+                            <span>Quitar {item.name}</span>
                         </label>
-                    )}
+                    ))}
+                    <label className="field">
+                        <span>{category === 'prescription' ? 'Adjuntar recetas' : 'Adjuntar órdenes de estudio'} (PDF, JPG o PNG)</span>
+                        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                               onChange={event => {
+                                   const chosen = Array.from(event.currentTarget.files ?? [], file => ({id: crypto.randomUUID(), category, file}));
+                                   setNewAttachments(previous => [...previous, ...chosen]);
+                                   event.currentTarget.value = '';
+                               }}/>
+                    </label>
+                    {newAttachments.filter(item => item.category === category).map(item => (
+                        <div key={item.id} className="appointment-attachment">
+                            <span className="appointment-attachment-name">{item.file.name}</span>
+                            <button type="button" className="button quiet button-sm" aria-label={`Quitar ${item.file.name}`}
+                                    onClick={() => setNewAttachments(previous => previous.filter(file => file !== item))}>
+                                Quitar
+                            </button>
+                        </div>
+                    ))}
                 </fieldset>
-            )}
+            ))}
             {!consultation && (
                 <>
                     <AppointmentStudyPicker studyIds={appointment?.studyIds} disabled={busy}/>
@@ -447,7 +456,7 @@ export function AppointmentDialog() {
         closeAppointmentEditor();
     };
 
-    const submit = async (event: Event) => {
+    const submit = async (event: Event, newAttachments: AppointmentAttachmentInput[]) => {
         event.preventDefault();
         const form = event.currentTarget as HTMLFormElement;
         if (busy || message) return;
@@ -462,8 +471,8 @@ export function AppointmentDialog() {
             specialty: String(data.get('specialty') ?? appointment?.specialty ?? ''),
             location: String(data.get('location') ?? appointment?.location ?? '').trim() || undefined,
             reason: String(data.get('reason') ?? appointment?.reason ?? '').trim() || undefined,
-            prescriptionFile: form.querySelector<HTMLInputElement>('#appointment-prescription')?.files?.[0],
-            removePrescription: data.has('removePrescription'),
+            newAttachments,
+            removeAttachmentIds: data.getAll('removeAttachmentId').map(String),
             notes: String(data.get('notes') ?? appointment?.notes ?? ''),
             status: (data.get('status') as Appointment['status']) ?? 'scheduled',
             cost: parseCost(data.get('cost')),

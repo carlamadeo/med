@@ -213,7 +213,11 @@ export function useOutbox(
             syncMessage.value = 'Este navegador no puede modificar la cola de forma segura.';
             return;
         }
-        if (!window.confirm(entry.attachment ? '¿Descartar este cambio pendiente y el archivo guardado en este dispositivo?' : '¿Descartar este cambio pendiente?')) return;
+        const message = entry.appointmentAttachments?.length
+            ? '¿Descartar este cambio pendiente y los archivos guardados en este dispositivo?'
+            : entry.attachment ? '¿Descartar este cambio pendiente y el archivo guardado en este dispositivo?'
+                : '¿Descartar este cambio pendiente?';
+        if (!window.confirm(message)) return;
         try {
             const token = await driveAuth.getAccessToken();
             await navigator.locks.request(`mis-estudios-outbox:${owner}`, async () => {

@@ -547,31 +547,31 @@
     }
 }
 
-.study-detail-dialog, .study-print-dialog {
+.study-detail-dialog, .study-print-dialog, .appointment-detail-dialog {
     width: min(40rem, calc(100vw - 2rem));
     max-height: 90vh;
     overflow-y: auto;
     padding: var(--space-6);
 }
 
-.study-detail-dialog {
+.study-detail-dialog, .appointment-detail-dialog {
     overflow-wrap: anywhere;
 }
 
-.study-detail-fields {
+.study-detail-fields, .appointment-detail-fields {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: var(--space-3);
     margin: var(--space-4) 0;
 }
 
-.study-detail-fields dt, .study-detail-section h3 {
+:is(.study-detail-fields, .appointment-detail-fields) dt, .study-detail-section h3 {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     font-weight: var(--font-weight-semibold);
 }
 
-.study-detail-fields dd {
+:is(.study-detail-fields, .appointment-detail-fields) dd {
     margin: 0;
 }
 

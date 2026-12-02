@@ -77,7 +77,13 @@ it('syncs appointment location, doctor, edits and deletes with Google Calendar',
         },
     });
 
-    const editBtn = $<HTMLButtonElement>('#appointments-list button[aria-label="Editar turno de Dra. Perez"]');
+    const detailBtn = $<HTMLButtonElement>('#appointments-list button[aria-label="Ver turno de Dra. Perez"]');
+    act(() => detailBtn.click());
+    const detail = $('dialog[open][aria-labelledby="appointment-detail-title"]');
+    expect(detail.textContent).toContain('Control anual');
+    expect(detail.querySelector('input, textarea, select')).toBeNull();
+    expect(document.querySelector('#appointment-form')).toBeNull();
+    const editBtn = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar datos del turno')!;
     act(() => editBtn.click());
     const editForm = document.querySelector<HTMLFormElement>('#appointment-form')!;
     (editForm.elements.namedItem('time') as HTMLInputElement).value = '15:00';
@@ -88,6 +94,7 @@ it('syncs appointment location, doctor, edits and deletes with Google Calendar',
     });
     await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
     expect($('.appointments').textContent).toContain('Sede Belgrano');
+    expect(detail.textContent).toContain('15:00');
     expect((await driveAppointmentRepo.list())[0]?.reason).toBeUndefined();
     expect(fakeCalendarEvents(cal.id)[0]).toMatchObject({
         summary: 'Turno Dra. Perez',
@@ -98,7 +105,7 @@ it('syncs appointment location, doctor, edits and deletes with Google Calendar',
         },
     });
 
-    const deleteBtn = [...document.querySelectorAll<HTMLButtonElement>('#appointments-list button')].find(
+    const deleteBtn = [...detail.querySelectorAll('button')].find(
         (button) => button.textContent === 'Eliminar',
     )!;
     act(() => deleteBtn.click());

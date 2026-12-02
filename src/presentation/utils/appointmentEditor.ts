@@ -1,7 +1,8 @@
 import {DriveSessionError, driveAppointmentRepo, driveAuth, googleCalendarRepo} from '@data';
+import {prepareAppointmentAttachments} from '@data/appointment-attachments';
 import {Outbox} from '@data/outbox';
 import {validateDocument} from '@data/pdf-analysis';
-import {appointmentInstant, validateAppointment} from '@domain/appointments';
+import {appointmentAttachments, appointmentInstant, LEGACY_APPOINTMENT_PRESCRIPTION_ID, validateAppointment} from '@domain/appointments';
 import {findDoctorByName, type DoctorDirectoryEntry} from '@domain/doctors';
 import {cleanSpecialty, doctorNames, normalizeDoctorName} from '@domain/library';
 import type {Appointment, AppointmentDraft, MedicalEvent, Operation} from '@domain/models';
@@ -10,7 +11,7 @@ import {appointments, isLocalDemo} from '../state/store';
 import {enqueueOffline} from './enqueueOffline';
 
 const outbox = new Outbox();
-const demoPrescriptions = new WeakMap<Appointment, File>();
+const demoAttachments = new WeakMap<Appointment, Map<string, File>>();
 
 export function buildProfessionalOptions(
     directory: readonly DoctorDirectoryEntry[],
@@ -83,10 +84,10 @@ export function syncAutoField(
     }
 }
 
-export function getAppointmentPrescription(appointment: Appointment): Promise<File> {
-    if (!isLocalDemo.value) return driveAppointmentRepo.getPrescription(appointment);
-    const file = demoPrescriptions.get(appointment);
-    return file ? Promise.resolve(file) : Promise.reject(new Error('La receta no está disponible.'));
+export function getAppointmentAttachment(appointment: Appointment, id: string): Promise<File> {
+    if (!isLocalDemo.value) return driveAppointmentRepo.getAttachment(appointment, id);
+    const file = demoAttachments.get(appointment)?.get(id);
+    return file ? Promise.resolve(file) : Promise.reject(new Error('El archivo no está disponible.'));
 }
 
 interface AppointmentSaveResult {
@@ -106,20 +107,29 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
     if (!appointmentInstant(draft)) return {error: 'La hora elegida no existe en esa zona horaria.'};
 
     if (isLocalDemo.value) {
-        const {prescriptionFile, removePrescription, ...fields} = draft;
+        const {prescriptionFile, removePrescription, newAttachments, removeAttachmentIds, ...fields} = draft;
         const existing = appointments.value.find(item => item.id === draft.id);
-        const previous = existing && !removePrescription ? demoPrescriptions.get(existing) : undefined;
-        const file = prescriptionFile ?? previous;
-        const mimeType = prescriptionFile ? await validateDocument(prescriptionFile) : existing?.prescription?.mimeType;
+        const previous = appointmentAttachments(existing);
+        const removed = new Set(removeAttachmentIds);
+        if (removePrescription || prescriptionFile) removed.add(LEGACY_APPOINTMENT_PRESCRIPTION_ID);
+        const retained = previous.filter(item => !removed.has(item.id));
+        const inputs = [...(newAttachments ?? [])];
+        if (prescriptionFile) inputs.push({id: crypto.randomUUID(), category: 'prescription', file: prescriptionFile});
+        const added = await prepareAppointmentAttachments(inputs);
+        const files = new Map(existing ? demoAttachments.get(existing) : undefined);
+        for (const id of removed) files.delete(id);
+        for (const [index, item] of added.entries()) {
+            files.set(item.id, new File([inputs[index]!.file], item.name, {type: item.mimeType}));
+        }
         if (!isLocalDemo.value || (existing && !appointments.value.includes(existing))) return {};
         const saved: Appointment = {
             ...fields,
             specialty: cleanSpecialty(draft.specialty),
             id: draft.id ?? `demo-appointment-${Date.now()}`,
             revision: '1',
-            prescription: file && mimeType ? {name: file.name, mimeType} : undefined,
+            attachments: [...retained, ...added],
         };
-        if (file && mimeType) demoPrescriptions.set(saved, new File([file], file.name, {type: mimeType}));
+        if (files.size) demoAttachments.set(saved, files);
         appointments.value = [...appointments.value.filter((item) => item.id !== saved.id), saved];
         return {appointment: saved};
     }
@@ -132,6 +142,7 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
     if (!navigator.onLine) {
         if (!navigator.locks) return {error: 'Este navegador no admite la sincronización segura de cambios sin conexión.'};
         if (draft.prescriptionFile) await validateDocument(draft.prescriptionFile);
+        await prepareAppointmentAttachments(draft.newAttachments ?? []);
         await enqueueOffline(accountId, () => outbox.enqueueAppointmentSave(accountId, draft), token);
         if (await driveAuth.getAccessToken() !== token) {
             return {message: 'La cuenta cambió mientras se guardaba. El turno quedó retenido con la cuenta anterior.'};

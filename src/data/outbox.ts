@@ -74,7 +74,13 @@ export interface OutboxEntry {
     doctorDraft?: DoctorDraft;
     eventDraft?: MedicalEventDraft;
     episodeDraft?: EpisodeDraft;
-    appointmentDraft?: Omit<AppointmentDraft, 'prescriptionFile'>;
+    appointmentDraft?: Omit<AppointmentDraft, 'prescriptionFile' | 'newAttachments'>;
+    appointmentAttachments?: Array<{
+        id: string;
+        category: NonNullable<AppointmentDraft['newAttachments']>[number]['category'];
+        blob: Blob;
+        name: string;
+    }>;
     appointmentId?: string;
     eventId?: string;
     operationId?: string;
@@ -189,7 +195,7 @@ export class Outbox {
     }
 
     async enqueueAppointmentSave(owner: string, draft: AppointmentDraft): Promise<void> {
-        const {prescriptionFile, ...fields} = draft;
+        const {prescriptionFile, newAttachments, ...fields} = draft;
         await this.enqueue({
             owner,
             kind: 'appointment-save',
@@ -199,6 +205,7 @@ export class Outbox {
             attachment: prescriptionFile,
             attachmentName: prescriptionFile?.name,
             attachmentType: prescriptionFile?.type,
+            appointmentAttachments: newAttachments?.map(({id, category, file}) => ({id, category, blob: file, name: file.name})),
         });
     }
 
@@ -444,7 +451,10 @@ export class Outbox {
                             const prescriptionFile = entry.attachment
                                 ? new File([entry.attachment], entry.attachmentName ?? 'Receta', {type: entry.attachmentType})
                                 : undefined;
-                            await remote.saveAppointment({...entry.appointmentDraft, prescriptionFile});
+                            const newAttachments = entry.appointmentAttachments?.map(({id, category, blob, name}) => ({
+                                id, category, file: new File([blob], name, {type: blob.type}),
+                            }));
+                            await remote.saveAppointment({...entry.appointmentDraft, prescriptionFile, newAttachments});
                             break;
                         }
                         case 'episode-delete': {

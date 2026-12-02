@@ -18,6 +18,7 @@ import type {
     Filters
 } from '@domain/models';
 import {buildDoctorDirectory, cleanDoctorAddresses, cleanDoctorName} from '@domain/doctors';
+import {LEGACY_APPOINTMENT_PRESCRIPTION_ID} from '@domain/appointments';
 import {
     cleanSpecialty, filterStudiesByQuery, normalizeDoctorName, sortStudies,
     type StudySortOrder,
@@ -230,10 +231,13 @@ export const visibleAppointments = computed<Appointment[]>(() => {
         if (entry.kind !== 'appointment-save' || !entry.appointmentDraft || entry.id === undefined) continue;
         const draft = entry.appointmentDraft;
         const index = result.findIndex(item => item.id === draft.id);
-        const {removePrescription, ...fields} = draft;
+        const {removePrescription, removeAttachmentIds, ...fields} = draft;
+        const previous = result[index];
         const local: Appointment = {
             ...fields,
-            prescription: removePrescription || entry.attachment ? undefined : result[index]?.prescription,
+            prescription: removePrescription || entry.attachment || removeAttachmentIds?.includes(LEGACY_APPOINTMENT_PRESCRIPTION_ID)
+                ? undefined : previous?.prescription,
+            attachments: previous?.attachments?.filter(item => !removeAttachmentIds?.includes(item.id)),
             id: draft.id ?? `pending-${entry.id}`,
             revision: draft.revision ?? '',
             syncStatus: entry.status

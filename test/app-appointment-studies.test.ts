@@ -247,7 +247,9 @@ it('keeps Resumen read-only and offers available files and viewers when preparin
     });
     expect(card.querySelector('.appointment-prepare')).toBeNull();
 
-    await act(() => $('.appointment-card-edit', card).click());
+    await act(() => $('.appointment-card-detail', card).click());
+    const details = $<HTMLDialogElement>('dialog[open][aria-labelledby="appointment-detail-title"]');
+    await act(() => consultationButton(details, 'Editar datos del turno').click());
     expect($('#appointment-form').querySelectorAll('input[name="studyId"]:checked')).toHaveLength(4);
     await act(async () => {
         await driveAuth.signOut();

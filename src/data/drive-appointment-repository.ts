@@ -1,14 +1,18 @@
 import {isRecoverable, restoreDriveRecord} from './recovery-window';
 import {DriveConflictError, type DriveClient, type DriveFileResponse} from './drive-api';
 import {storage} from '@core/storage';
-import {cleanLocation, validateAppointment} from '@domain/appointments';
+import {appointmentAttachments, cleanLocation, LEGACY_APPOINTMENT_PRESCRIPTION_ID, validateAppointment} from '@domain/appointments';
 import {cleanSpecialty} from '@domain/library';
-import type {Appointment, AppointmentDraft} from '@domain/models';
+import type {Appointment, AppointmentAttachment, AppointmentDraft} from '@domain/models';
+import {appointmentAttachmentPath, parseAppointmentAttachments, prepareAppointmentAttachments} from './appointment-attachments';
 import {validateDocument} from './pdf-analysis';
 
-type AppointmentDescription = Omit<AppointmentDraft, 'prescriptionFile' | 'removePrescription'> & {
-    prescriptionName?: string
+type AppointmentDescription = Omit<AppointmentDraft, 'prescriptionFile' | 'removePrescription' | 'newAttachments' | 'removeAttachmentIds'> & {
+    prescriptionName?: string;
+    attachments?: AppointmentAttachment[];
 };
+
+const ZIP_MIME_TYPE = 'application/zip';
 
 export class DriveAppointmentRepository {
     constructor(private client: DriveClient, private cacheWrites = true) {
@@ -19,10 +23,11 @@ export class DriveAppointmentRepository {
         if (!ID_PATTERN.test(file.id) || file.trashed || file.appProperties?.misEstudios !== 'turno-v1') throw new Error('Turno no disponible.');
         const item = this.client.parseDescription<AppointmentDescription>(file, 'Drive tiene un turno cuya ficha no se puede leer.');
         if (validateAppointment(item).length || !['scheduled', 'completed', 'cancelled', 'absent'].includes(item.status) || ![null, 'all', 'partial', 'none'].includes(item.coverage)) throw new Error('Drive tiene un turno cuya ficha no se puede leer.');
-        const {prescriptionName, location: rawLocation, reason: rawReason, ...fields} = item;
+        const {prescriptionName, attachments: storedAttachments, location: rawLocation, reason: rawReason, ...fields} = item;
         const location = cleanLocation(rawLocation);
         const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
         const {mimeType} = file;
+        const attachments = mimeType === ZIP_MIME_TYPE ? parseAppointmentAttachments(storedAttachments) : undefined;
         const prescription: Appointment['prescription'] = typeof prescriptionName === 'string' && prescriptionName &&
         (mimeType === 'application/pdf' || mimeType === 'image/jpeg' || mimeType === 'image/png')
             ? {name: prescriptionName, mimeType} : undefined;
@@ -33,6 +38,7 @@ export class DriveAppointmentRepository {
             id: file.id,
             revision: file.version,
             ...(prescription ? {prescription} : {}),
+            ...(attachments ? {attachments} : {}),
         };
     }
 
@@ -61,7 +67,7 @@ export class DriveAppointmentRepository {
         const owner = this.cacheWrites ? await this.client.cacheOwner() : undefined;
         const {
             date, time, timeZone, professional, notes, status, cost, coverage, reminderMinutes, studyIds,
-            prescriptionFile, removePrescription
+            prescriptionFile, removePrescription, newAttachments, removeAttachmentIds,
         } = draft;
         const specialty = cleanSpecialty(draft.specialty);
         const location = cleanLocation(draft.location);
@@ -74,8 +80,20 @@ export class DriveAppointmentRepository {
             : null;
         if (existing && (!draft.revision || existing.revision !== draft.revision)) throw new DriveConflictError('turno');
 
-        const previousName = removePrescription ? undefined : existing?.prescription?.name;
-        const prescriptionName = prescriptionFile ? prescriptionFile.name || 'Receta' : previousName;
+        const previous = appointmentAttachments(existing);
+        const removedIds = new Set(removeAttachmentIds);
+        if (removePrescription || prescriptionFile) removedIds.add(LEGACY_APPOINTMENT_PRESCRIPTION_ID);
+        const updateAttachments = Boolean(newAttachments?.length || removeAttachmentIds?.length ||
+            (existing?.attachments && (prescriptionFile || removePrescription)));
+        const inputs = [...(newAttachments ?? [])];
+        if (updateAttachments && prescriptionFile) inputs.push({id: crypto.randomUUID(), category: 'prescription', file: prescriptionFile});
+        const added = await prepareAppointmentAttachments(inputs);
+        // A reviewed retry can include files already applied to this turn by the first attempt.
+        const replacedIds = new Set([...removedIds, ...added.map(item => item.id)]);
+        const retained = previous.filter(item => !replacedIds.has(item.id));
+        const attachments = updateAttachments ? [...retained, ...added] : existing?.attachments;
+        const prescriptionName = updateAttachments || attachments?.length ? undefined
+            : prescriptionFile ? prescriptionFile.name || 'Receta' : removePrescription ? undefined : existing?.prescription?.name;
         const calendarReminders = draft.calendarReminders ?? existing?.calendarReminders;
         const description = JSON.stringify({
             date, time, timeZone, professional, notes, status, cost, coverage,
@@ -86,14 +104,29 @@ export class DriveAppointmentRepository {
             ...(calendarReminders === 'standard' ? {calendarReminders} : {}),
             ...(studyIds?.length ? {studyIds: [...new Set(studyIds)]} : {}),
             ...(prescriptionName ? {prescriptionName} : {}),
+            ...(attachments?.length ? {attachments} : {}),
         });
         let file: DriveFileResponse;
-        if (existing && !prescriptionFile && !(removePrescription && existing.prescription)) {
+        if (existing && !updateAttachments && !prescriptionFile && !(removePrescription && existing.prescription)) {
             file = await this.client.request(metadataUrl, this.client.jsonBody('PATCH', {description}), token)
                 .then(r => r.json() as Promise<DriveFileResponse>);
         } else {
-            const mimeType = newMime ?? 'application/json';
-            const media = prescriptionFile ?? new Blob([description], {type: mimeType});
+            const mimeType = attachments?.length ? ZIP_MIME_TYPE : (updateAttachments ? undefined : newMime) ?? 'application/json';
+            let media: Blob;
+            if (updateAttachments && attachments?.length) {
+                const {default: JSZip} = await import('jszip');
+                const archive = new JSZip();
+                const stored = existing && retained.length ? await this.readAttachments(existing, retained, token) : [];
+                // A fixed timestamp makes a retried creation produce the same archive bytes.
+                const date = new Date(Date.UTC(2000, 0, 1));
+                const files = [...stored, ...inputs.map(item => item.file)];
+                for (const [index, item] of attachments.entries()) {
+                    archive.file(appointmentAttachmentPath(item), await files[index]!.arrayBuffer(), {date, createFolders: false});
+                }
+                media = new Blob([await archive.generateAsync({type: 'arraybuffer'})], {type: mimeType});
+            } else {
+                media = !updateAttachments && prescriptionFile ? prescriptionFile : new Blob([description], {type: mimeType});
+            }
             const metadata: Record<string, unknown> = {
                 name: `${date} Turno`, description, mimeType,
             };
@@ -103,16 +136,19 @@ export class DriveAppointmentRepository {
                 metadata.appProperties = {misEstudios: 'turno-v1'};
             }
             const path = existing ? `files/${encodeURIComponent(id)}` : 'files';
+            if (existing && updateAttachments && (await this.get(id, token)).revision !== existing.revision) {
+                throw new DriveConflictError('turno');
+            }
             try {
                 file = await this.client.upload(path, existing ? 'PATCH' : 'POST', metadata, media, mimeType, undefined, token);
             } catch (error) {
                 if (existing || this.client.shouldRethrowCreateError(draft.createId, error)) throw error;
                 file = await this.client.request(metadataUrl, {}, token).then(r => r.json() as Promise<DriveFileResponse>);
                 if (file.description !== description || file.mimeType !== mimeType) throw new DriveConflictError('turno');
-                if (prescriptionFile) {
-                    const stored = await this.getPrescription(this.parse(file), token);
+                if (mimeType !== 'application/json') {
+                    const stored = await this.readAttachmentMedia(this.parse(file), token);
                     const hash = async (blob: Blob) => new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-                    const [localHash, storedHash] = await Promise.all([hash(prescriptionFile), hash(stored)]);
+                    const [localHash, storedHash] = await Promise.all([hash(media), hash(stored)]);
                     if (localHash.some((byte, index) => byte !== storedHash[index])) throw new DriveConflictError('turno');
                 }
             }
@@ -150,6 +186,45 @@ export class DriveAppointmentRepository {
     async get(id: string, expectedToken?: string): Promise<Appointment> {
         const file = await this.client.request(this.fileUrl(id), {}, expectedToken).then(r => r.json() as Promise<DriveFileResponse>);
         return this.parse(file);
+    }
+
+    private async readAttachmentMedia(appointment: Appointment, token: string): Promise<Blob> {
+        const {id, revision} = appointment;
+        const confirmRevision = async () => {
+            if ((await this.get(id, token)).revision !== revision) throw new DriveConflictError('turno');
+        };
+        await confirmRevision();
+        const response = await this.client.request(this.fileUrl(id, {alt: 'media'}), {}, token);
+        const blob = await response.blob();
+        await confirmRevision();
+        await this.client.assertSession(token);
+        return blob;
+    }
+
+    private async readAttachments(appointment: Appointment, attachments: AppointmentAttachment[], token: string): Promise<File[]> {
+        if (!appointment.attachments) return [await this.getPrescription(appointment, token)];
+        const {default: JSZip} = await import('jszip');
+        const media = await this.readAttachmentMedia(appointment, token);
+        const archive = await JSZip.loadAsync(await media.arrayBuffer());
+        const files: File[] = [];
+        for (const attachment of attachments) {
+            const entry = archive.file(appointmentAttachmentPath(attachment));
+            if (!entry) throw new Error('El archivo no está disponible en el turno.');
+            const blob = new Blob([await entry.async('arraybuffer')]);
+            const mimeType = await validateDocument(blob);
+            if (mimeType !== attachment.mimeType) throw new Error('El archivo de Drive no coincide con su formato guardado.');
+            files.push(new File([blob], attachment.name, {type: mimeType}));
+        }
+        await this.client.assertSession(token);
+        return files;
+    }
+
+    async getAttachment(appointment: Appointment, id: string): Promise<File> {
+        const attachment = appointmentAttachments(appointment).find(item => item.id === id);
+        if (!attachment) throw new Error('El archivo no está disponible en el turno.');
+        const token = await this.client.getAccessToken();
+        const [file] = await this.readAttachments(appointment, [attachment], token);
+        return file!;
     }
 
     async getPrescription(appointment: Appointment, expectedToken?: string): Promise<File> {
