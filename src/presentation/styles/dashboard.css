@@ -4222,6 +4222,10 @@ label.linked-row {
     overscroll-behavior: contain;
 }
 
+.dialog.editor .editor-content > fieldset {
+    min-inline-size: 0;
+}
+
 .dialog.editor .dialog-heading .icon-button {
     margin: 0;
 }
@@ -4408,6 +4412,19 @@ fieldset#study-types.study-types {
     margin: 0;
     padding: 0;
     border: 0;
+}
+
+.study-types .combobox-tags {
+    min-inline-size: 0;
+}
+
+.study-types .combobox-tag {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.study-types .combobox-tag-remove {
+    flex-shrink: 0;
 }
 
 .portal-field {

@@ -1086,8 +1086,8 @@ test('el modo local conserva la biblioteca al cancelar el editor', async ({page}
     await expect(page.getByText('Ecografía abdominal completa')).toBeVisible();
 });
 
-test('permite desplazar el editor solo en vertical y mantiene visibles sus acciones', async ({page}) => {
-    await page.setViewportSize({width: Math.min(page.viewportSize()!.width, 800), height: 600});
+test('permite desplazar el editor solo en vertical y mantiene visibles sus acciones', async ({page, isMobile}) => {
+    await page.setViewportSize({width: isMobile ? 320 : 800, height: 600});
     await page.goto('/');
     await expect(page.locator('#resumen')).toBeVisible();
     await navigateTo(page, 'cronologia');
@@ -1098,11 +1098,35 @@ test('permite desplazar el editor solo en vertical y mantiene visibles sus accio
     const content = editor.locator('.editor-content');
     const actions = editor.locator('.dialog-actions');
     await expect(editor).toBeVisible();
+    const title = editor.getByRole('textbox', {name: 'Nombre del estudio'});
+    const longTitle = 'Estudio de laboratorio con resultados de seguimiento '.repeat(4).slice(0, 160);
+    await title.fill(longTitle);
+    await expect(title).toHaveValue(longTitle);
+    expect(await content.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+
+    const reportText = 'BT /F1 16 Tf 50 750 Td (Fecha: 09/02/2024 - Informe de laboratorio sintetico para pruebas de lectura.) Tj ET';
+    const attachment = Buffer.from(pdf([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        `<< /Length ${reportText.length} >>\nstream\n${reportText}\nendstream`,
+    ]), 'base64');
+    await editor.locator('input[name="report"]').setInputFiles({
+        name: `${'informe-de-laboratorio-'.repeat(8)}resultados.pdf`,
+        mimeType: 'application/pdf',
+        buffer: attachment,
+    });
+    await expect(editor.locator('#detection')).toHaveAttribute('data-state', 'review');
+    await expect(title).toHaveValue(longTitle);
     const widths = await content.evaluate((element) => ({
         scrollWidth: element.scrollWidth,
         clientWidth: element.clientWidth,
     }));
     expect(widths.scrollWidth).toBe(widths.clientWidth);
+    const removeReport = editor.getByRole('button', {name: 'Quitar archivo seleccionado'});
+    await removeReport.scrollIntoViewIfNeeded();
+    await expect(removeReport).toBeInViewport({ratio: 1});
     const geometry = await content.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
         return {scrollTop: element.scrollTop, scrollHeight: element.scrollHeight, clientHeight: element.clientHeight};
