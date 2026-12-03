@@ -1,18 +1,19 @@
 import type {
-    Study,
-    StudyDraft,
-    PrintedCopies,
-    Operation,
-    OperationDraft,
-    Portal,
-    PortalDraft,
+    Biomarker,
     Doctor,
     DoctorDraft,
     DriveFile,
     Episode,
     EpisodeDraft,
     HealthProfile,
-    HealthProfileDraft
+    HealthProfileDraft,
+    Operation,
+    OperationDraft,
+    Portal,
+    PortalDraft,
+    PrintedCopies,
+    Study,
+    StudyDraft
 } from './models';
 
 export type {
@@ -95,5 +96,5 @@ export interface DriveFileMetadata {
     intakeSourceId?: string;
     sourceAppointmentId?: string;
     sourceOrderId?: string;
-    biomarkers?: import('./models').Biomarker[];
+    biomarkers?: Biomarker[];
 }
