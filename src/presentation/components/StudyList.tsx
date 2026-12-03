@@ -1,13 +1,14 @@
 /** Lista de estudios en formato tabla. */
 import {useRef, useState} from 'preact/hooks';
 import {StudyDetailDialog} from './StudyDetailDialog';
+import {StudyBatchDialog} from './StudyBatchDialog';
 import {formatStudyDate, hasStudyAttachment, reportUrl, type StudySortOrder} from '@domain/library';
 import {isSourceUnavailable, studies as allStudies} from '../state/store';
 import type {Study} from '@domain/models';
 import {normalize} from '@domain/utils';
 
 type SortColumn = 'title' | 'date' | 'doctor' | 'portal';
-const PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 50;
 
 const COLUMN_ORDERS: Record<SortColumn, { asc: StudySortOrder; desc: StudySortOrder; defaultOrder: StudySortOrder }> = {
     title: {asc: 'title', desc: 'title-desc', defaultOrder: 'title'},
@@ -53,9 +54,11 @@ interface StudyListProps {
     onDelete: (study: Study) => void;
     onShare?: (study: Study) => void;
     onShareMultiple?: (studies: Study[]) => void;
+    onPrint?: (study: Study) => void;
     sortOrder?: StudySortOrder;
     onSortChange?: (order: StudySortOrder) => void;
     studies: Study[];
+    pageSize?: number;
 }
 
 export function StudyList({
@@ -64,19 +67,23 @@ export function StudyList({
                               onShare = () => {
                               },
                               onShareMultiple,
+                              onPrint,
                               sortOrder = 'date-desc',
                               onSortChange,
+                              pageSize = DEFAULT_PAGE_SIZE,
                               studies: studiesList
                           }: StudyListProps) {
     const [detailId, setDetailId] = useState<string | null>(null);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    const [pagination, setPagination] = useState({studies: studiesList, page: 0});
+    const [batchOpen, setBatchOpen] = useState(false);
+    const [batchMessage, setBatchMessage] = useState('');
+    const [pagination, setPagination] = useState({studies: studiesList, pageSize, page: 0});
     const table = useRef<HTMLTableElement>(null);
     const detailTrigger = useRef<HTMLButtonElement | null>(null);
     const detailStudy = detailId ? studiesList.find(study => study.id === detailId) : undefined;
-    const page = pagination.studies === studiesList ? pagination.page : 0;
-    const start = page * PAGE_SIZE;
-    const end = Math.min(start + PAGE_SIZE, studiesList.length);
+    const page = pagination.studies === studiesList && pagination.pageSize === pageSize ? pagination.page : 0;
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, studiesList.length);
     const pageStudies = studiesList.slice(start, end);
 
     const openDetail = (study: Study, trigger: HTMLButtonElement | null) => {
@@ -84,19 +91,21 @@ export function StudyList({
         setDetailId(study.id);
     };
 
-    const shareableStudiesInList = studiesList.filter(isShareableStudy);
+    const selectableStudies = studiesList.filter(study => !study.syncStatus);
     const availableById = new Map<string, Study>();
     for (const study of allStudies.value) {
-        if (isShareableStudy(study)) availableById.set(study.id, study);
+        if (!study.syncStatus) availableById.set(study.id, study);
     }
-    for (const study of shareableStudiesInList) {
-        availableById.set(study.id, study);
+    for (const study of studiesList) {
+        if (study.syncStatus) availableById.delete(study.id);
+        else availableById.set(study.id, study);
     }
     const activeSelectedStudies = selectedIds
         .map((id) => availableById.get(id))
         .filter((study): study is Study => study !== undefined);
     const activeSelectedIds = new Set(activeSelectedStudies.map((study) => study.id));
-    const hasUnselectedShareable = shareableStudiesInList.some((study) => !activeSelectedIds.has(study.id));
+    const selectedToShare = activeSelectedStudies.filter(isShareableStudy);
+    const hasUnselectedStudies = selectableStudies.some(study => !activeSelectedIds.has(study.id));
 
     const toggleSelect = (studyId: string, checked: boolean) => {
         setSelectedIds((prev) =>
@@ -106,10 +115,10 @@ export function StudyList({
         );
     };
 
-    const selectAllShareable = () => {
+    const selectAllStudies = () => {
         setSelectedIds((prev) => {
             const next = new Set(prev);
-            for (const study of shareableStudiesInList) {
+            for (const study of selectableStudies) {
                 next.add(study.id);
             }
             return [...next];
@@ -117,8 +126,8 @@ export function StudyList({
     };
 
     const changePage = (next: number) => {
-        if (next < 0 || next * PAGE_SIZE >= studiesList.length) return;
-        setPagination({studies: studiesList, page: next});
+        if (next < 0 || next * pageSize >= studiesList.length) return;
+        setPagination({studies: studiesList, pageSize, page: next});
         table.current?.focus();
     };
 
@@ -155,6 +164,7 @@ export function StudyList({
 
     return (
         <>
+            {batchMessage && <p className="library-selection-count" role="status">{batchMessage}</p>}
             {activeSelectedStudies.length > 0 && (
                 <div className="library-selection-bar">
                 <span role="status" className="library-selection-count">
@@ -162,27 +172,32 @@ export function StudyList({
                     {activeSelectedStudies.length === 1 ? 'estudio seleccionado' : 'estudios seleccionados'}
                 </span>
                     <div className="library-selection-actions">
-                        {hasUnselectedShareable && (
-                            <button type="button" className="button secondary button-sm" onClick={selectAllShareable}>
+                        {hasUnselectedStudies && (
+                            <button type="button" className="button secondary button-sm" onClick={selectAllStudies}>
                                 Seleccionar todos
                             </button>
                         )}
                         <button type="button" className="button quiet button-sm" onClick={() => setSelectedIds([])}>
                             Limpiar selección
                         </button>
+                        <button type="button" className="button secondary button-sm" onClick={() => {
+                            setBatchMessage('');
+                            setBatchOpen(true);
+                        }}>Editar seleccionados</button>
                         <button
                             type="button"
                             id="share-selected-studies"
                             className="button primary button-sm"
+                            disabled={!selectedToShare.length}
                             onClick={() => {
                                 if (onShareMultiple) {
-                                    onShareMultiple(activeSelectedStudies);
-                                } else if (activeSelectedStudies.length === 1) {
-                                    onShare(activeSelectedStudies[0]!);
+                                    onShareMultiple(selectedToShare);
+                                } else if (selectedToShare.length === 1) {
+                                    onShare(selectedToShare[0]!);
                                 }
                             }}
                         >
-                            Compartir seleccionados
+                            Compartir seleccionados{selectedToShare.length > 0 && selectedToShare.length < activeSelectedStudies.length && ` (${selectedToShare.length})`}
                         </button>
                     </div>
                 </div>
@@ -215,7 +230,7 @@ export function StudyList({
                         const canShare = isShareableStudy(study);
                         const isDateSorted = sortOrder === 'date-desc' || sortOrder === 'date-asc';
                         const year = /^\d{4}/.test(study.date) ? study.date.slice(0, 4) : '';
-                        const prevStudy = index > 0 ? studiesList[index - 1] : undefined;
+                        const prevStudy = index > 0 ? pageStudies[index - 1] : undefined;
                         const prevYear = prevStudy && /^\d{4}/.test(prevStudy.date) ? prevStudy.date.slice(0, 4) : '';
                         const showYearDivider = isDateSorted && year !== '' && year !== prevYear;
 
@@ -246,8 +261,8 @@ export function StudyList({
                                             type="checkbox"
                                             className="study-select-checkbox"
                                             checked={activeSelectedIds.has(study.id)}
-                                            disabled={!canShare}
-                                            aria-label={`Seleccionar ${study.title} para compartir`}
+                                            disabled={Boolean(study.syncStatus)}
+                                            aria-label={`Seleccionar ${study.title}`}
                                             onChange={(event) => toggleSelect(study.id, event.currentTarget.checked)}
                                         />
                                         <span className="study-text">
@@ -318,7 +333,7 @@ export function StudyList({
                     </tbody>
                 </table>
             </div>
-            {studiesList.length > PAGE_SIZE && (
+            {studiesList.length > pageSize && (
                 <nav className="library-pagination" aria-label="Páginas de estudios">
                     <button type="button" className="button secondary" aria-disabled={page === 0}
                             onClick={() => changePage(page - 1)}>Anterior
@@ -329,8 +344,18 @@ export function StudyList({
                     </button>
                 </nav>
             )}
+            {batchOpen && <StudyBatchDialog
+                selected={activeSelectedStudies}
+                onClose={() => setBatchOpen(false)}
+                onSaved={(savedIds, message) => {
+                    const saved = new Set(savedIds);
+                    setSelectedIds(previous => previous.filter(id => !saved.has(id)));
+                    setBatchMessage(message);
+                }}
+            />}
             {detailStudy && <StudyDetailDialog study={detailStudy} returnFocus={detailTrigger.current}
-                                               onClose={() => setDetailId(null)} onEdit={onEdit} onDelete={onDelete}/>}
+                                               onClose={() => setDetailId(null)} onEdit={onEdit} onDelete={onDelete}
+                                               onPrint={onPrint}/>}
         </>
     );
 }

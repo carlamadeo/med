@@ -10,7 +10,8 @@ import {
     doctors,
     studies,
     medicalEvents,
-    appointments
+    appointments,
+    healthProfile
 } from '../state/store';
 import type {AppointmentDraft} from '@domain/models';
 
@@ -23,10 +24,10 @@ function AppointmentDetails({value}: { value: AppointmentDraft }) {
         <p>Profesional: {value.professional || '—'}</p>
         {value.specialty && <p>Especialidad: {value.specialty}</p>}
         {value.location && <p>Lugar: {value.location}</p>}
-        {value.reason && <p>Motivo: {value.reason}</p>}
-        <p>Detalles: {value.notes || '—'}</p>
+        {value.reason && <p className="consultation-private">Motivo: {value.reason}</p>}
+        <p className="consultation-private">Detalles: {value.notes || '—'}</p>
         <p>Estado: {statuses[value.status]}</p>
-        <p>Importe: {value.cost === null ? 'Desconocido' : value.cost} ·
+        <p className="consultation-private">Importe: {value.cost === null ? 'Desconocido' : value.cost} ·
             Cobertura: {value.coverage ? coverages[value.coverage] : 'Desconocida'}</p>
         <p>Estudios para llevar: {titles?.length ? titles.join(', ') : 'Ninguno'}</p>
     </>;
@@ -65,11 +66,14 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                     : entry.operationId ? operations.value.find((operation) => operation.id === entry.operationId)
                         : entry.portalId ? portals.value.find((portal) => portal.id === entry.portalId)
                             : entry.doctorId ? doctors.value.find((doctor) => doctor.id === entry.doctorId)
-                                : entry.eventId ? medicalEvents.value.find((event) => event.id === entry.eventId) : undefined;
+                                : entry.eventId ? medicalEvents.value.find((event) => event.id === entry.eventId)
+                                    : entry.kind === 'profile-save' ? healthProfile.value ?? undefined : undefined;
                 return (
                     <li key={entry.id} className="pending-item" data-status={entry.status}>
                         {entry.kind === 'appointment-save'
                             ? `Turno ${entry.appointmentDraft?.date ?? ''} ${entry.appointmentDraft?.time ?? ''}`
+                            : entry.kind === 'profile-save'
+                                ? 'Ficha médica personal'
                             : entry.kind === 'restore'
                                 ? 'Recuperar estudio'
                                 : entry.kind === 'delete'
@@ -119,14 +123,14 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                                 <p>Cirujano: {entry.operationDraft.surgeon || '—'}</p>
                                 <p>Institución: {entry.operationDraft.institution || '—'}</p>
                                 <p>Intervención: {entry.operationDraft.type || '—'}</p>
-                                <p>Notas: {entry.operationDraft.notes || '—'}</p>
+                                <p className="consultation-private">Notas: {entry.operationDraft.notes || '—'}</p>
                             </details>
                         )}
                         {entry.portalDraft && (
                             <details>
                                 <summary>Ver datos pendientes</summary>
                                 <p>Enlace: {entry.portalDraft.url || '—'}</p>
-                                <p>Notas: {entry.portalDraft.notes || '—'}</p>
+                                <p className="consultation-private">Notas: {entry.portalDraft.notes || '—'}</p>
                             </details>
                         )}
                         {entry.doctorDraft && (
@@ -140,7 +144,7 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                         {entry.eventDraft && <details>
                             <summary>Ver datos pendientes</summary>
                             <p>Fecha: {entry.eventDraft.date}</p><p>Médico: {entry.eventDraft.doctor || '—'}</p>
-                            <p>Notas: {entry.eventDraft.notes || '—'}</p>
+                            <p className="consultation-private">Notas: {entry.eventDraft.notes || '—'}</p>
                         </details>}
                         {entry.status === 'conflict' && entry.kind === 'appointment-save' && entry.appointmentDraft &&
                             <details>
@@ -165,10 +169,10 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                         {entry.status === 'conflict' && entry.kind !== 'appointment-save' && <details>
                             <summary>Comparar con Drive</summary>
                             <p>Mi
-                                cambio: {entry.draft?.title ?? entry.operationDraft?.name ?? entry.portalDraft?.displayName ?? entry.doctorDraft?.name ?? (entry.eventDraft ? (entry.eventDraft.kind === 'consultation' ? 'Consulta' : 'Receta') : 'Eliminar registro')}</p>
+                                cambio: {entry.draft?.title ?? entry.operationDraft?.name ?? entry.portalDraft?.displayName ?? entry.doctorDraft?.name ?? (entry.profileDraft ? 'Ficha médica personal' : entry.eventDraft ? (entry.eventDraft.kind === 'consultation' ? 'Consulta' : 'Receta') : 'Eliminar registro')}</p>
                             {remote ? <>
                                 <p>Versión de
-                                    Drive: {'title' in remote ? remote.title : 'displayName' in remote ? remote.displayName : 'name' in remote ? remote.name : remote.kind === 'consultation' ? 'Consulta' : 'Receta'}</p>
+                                    Drive: {'title' in remote ? remote.title : 'displayName' in remote ? remote.displayName : 'name' in remote ? remote.name : 'allergies' in remote ? (remote.fullName || 'Ficha médica personal') : remote.kind === 'consultation' ? 'Consulta' : 'Receta'}</p>
                                 {'date' in remote && <p>Fecha en Drive: {remote.date || '—'}</p>}
                                 {'doctor' in remote && <p>Médico en Drive: {remote.doctor || '—'}</p>}
                                 {'types' in remote && <p>Tipos en Drive: {remote.types.join(', ') || '—'}</p>}
@@ -180,7 +184,7 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                                 {'institution' in remote && <p>Institución en Drive: {remote.institution || '—'}</p>}
                                 {'type' in remote && <p>Intervención en Drive: {remote.type || '—'}</p>}
                                 {'url' in remote && <p>Enlace en Drive: {remote.url || '—'}</p>}
-                                {'notes' in remote && <p>Notas en Drive: {remote.notes || '—'}</p>}
+                                {'notes' in remote && <p className="consultation-private">Notas en Drive: {remote.notes || '—'}</p>}
                                 {'addresses' in remote && (
                                     <>
                                         <p>Especialidad en Drive: {remote.specialty || '—'}</p>

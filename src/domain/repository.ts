@@ -10,7 +10,9 @@ import type {
     DoctorDraft,
     DriveFile,
     Episode,
-    EpisodeDraft
+    EpisodeDraft,
+    HealthProfile,
+    HealthProfileDraft
 } from './models';
 
 export type {
@@ -24,7 +26,9 @@ export type {
     DoctorDraft,
     DriveFile,
     Episode,
-    EpisodeDraft
+    EpisodeDraft,
+    HealthProfile,
+    HealthProfileDraft
 };
 
 export interface IntakeCandidate {
@@ -89,4 +93,7 @@ export interface DriveFileMetadata {
     operationId?: string;
     documentIds?: string[];
     intakeSourceId?: string;
+    sourceAppointmentId?: string;
+    sourceOrderId?: string;
+    biomarkers?: import('./models').Biomarker[];
 }

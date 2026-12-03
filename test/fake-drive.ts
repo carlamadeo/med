@@ -8,6 +8,7 @@ export interface FakeFile {
     description: string;
     mimeType: string;
     trashed: boolean;
+    explicitlyTrashed?: boolean;
     version: number;
     appProperties: Record<string, string>;
     content: string;

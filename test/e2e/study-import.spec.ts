@@ -2,8 +2,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {navigateTo} from './nav';
 
 async function openStudyImport(page: Page) {
-    await expect(page.getByRole('heading', {name: 'Resumen', level: 1})).toBeVisible();
-    await navigateTo(page, 'cronologia');
+    if (new URL(page.url()).hash !== '#/cronologia') await navigateTo(page, 'cronologia');
     await page.getByRole('button', {name: 'Importar estudios'}).click();
 }
 
@@ -46,13 +45,13 @@ test('allows reviewing a batch containing a PDF and an invalid file', async ({pa
     await openStudyImport(page);
     const dialog = page.getByRole('dialog', {name: 'Importar estudios'});
     const chooser = page.waitForEvent('filechooser');
-    await dialog.getByRole('button', {name: 'Elegir PDF'}).click();
+    await dialog.getByRole('button', {name: 'Elegir archivos'}).click();
     await (await chooser).setFiles([{
         name: 'estudio.pdf',
         mimeType: 'application/pdf',
         buffer: Buffer.from(pdf)
     }, {name: 'incorrecto.pdf', mimeType: 'application/pdf', buffer: Buffer.from('invalid')}]);
-    await expect(dialog.getByText('No se pudo abrir el PDF.')).toBeVisible();
+    await expect(dialog.getByText('Elegí un archivo PDF, JPEG o PNG válido.')).toBeVisible();
     const valid = dialog.getByRole('region', {name: 'estudio.pdf', exact: true});
     const invalid = dialog.getByRole('region', {name: 'incorrecto.pdf', exact: true});
     await expect(dialog.getByText('1 estudio listo para guardar')).toBeVisible();
@@ -60,6 +59,8 @@ test('allows reviewing a batch containing a PDF and an invalid file', async ({pa
     await expect(invalid.getByRole('button', {name: /Revisar/})).toHaveCount(0);
     await valid.getByRole('button', {name: /Revisar/}).click();
     await expect(valid.getByLabel('Fecha')).toHaveValue('2020-03-18');
+    await expect(valid.getByRole('textbox', {name: 'Especialidad'})).toBeVisible();
+    await expect(valid.getByRole('combobox', {name: 'Tipos de estudio'})).toBeVisible();
     await expect(invalid.getByLabel('Fecha')).toHaveCount(0);
     for (const width of [320, 390]) {
         await page.setViewportSize({width, height: 700});
@@ -76,11 +77,13 @@ test('allows reviewing a batch containing a PDF and an invalid file', async ({pa
     await openStudyImport(page);
     await expect(valid).toBeVisible();
     await expect(invalid).toBeVisible();
-    page.once('dialog', confirmation => confirmation.accept());
+    await valid.getByRole('button', {name: 'Quitar estudio.pdf'}).click();
+    await expect(valid).toHaveCount(0);
     await dialog.getByRole('button', {name: 'Descartar borrador local'}).click();
+    await page.getByRole('dialog', {name: 'Descartar borrador local'}).getByRole('button', {name: 'Descartar', exact: true}).click();
     await expect(dialog).toBeHidden();
     await page.getByRole('button', {name: 'Importar estudios'}).click();
-    await expect(dialog.getByRole('button', {name: 'Elegir PDF'})).toBeEnabled();
+    await expect(dialog.getByRole('button', {name: 'Elegir archivos'})).toBeEnabled();
     await expect(valid).toHaveCount(0);
 });
 

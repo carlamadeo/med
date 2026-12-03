@@ -138,3 +138,24 @@ describe('searchArchive', () => {
         expect(searchArchive({studies, portals: [], appointments: [], query: 'resonancia'})).toEqual([]);
     });
 });
+it('finds clinical records by name and excludes private notes in consultation mode', () => {
+    const input = {
+        studies: [], portals: [], appointments: [],
+        doctors: [{id: 'doctor', name: 'Dra. Ríos', addresses: [], specialty: 'Cardiología'}],
+        operations: [{id: 'operation', name: 'Cirugía de prueba', color: '#fff', studyIds: []}],
+        episodes: [{
+            id: 'episode', revision: '1', illness: 'Alergia de prueba', observations: [],
+            medications: [{name: 'Medicación de prueba'}],
+        }],
+        medicalEvents: [{
+            id: 'event', revision: '1', kind: 'consultation' as const, date: '2026-11-12',
+            doctor: 'Profesional de prueba', notes: 'Texto privado de prueba', studyIds: [], documentIds: [],
+        }],
+    };
+    expect(searchArchive({...input, query: 'rios'}).map(result => result.kind)).toEqual(['doctor']);
+    expect(searchArchive({...input, query: 'cirugia'}).map(result => result.kind)).toEqual(['operation']);
+    expect(searchArchive({...input, query: 'alergia'}).map(result => result.kind)).toEqual(['episode']);
+    expect(searchArchive({...input, query: 'medicacion'}).map(result => result.kind)).toEqual(['medication']);
+    expect(searchArchive({...input, query: 'texto privado'}).map(result => result.kind)).toEqual(['event']);
+    expect(searchArchive({...input, query: 'texto privado', consultationMode: true})).toEqual([]);
+});

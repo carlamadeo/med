@@ -22,7 +22,7 @@ const queue = new Outbox();
 
 afterEach(async () => {
     const app = document.getElementById('app');
-    if (app) render(null, app);
+    if (app) await act(() => render(null, app));
     for (const entry of await queue.list('account-one')) await queue.discard('account-one', entry.id!);
     doctors.value = [];
     appointments.value = [];

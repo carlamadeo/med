@@ -349,19 +349,28 @@ test('abre el menú móvil y navega a Resumen', async ({page}) => {
     await expect(page.locator('.kpi-card')).toHaveCount(4);
 });
 
-test('muestra un Resumen de solo lectura y permite buscar desde Biblioteca', async ({page}) => {
+test('permite usar acciones rápidas, estudios recientes y búsqueda global desde Resumen', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto('/');
     await expect(page.getByRole('heading', {name: 'Actividad de salud'})).toBeVisible();
-    await expect(page.getByRole('heading', {name: 'Estudios recientes'})).toHaveCount(0);
+    await expect(page.getByRole('heading', {name: 'Estudios recientes'})).toBeVisible();
     await expect(page.getByText('No hay turnos próximos.')).toBeVisible();
-    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
-    await expect(page.getByRole('searchbox')).toHaveCount(0);
-    await expect(page.getByRole('button', {name: 'Buscar en el archivo'})).toHaveCount(0);
+    await expect(page.getByRole('button', {name: 'Buscar en el archivo'})).toBeVisible();
+
     await page.keyboard.press('Control+k');
-    await expect(page.getByRole('combobox', {name: 'Buscar estudios, portales y turnos'})).toHaveCount(0);
+    await expect(page.getByRole('combobox', {name: 'Buscar en el archivo'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', {name: 'Búsqueda global'})).toBeHidden();
+    await expect(page.getByRole('group', {name: 'Acciones rápidas'})
+        .getByRole('button', {name: 'Agregar estudio', exact: true})).toBeEnabled();
+
     await page.keyboard.press('n');
-    await expect(page.getByRole('dialog', {name: 'Agregar estudio'})).toHaveCount(0);
+    await expect(page.getByRole('dialog', {name: 'Agregar estudio'})).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', {name: 'Nuevo episodio', exact: true}).click();
+    await expect(page.getByRole('dialog', {name: 'Nuevo episodio'})).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await navigateTo(page, 'cronologia');
     const library = page.getByRole('searchbox', {name: 'Buscar estudios'});
@@ -393,9 +402,24 @@ test('permite desplazarse solo de arriba abajo al agendar un turno en móvil', a
 
 test('muestra todas las categorías de recuperación y fechas con el mismo formato', async ({page}) => {
     const deletedAt = new Date(Date.now() - 86400000);
+    let profile = {
+        id: 'profile-1', name: 'Ficha médica personal', version: '1',
+        trashed: true, explicitlyTrashed: true, mimeType: 'application/json',
+        appProperties: {misEstudios: 'perfil-v1'},
+        description: JSON.stringify({fullName: 'Ana de Prueba'}),
+    };
+    await page.route('https://www.googleapis.com/drive/v3/files/profile-1?**', route => {
+        if (route.request().method() === 'PATCH') {
+            expect(route.request().postDataJSON()).toMatchObject({trashed: false});
+            profile = {...profile, trashed: false, explicitlyTrashed: false, version: '2'};
+        }
+        return route.fulfill({json: profile});
+    });
     await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
         const query = new URL(route.request().url()).searchParams.get('q') ?? '';
-        if (!query.includes('trashed = true') || !query.includes('estudio-v1')) return route.fallback();
+        const trashed = query.includes('trashed = true');
+        if (query.includes('perfil-v1')) return route.fulfill({json: {files: trashed === profile.trashed ? [profile] : []}});
+        if (!trashed || !query.includes('estudio-v1')) return route.fallback();
         return route.fulfill({
             json: {
                 files: [{
@@ -426,7 +450,28 @@ test('muestra todas las categorías de recuperación y fechas con el mismo forma
     }
     await tabs.getByRole('tab', {name: /Estudios/}).focus();
     await page.keyboard.press('ArrowLeft');
-    await expect(tabs.getByRole('tab', {name: /Turnos/})).toHaveAttribute('aria-selected', 'true');
+    await expect(tabs.getByRole('tab', {name: /Ficha médica/})).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tabpanel').getByRole('button', {name: 'Recuperar', exact: true}).click();
+    await expect(tabs.getByRole('tab', {name: 'Ficha médica 0'})).toBeEnabled();
+    await page.locator('#recovery').getByRole('button', {name: 'Cerrar', exact: true}).last().click();
+    await navigateTo(page, 'perfil');
+    await expect(page.getByRole('textbox', {name: 'Nombre completo'})).toHaveValue('Ana de Prueba');
+});
+
+test('imprime el resumen clínico básico en una página', async ({page, browserName}) => {
+    test.skip(browserName !== 'chromium', 'La exportación a PDF de Playwright requiere Chromium');
+    await page.goto('/?sin-sesion');
+    await page.locator('#enter-demo').click();
+    await navigateTo(page, 'perfil');
+    await page.getByRole('textbox', {name: 'Nombre completo'}).fill('Ana de Prueba');
+    await page.getByRole('textbox', {name: /Alergias/}).fill('Alergia de prueba');
+    await page.getByRole('button', {name: 'Guardar ficha'}).click();
+    await page.getByRole('button', {name: 'Imprimir resumen clínico'}).click();
+    const summary = page.getByRole('dialog', {name: 'Resumen clínico para imprimir'});
+    await expect(summary).toContainText('Ana de Prueba');
+    await expect(summary).toContainText('Alergia de prueba');
+    const pdf = await page.pdf({format: 'A4'});
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
 });
 
 test('muestra los nombres completos en la barra superior compacta', async ({page}) => {
@@ -468,6 +513,8 @@ test('muestra y permite usar los controles de ordenamiento en Biblioteca compact
     expect((await dateSort.boundingBox())?.y).toBe((await sort.boundingBox())?.y);
     if (browserName === 'chromium') {
         await page.getByRole('searchbox', {name: 'Buscar estudios'}).focus();
+        await page.keyboard.press('Tab');
+        await expect(page.getByText('Filtros avanzados', {exact: true})).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(sort).toBeFocused();
     }
@@ -1049,7 +1096,7 @@ test('usa campos de 16 píxeles en la búsqueda global y en Operaciones en móvi
     await expect(page.locator('#resumen')).toBeVisible();
     await navigateTo(page, 'cronologia');
     await page.getByRole('button', {name: 'Buscar en el archivo'}).click();
-    const globalSearch = page.getByRole('combobox', {name: 'Buscar estudios, portales y turnos'});
+    const globalSearch = page.getByRole('combobox', {name: 'Buscar en el archivo'});
     await expect(globalSearch).toBeFocused();
     await expect(globalSearch).toHaveCSS('font-size', '16px');
     await page.keyboard.press('Escape');
@@ -1081,8 +1128,7 @@ test('Escape cierra el selector de tipos y conserva el borrador', async ({page})
 });
 
 test('el modo local conserva la biblioteca al cancelar el editor', async ({page}) => {
-    await page.goto('/');
-    await page.getByRole('button', {name: 'Salir'}).click();
+    await page.goto('/?sin-sesion');
     await page.getByRole('button', {name: 'Probar en modo local (sin cuenta)'}).click();
     await expect(page.getByRole('status', {name: 'Modo de prueba local'})).toBeVisible();
     await navigateTo(page, 'cronologia');
@@ -1138,7 +1184,9 @@ test('permite desplazar el editor solo en vertical y mantiene visibles sus accio
     const contentBounds = await content.boundingBox();
     const actionsBounds = await actions.boundingBox();
     expect(contentBounds!.y + contentBounds!.height).toBeLessThanOrEqual(actionsBounds!.y);
-    await expect(editor.getByLabel('Enlace al visor web')).toBeInViewport();
+    const viewer = editor.getByLabel('Enlace al visor web');
+    await viewer.scrollIntoViewIfNeeded();
+    await expect(viewer).toBeInViewport();
     await expect(editor.getByRole('button', {name: 'Guardar cambios'})).toBeInViewport();
 });
 
@@ -1307,8 +1355,63 @@ test('elige y guarda una especialidad al editar un estudio anterior', async ({pa
     expect(JSON.parse(existing.description).specialty).toBe('Cardiología');
 
     await page.reload();
-    await expect(page.locator('#resumen')).toBeVisible();
-    await navigateTo(page, 'cronologia');
+    await expect(page.locator('#library-title')).toBeVisible();
     await edit();
     await expect(specialty).toHaveValue('Cardiología');
+});
+
+test('filtra Biblioteca por fecha y adjunto y restaura los filtros al volver', async ({page}) => {
+    await page.goto('/');
+    await navigateTo(page, 'cronologia');
+    await page.getByText('Filtros avanzados', {exact: true}).click();
+    await page.getByLabel('Desde', {exact: true}).fill('2026-11-01');
+    await page.getByLabel('Solo con adjunto').check();
+    await expect(page.locator('.library-table .study-title')).toHaveText(['Mamografía bilateral', 'Orden de laboratorio']);
+    await expect(page).toHaveURL(/#\/cronologia\?.*adjunto=1/);
+
+    await navigateTo(page, 'turnos');
+    await page.goBack();
+    await expect(page.getByLabel('Solo con adjunto')).toBeChecked();
+    await expect(page.locator('.library-table .study-title')).toHaveCount(2);
+    await page.goForward();
+    await expect(page.locator('#appointments-title')).toBeVisible();
+});
+
+test('abre un estudio en su vista de lectura desde la búsqueda global', async ({page}) => {
+    await page.goto('/');
+    await page.getByRole('button', {name: 'Buscar en el archivo'}).click();
+    await page.getByRole('combobox', {name: 'Buscar en el archivo'}).fill('Mamografía bilateral');
+    await page.getByRole('option', {name: /^Mamografía bilateral/}).click();
+    await expect(page.getByRole('dialog', {name: 'Mamografía bilateral'})).toBeVisible();
+    await expect(page.getByRole('dialog', {name: 'Editar estudio'})).toBeHidden();
+});
+
+test('navega y agrega un estudio desde la barra inferior móvil', async ({page}) => {
+    await page.setViewportSize({width: 320, height: 700});
+    await page.goto('/');
+    const navigation = page.getByRole('navigation', {name: 'Navegación móvil'});
+    await navigation.getByRole('button', {name: 'Biblioteca'}).click();
+    await expect(navigation.getByRole('button', {name: 'Biblioteca'})).toHaveAttribute('aria-current', 'page');
+    await navigation.getByRole('button', {name: 'Nuevo estudio'}).click();
+    await expect(page.getByRole('dialog', {name: 'Agregar estudio'})).toBeVisible();
+});
+
+test('guarda preferencias y usa la vista inicial elegida en una nueva carga', async ({page}) => {
+    await page.goto('/');
+    const menu = page.getByRole('button', {name: 'Abrir menú'});
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole('button', {name: 'Preferencias', exact: true}).click();
+    const preferences = page.getByRole('dialog', {name: 'Preferencias'});
+    await preferences.getByRole('combobox', {name: 'Tema', exact: true}).selectOption('dark');
+    await preferences.getByRole('combobox', {name: 'Vista inicial', exact: true}).selectOption('cronologia');
+    await preferences.getByRole('combobox', {name: 'Estudios por página', exact: true}).selectOption('25');
+    await preferences.getByLabel(/Modo consultorio/).check();
+    await preferences.getByRole('button', {name: 'Guardar preferencias'}).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-consultation-mode', 'true');
+
+    await page.goto('/?inicio=preferencias');
+    await expect(page.locator('#library-title')).toBeVisible();
+    await expect(page).toHaveURL(/#\/cronologia$/);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });

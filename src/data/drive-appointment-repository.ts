@@ -67,6 +67,7 @@ export class DriveAppointmentRepository {
         const owner = this.cacheWrites ? await this.client.cacheOwner() : undefined;
         const {
             date, time, timeZone, professional, notes, status, cost, coverage, reminderMinutes, studyIds,
+            reimbursementStatus, reimbursedAmount,
             prescriptionFile, removePrescription, newAttachments, removeAttachmentIds,
         } = draft;
         const specialty = cleanSpecialty(draft.specialty);
@@ -94,13 +95,14 @@ export class DriveAppointmentRepository {
         const attachments = updateAttachments ? [...retained, ...added] : existing?.attachments;
         const prescriptionName = updateAttachments || attachments?.length ? undefined
             : prescriptionFile ? prescriptionFile.name || 'Receta' : removePrescription ? undefined : existing?.prescription?.name;
-        const calendarReminders = draft.calendarReminders ?? existing?.calendarReminders;
+        const calendarReminders = draft.calendarReminders === undefined ? existing?.calendarReminders : draft.calendarReminders;
         const description = JSON.stringify({
             date, time, timeZone, professional, notes, status, cost, coverage,
             ...(specialty ? {specialty} : {}),
             ...(location ? {location} : {}),
             ...(reason ? {reason} : {}),
             ...(reminderMinutes ? {reminderMinutes} : {}),
+            ...(reimbursementStatus ? {reimbursementStatus, reimbursedAmount} : {}),
             ...(calendarReminders === 'standard' ? {calendarReminders} : {}),
             ...(studyIds?.length ? {studyIds: [...new Set(studyIds)]} : {}),
             ...(prescriptionName ? {prescriptionName} : {}),

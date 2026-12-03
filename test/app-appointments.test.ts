@@ -3,13 +3,17 @@ import {render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
 import {driveAppointmentRepo, driveAuth} from '@data';
+import {defaultPreferences, preferences, setPreferences} from '@presentation/state/preferencesStore';
+import {appointments} from '@presentation/state/store';
 import {fakeCalendarEvents, fakeCalendars} from './fake-calendar';
 import {$, mountPage} from './page';
 import {server} from './server';
 
 afterEach(async () => {
     const app = document.getElementById('app');
-    if (app) render(null, app);
+    if (app) await act(() => render(null, app));
+    preferences.value = defaultPreferences;
+    localStorage.removeItem('mis-estudios-preferences');
     await driveAuth.signOut();
 });
 
@@ -18,10 +22,11 @@ it('creates a turn and preserves a zero cost', async () => {
     act(() => $('#nav-turnos').click());
     act(() => $('.appointments-head button').click());
     const form = document.querySelector<HTMLFormElement>('#appointment-form')!;
-    expect(document.querySelector('#appointment-reminder')).toBeNull();
+    const reminder = $<HTMLSelectElement>('#appointment-reminder', form);
+    expect([...reminder.options].map(option => option.value)).toEqual(['', '15', '60', '1440', 'standard']);
+    reminder.value = '60';
     expect(document.querySelector('#appointment-timezone')).toBeNull();
-    expect(document.querySelector('#appointment-dialog')?.textContent).toContain('sin notificaciones');
-    expect(document.querySelector('#appointment-dialog')?.textContent).not.toContain('11:00');
+    expect(document.querySelector('#appointment-dialog')?.textContent).toContain('Google Calendar');
     expect(document.querySelector('#appointment-dialog')?.textContent).not.toContain(
         'Activar recordatorios del navegador',
     );
@@ -32,7 +37,9 @@ it('creates a turn and preserves a zero cost', async () => {
         form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
     await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
-    expect((await driveAppointmentRepo.list())[0]?.timeZone).toBe('America/Argentina/Buenos_Aires');
+    expect((await driveAppointmentRepo.list())[0]).toMatchObject({
+        timeZone: 'America/Argentina/Buenos_Aires', reminderMinutes: 60, cost: 0,
+    });
     expect(document.querySelector('.appointments')?.textContent).toContain('Importe: $0');
     expect(document.querySelector('.appointments')?.textContent).not.toContain('Agregar al calendario');
     expect(fakeCalendars()).toHaveLength(1);
@@ -41,8 +48,68 @@ it('creates a turn and preserves a zero cost', async () => {
     expect(fakeCalendarEvents(cal.id)[0]).toMatchObject({
         summary: 'Turno médico',
         status: 'confirmed',
-        reminders: {useDefault: false, overrides: []},
+        reminders: {useDefault: false, overrides: [{method: 'popup', minutes: 60}]},
     });
+});
+
+it('uses the selected zone for new appointments and preserves the original zone when editing', async () => {
+    await mountPage();
+    await act(() => {
+        setPreferences({timeZone: 'America/Lima'});
+        $('#nav-turnos').click();
+    });
+    await act(() => $('.appointments-head button').click());
+    const form = $<HTMLFormElement>('#appointment-form');
+    (form.elements.namedItem('date') as HTMLInputElement).value = '2026-11-20';
+    (form.elements.namedItem('time') as HTMLInputElement).value = '14:30';
+    await act(() => form.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    expect((await driveAppointmentRepo.list())[0]?.timeZone).toBe('America/Lima');
+    expect(fakeCalendarEvents(fakeCalendars()[0]!.id)[0]?.start).toMatchObject({timeZone: 'America/Lima'});
+
+    await act(() => {
+        setPreferences({timeZone: 'America/Argentina/Buenos_Aires'});
+        $('.appointment-card-detail').click();
+    });
+    const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
+    const edit = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar datos del turno')!;
+    await act(() => edit.click());
+    await act(() => $<HTMLFormElement>('#appointment-form').requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    expect((await driveAppointmentRepo.list())[0]?.timeZone).toBe('America/Lima');
+});
+
+it('hides costs and private text in consultation mode and preserves their values when saving', async () => {
+    await mountPage();
+    const stored = await driveAppointmentRepo.save({
+        date: '2026-11-20', time: '14:30', timeZone: 'America/Lima', professional: 'Control de ejemplo',
+        status: 'completed', cost: 2500, coverage: 'partial', notes: 'Detalle privado', reason: 'Motivo privado',
+        calendarReminders: 'standard',
+    });
+    await act(() => {
+        appointments.value = [stored];
+        setPreferences({consultationMode: true});
+        $('#nav-turnos').click();
+    });
+    const list = $('.appointments');
+    expect(list.textContent).not.toMatch(/2\.500|Detalle privado|Motivo privado/);
+    await act(() => $('.appointment-card-detail').click());
+    const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
+    expect(detail.textContent).not.toMatch(/2\.500|Detalle privado|Motivo privado/);
+    const edit = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar datos del turno')!;
+    await act(() => edit.click());
+    const form = $<HTMLFormElement>('#appointment-form');
+    expect(form.elements.namedItem('cost')).toBeNull();
+    expect(form.elements.namedItem('reason')).toBeNull();
+    const reminder = $<HTMLSelectElement>('#appointment-reminder', form);
+    expect(reminder.value).toBe('standard');
+    reminder.value = '15';
+    await act(() => form.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    expect((await driveAppointmentRepo.list())[0]).toMatchObject({
+        cost: 2500, notes: 'Detalle privado', reason: 'Motivo privado', reminderMinutes: 15,
+    });
+    expect((await driveAppointmentRepo.list())[0]?.calendarReminders).toBeUndefined();
 });
 
 it('syncs appointment location, doctor, edits and deletes with Google Calendar', async () => {
@@ -141,4 +208,58 @@ it('preserves the appointment in Drive and warns inside the dialog if Google Cal
     expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(true);
     expect($('.appointments').textContent).toContain('Dra. Perez');
     expect($('.appointments').textContent).toContain('Av. Santa Fe 1234');
+});
+
+it('separates upcoming/overdue appointments above descending consultation history and offers direct closure', async () => {
+    await mountPage();
+    await driveAppointmentRepo.save({
+        date: '2023-05-10',
+        time: '09:00',
+        timeZone: 'America/Argentina/Buenos_Aires',
+        professional: 'Dr. Antiguo',
+        notes: '',
+        status: 'completed',
+        cost: null,
+        coverage: null,
+    });
+    await driveAppointmentRepo.save({
+        date: '2025-08-20',
+        time: '11:00',
+        timeZone: 'America/Argentina/Buenos_Aires',
+        professional: 'Dra. Reciente',
+        notes: '',
+        status: 'completed',
+        cost: null,
+        coverage: null,
+    });
+    await driveAppointmentRepo.save({
+        date: '2024-01-15',
+        time: '10:00',
+        timeZone: 'America/Argentina/Buenos_Aires',
+        professional: 'Dr. Vencido',
+        notes: '',
+        status: 'scheduled',
+        cost: null,
+        coverage: null,
+    });
+
+    await act(async () => {
+        $('#nav-turnos').click();
+    });
+    // Reload via store or re-mounting
+    const list = await driveAppointmentRepo.list();
+    const {appointments} = await import('@presentation/state/store');
+    await act(() => {
+        appointments.value = list;
+    });
+
+    const activeSection = $('[aria-labelledby="appointments-active-title"]');
+    const historySection = $('[aria-labelledby="appointments-history-title"]');
+    expect(activeSection.textContent).toContain('Dr. Vencido');
+    expect(activeSection.querySelector('.appointment-register-btn')?.textContent).toBe('Registrar consulta');
+
+    const historyCards = [...historySection.querySelectorAll('.appointment-card')];
+    expect(historyCards).toHaveLength(2);
+    expect(historyCards[0]?.textContent).toContain('Dra. Reciente');
+    expect(historyCards[1]?.textContent).toContain('Dr. Antiguo');
 });

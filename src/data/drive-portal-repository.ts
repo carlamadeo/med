@@ -40,12 +40,13 @@ export class DrivePortalRepository {
         return items;
     }
 
-    private async get(id: string): Promise<Portal> {
-        return this.parse(await this.client.request(this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(id)}`, {fields: ENTRY_FIELDS})).then((r) => r.json() as Promise<DriveFileResponse>));
+    private async get(id: string, token: string): Promise<Portal> {
+        return this.parse(await this.client.request(this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(id)}`, {fields: ENTRY_FIELDS}), {}, token).then((r) => r.json() as Promise<DriveFileResponse>));
     }
 
-    async save(draft: PortalDraft): Promise<Portal> {
-        const token = await this.client.getAccessToken();
+    async save(draft: PortalDraft, expectedToken?: string): Promise<Portal> {
+        const token = expectedToken ?? await this.client.getAccessToken();
+        await this.client.assertSession(token);
         const owner = await this.client.cacheOwner();
         const displayName = draft.displayName.trim();
         if (!displayName) throw new Error('Ingresá un nombre para el portal.');
@@ -58,7 +59,7 @@ export class DrivePortalRepository {
         const description = JSON.stringify(payload);
         let file: DriveFileResponse;
         if (draft.id) {
-            const existing = await this.get(draft.id);
+            const existing = await this.get(draft.id, token);
             if (!draft.revision || existing.revision !== draft.revision) throw new DriveConflictError('portal');
             await this.client.assertSession(token);
             file = await this.client.request(this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(draft.id)}`, {fields: ENTRY_FIELDS}), this.client.jsonBody('PATCH', {
@@ -90,16 +91,17 @@ export class DrivePortalRepository {
         return saved;
     }
 
-    async delete(portal: Portal): Promise<void> {
-        const token = await this.client.getAccessToken();
+    async delete(portal: Portal, expectedToken?: string): Promise<void> {
+        const token = expectedToken ?? await this.client.getAccessToken();
+        await this.client.assertSession(token);
         const owner = await this.client.cacheOwner();
         if (!portal.id) throw new Error('Portal no disponible.');
-        if (await this.client.isAlreadyTrashed(portal.id, 'portal-v1')) {
+        if (await this.client.isAlreadyTrashed(portal.id, 'portal-v1', token)) {
             await this.client.assertSession(token);
             await storage.updateSessionDirectory<Portal>(owner, 'portalsCache', (cached) => cached ? cached.filter((item) => item.id !== portal.id) : null);
             return;
         }
-        const existing = await this.get(portal.id);
+        const existing = await this.get(portal.id, token);
         if (!portal.revision || existing.revision !== portal.revision) throw new DriveConflictError('portal');
         await this.client.assertSession(token);
         await this.client.request(this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(portal.id)}`, {fields: 'id'}), this.client.jsonBody('PATCH', {

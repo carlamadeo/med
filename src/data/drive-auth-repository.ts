@@ -14,6 +14,10 @@ export class DriveAuthRepository implements AuthRepository {
         return this.client.connected;
     }
 
+    sessionExpiresAt(): number | null {
+        return this.client.sessionExpiresAt();
+    }
+
     hasCalendarAccess(): boolean {
         return this.client.hasCalendarAccess;
     }

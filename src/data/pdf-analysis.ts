@@ -53,6 +53,7 @@ export async function analyzePdf(
     signal: AbortSignal,
     onScan: () => void,
     onProgress?: (event: AnalysisProgress) => void,
+    institutions: readonly string[] = [],
 ): Promise<ExtractedFields> {
     signal.throwIfAborted();
     const type = await validateDocument(file);
@@ -68,7 +69,7 @@ export async function analyzePdf(
                     if (!signal.aborted) onProgress?.({stage: 'ocr', page: 1, total: 1, progress});
                 })).then(() => api.recognize(new Blob([file], {type}))),
         );
-        return extractFields(text);
+        return extractFields(text, institutions);
     }
     let scanned = false;
     return runWorkerTask<PdfWorkerApi, ExtractedFields>(
@@ -83,6 +84,6 @@ export async function analyzePdf(
                     onScan();
                 }
                 onProgress?.(event);
-            })),
+            }), institutions),
     );
 }

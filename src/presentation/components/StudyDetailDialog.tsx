@@ -1,7 +1,9 @@
-import {useEffect, useRef} from 'preact/hooks';
+import {useEffect, useRef, useState} from 'preact/hooks';
+import {driveAuth, DriveConflictError, DriveError, DriveSessionError} from '@data';
+import {readVerifiedStudyAttachment, StudyAttachmentFormatError} from '@data/verified-study-attachment';
 import {formatStudyDate, hasStudyAttachment, reportUrl, studyAttachmentName} from '@domain/library';
 import type {Study} from '@domain/models';
-import {isSourceUnavailable, operations, studies} from '../state/store';
+import {isLocalDemo, isSourceUnavailable, markSourceUnavailable, offline, operations, studies, visibleAppointments} from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
 
 interface StudyDetailDialogProps {
@@ -10,13 +12,19 @@ interface StudyDetailDialogProps {
     onClose: () => void;
     onEdit: (study: Study) => void;
     onDelete: (study: Study) => void;
+    onPrint?: (study: Study) => void;
 }
 
-export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete}: StudyDetailDialogProps) {
+export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete, onPrint}: StudyDetailDialogProps) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const activeRef = useRef(true);
+    const [downloading, setDownloading] = useState(false);
+    const [downloadError, setDownloadError] = useState('');
     const hasAttachment = hasStudyAttachment(study);
-    const attachmentAvailable = hasAttachment && study.driveFileId && !isSourceUnavailable(study.driveFileId);
+    const attachmentAvailable = Boolean(hasAttachment && study.driveFileId && !isSourceUnavailable(study.driveFileId));
     const viewerAvailable = study.viewer && !isSourceUnavailable(study.viewer);
+    const canDownload = attachmentAvailable && !study.pendingAttachment && !study.syncStatus && !isLocalDemo.value && !offline.value;
+    const canPrint = Boolean(onPrint && canDownload);
     const copies = [
         {
             label: 'Informe',
@@ -27,21 +35,64 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
         {label: 'Imagen', hasSource: Boolean(study.viewer), printed: study.printed?.image, status: 'Impresa'},
     ].filter(({hasSource, printed}) => hasSource || printed);
     const operation = operations.value.find(item => item.id === study.operationId);
+    const sourceAppointment = study.sourceAppointmentId
+        ? visibleAppointments.value.find(item => item.id === study.sourceAppointmentId)
+        : undefined;
     const archive = studies.value;
     const documentIds = study.documentIds ?? [];
     const syncMessage = study.syncStatus === 'conflict' ? 'Requiere revisión'
         : study.syncStatus === 'failed' ? 'No se puede sincronizar' : 'Pendiente de sincronización';
 
     function close() {
+        activeRef.current = false;
         dialog.current?.close();
         returnFocus?.focus();
         onClose();
     }
 
+    async function handleDownload() {
+        if (downloading || !canDownload) return;
+        setDownloading(true);
+        setDownloadError('');
+        try {
+            const token = await driveAuth.getAccessToken();
+            const file = await readVerifiedStudyAttachment(study, token);
+            if (!activeRef.current || await driveAuth.getAccessToken() !== token) return;
+            const filename = studyAttachmentName(study);
+            const url = URL.createObjectURL(file);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.append(link);
+            try {
+                link.click();
+            } finally {
+                link.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+        } catch (err) {
+            if (!activeRef.current) return;
+            if (err instanceof DriveConflictError) {
+                setDownloadError('El archivo cambió en Drive. Actualizá la biblioteca antes de descargar.');
+            } else if (err instanceof StudyAttachmentFormatError || err instanceof DriveSessionError) {
+                setDownloadError(err.message);
+            } else {
+                if (study.driveFileId && err instanceof DriveError && err.status === 404) {
+                    markSourceUnavailable(study.driveFileId);
+                }
+                setDownloadError('No se pudo descargar el archivo. Revisá la conexión y volvé a intentar.');
+            }
+        } finally {
+            if (activeRef.current) setDownloading(false);
+        }
+    }
+
     useEffect(() => {
+        activeRef.current = true;
         const element = dialog.current;
         element?.showModal();
         return () => {
+            activeRef.current = false;
             if (element?.open) {
                 element.close();
                 returnFocus?.focus();
@@ -95,6 +146,12 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
                     <dt>Operación</dt>
                     <dd>{operation.name}</dd>
                 </div>}
+                {sourceAppointment && <div>
+                    <dt>Orden de origen</dt>
+                    <dd>
+                        {sourceAppointment.professional || 'Consulta médica'} ({formatStudyDate(sourceAppointment.date)})
+                    </dd>
+                </div>}
             </dl>
             <section className="study-detail-section" aria-labelledby="study-detail-sources">
                 <h3 id="study-detail-sources">Archivos y enlaces</h3>
@@ -143,14 +200,36 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
                     </ul>
                 </section>
             )}
+            {downloadError && <p className="form-error" role="alert">{downloadError}</p>}
             <div className="dialog-actions">
-                <button className="button danger" type="button" disabled={Boolean(study.syncStatus)}
+                <button className="button danger" type="button" disabled={Boolean(study.syncStatus) || downloading}
                         onClick={() => {
                             close();
                             onDelete(study);
                         }}>Eliminar
                 </button>
-                <button className="button primary" type="button" disabled={Boolean(study.syncStatus)}
+                {canDownload && (
+                    <button className="button secondary" type="button" disabled={downloading}
+                            onClick={() => void handleDownload()}>
+                        <svg className="icon" aria-hidden="true">
+                            <use href="#i-download"/>
+                        </svg>
+                        {downloading ? 'Descargando…' : 'Descargar copia'}
+                    </button>
+                )}
+                {canPrint && (
+                    <button className="button secondary" type="button" disabled={downloading}
+                            onClick={() => {
+                                close();
+                                onPrint?.(study);
+                            }}>
+                        <svg className="icon" aria-hidden="true">
+                            <use href="#i-print"/>
+                        </svg>
+                        Imprimir
+                    </button>
+                )}
+                <button className="button primary" type="button" disabled={Boolean(study.syncStatus) || downloading}
                         onClick={() => {
                             close();
                             onEdit(study);

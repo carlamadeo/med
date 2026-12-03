@@ -70,8 +70,7 @@ test('guarda sin conexión y sincroniza una vez al reconectar la cuenta', async 
     expect(uploads).toBe(1);
     expect(JSON.parse(String(files[0]?.description)).printed).toEqual({report: false, image: true});
     await page.reload();
-    await expect(page.getByRole('heading', {name: 'Resumen', level: 1})).toBeVisible();
-    await navigateTo(page, 'cronologia');
+    await expect(page.locator('#library-title')).toBeVisible();
     await specialty.selectOption({label: 'Endocrinología pediátrica'});
     await expect(row).toContainText('Endocrinología pediátrica');
     await expect(imageMark).toHaveAttribute('data-printed', 'true');

@@ -558,6 +558,10 @@
     overflow-wrap: anywhere;
 }
 
+.study-detail-dialog .dialog-actions {
+    flex-wrap: wrap;
+}
+
 .study-detail-fields, .appointment-detail-fields {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -778,4 +782,48 @@
     bottom: calc(-1 * var(--dialog-pad, var(--space-6)));
     padding-block: var(--space-4);
     background: var(--color-surface);
+}
+
+.library-advanced {
+    margin-block: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.library-advanced summary {
+    cursor: pointer;
+    font-weight: var(--font-weight-semibold);
+}
+
+.library-advanced-content {
+    display: grid;
+    gap: var(--space-3);
+    margin-block-start: var(--space-3);
+}
+
+.library-advanced-dates,
+.library-advanced-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.library-advanced-dates label {
+    display: grid;
+    flex: 1 1 9rem;
+    min-width: 0;
+    gap: var(--space-1);
+}
+
+.library-advanced-dates input {
+    min-width: 0;
+    font-size: 1rem;
+}
+
+.library-advanced-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
 }

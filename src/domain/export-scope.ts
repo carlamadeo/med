@@ -2,6 +2,7 @@ import type {
     Appointment,
     Doctor,
     Episode,
+    HealthProfile,
     MedicalEvent,
     Operation,
     Portal,
@@ -20,6 +21,7 @@ export interface ExportSnapshot {
     medicalEvents: MedicalEvent[];
     episodes: Episode[];
     appointments: Appointment[];
+    healthProfile?: HealthProfile | null;
 }
 
 /**

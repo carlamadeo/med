@@ -11,7 +11,8 @@ import {
     drivePortalRepo,
     driveDoctorRepo,
     driveMedicalEventRepo,
-    driveAppointmentRepo
+    driveAppointmentRepo,
+    driveProfileRepo
 } from '@data';
 
 const root = document.createElement('div');
@@ -31,6 +32,7 @@ it('reports a failure to load deleted studies instead of showing an empty result
     vi.spyOn(driveDoctorRepo, 'listDeleted').mockResolvedValue([]);
     vi.spyOn(driveMedicalEventRepo, 'listDeleted').mockResolvedValue([]);
     vi.spyOn(driveAppointmentRepo, 'listDeleted').mockResolvedValue([]);
+    vi.spyOn(driveProfileRepo, 'listDeleted').mockResolvedValue([]);
     document.body.append(root);
     await act(() => {
         render(h(RecoveryDialog, {

@@ -15,6 +15,7 @@ import {
     doctors,
     medicalEvents,
     appointments,
+    healthProfile,
     isLocalDemo,
 } from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
@@ -28,10 +29,11 @@ import {
     driveDoctorRepo,
     driveMedicalEventRepo,
     driveAppointmentRepo,
+    driveProfileRepo,
     googleCalendarRepo,
 } from '@data';
 import {Outbox} from '@data/outbox';
-import type {Study, Episode, Operation, Portal, Doctor, MedicalEvent, Appointment} from '@domain/models';
+import type {Study, Episode, Operation, Portal, Doctor, MedicalEvent, Appointment, HealthProfile} from '@domain/models';
 
 const outbox = new Outbox();
 
@@ -48,10 +50,10 @@ interface DeletedItem {
     deletedAt: string;
     recoverable: boolean;
     revision: string;
-    type: 'study' | 'episode' | 'operation' | 'portal' | 'doctor' | 'event' | 'appointment';
+    type: EntityType;
 }
 
-type EntityType = 'study' | 'episode' | 'operation' | 'portal' | 'doctor' | 'event' | 'appointment';
+type EntityType = 'study' | 'episode' | 'operation' | 'portal' | 'doctor' | 'event' | 'appointment' | 'profile';
 
 const ENTITY_TYPES: { value: EntityType; label: string; icon: string }[] = [
     {value: 'study', label: 'Estudios', icon: 'i-file'},
@@ -61,14 +63,15 @@ const ENTITY_TYPES: { value: EntityType; label: string; icon: string }[] = [
     {value: 'doctor', label: 'Médicos', icon: 'i-stethoscope'},
     {value: 'event', label: 'Consultas y recetas', icon: 'i-stethoscope'},
     {value: 'appointment', label: 'Turnos', icon: 'i-calendar'},
+    {value: 'profile', label: 'Ficha médica', icon: 'i-clipboard'},
 ];
 
 const emptyDeletedItems = (): Record<EntityType, DeletedItem[]> => ({
-    study: [], episode: [], operation: [], portal: [], doctor: [], event: [], appointment: [],
+    study: [], episode: [], operation: [], portal: [], doctor: [], event: [], appointment: [], profile: [],
 });
 
 const emptyLoadErrors = (): Record<EntityType, string> => ({
-    study: '', episode: '', operation: '', portal: '', doctor: '', event: '', appointment: '',
+    study: '', episode: '', operation: '', portal: '', doctor: '', event: '', appointment: '', profile: '',
 });
 
 export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialogProps) {
@@ -124,29 +127,27 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
             doctor: driveDoctorRepo,
             event: driveMedicalEventRepo,
             appointment: driveAppointmentRepo,
+            profile: driveProfileRepo,
         };
 
         try {
             const token = await driveAuth.getAccessToken();
-            const results = await Promise.allSettled(
-                (Object.keys(repos) as EntityType[]).map(async (type) => {
-                    const data = await repos[type].listDeleted();
-                    return {type, data};
-                })
-            );
+            const results = await Promise.all(ENTITY_TYPES.map(async ({value: type}) => {
+                try {
+                    return {type, data: await repos[type].listDeleted()};
+                } catch (err) {
+                    return {type, error: err instanceof Error ? err.message : 'Error al cargar'};
+                }
+            }));
 
             if (generation !== requestGeneration.current || await driveAuth.getAccessToken() !== token) return;
 
             const newItems = emptyDeletedItems();
             const newErrors = emptyLoadErrors();
 
-            for (const result of results) {
-                if (result.status === 'fulfilled') {
-                    newItems[result.value.type] = result.value.data.map(item => ({...item, type: result.value.type}));
-                } else {
-                    const reason = result.reason as { type?: EntityType; message?: string } | undefined;
-                    newErrors[reason?.type || 'study'] = reason?.message || 'Error al cargar';
-                }
+            for (const {type, data, error} of results) {
+                if (data) newItems[type] = data.map(item => ({...item, type}));
+                else newErrors[type] = error;
             }
 
             const hasAnyError = Object.values(newErrors).some(e => e.length > 0);
@@ -182,6 +183,7 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
 
     async function handleRecover(item: DeletedItem) {
         if (!item.recoverable) return;
+        const generation = requestGeneration.current;
         setRecoveryError(null);
 
         try {
@@ -196,6 +198,12 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
                 doctor: () => driveDoctorRepo.restore(item.id, item.revision) as Promise<Doctor>,
                 event: () => driveMedicalEventRepo.restore(item.id, item.revision) as Promise<MedicalEvent>,
                 appointment: () => driveAppointmentRepo.restore(item.id, item.revision) as Promise<Appointment>,
+                profile: () => {
+                    if (pendingChanges.value.some(entry => entry.kind === 'profile-save')) {
+                        throw new Error('Resolvé el cambio pendiente de tu ficha médica antes de recuperarla.');
+                    }
+                    return driveProfileRepo.restore(item.id, item.revision);
+                },
             };
 
             const enqueueMap = {
@@ -216,19 +224,22 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
                 doctor: (recovered: Doctor) => doctors.value = [...doctors.value, recovered],
                 event: (recovered: MedicalEvent) => medicalEvents.value = [...medicalEvents.value, recovered],
                 appointment: (recovered: Appointment) => appointments.value = [...appointments.value, recovered],
+                profile: (recovered: HealthProfile) => healthProfile.value = recovered,
             };
 
             if (!navigator.onLine) {
+                const {type} = item;
+                if (type === 'profile') throw new Error('Conectate a Drive para recuperar tu ficha médica.');
                 const owner = driveAuth.cachedAccountId();
                 if (!owner || !navigator.locks) throw new Error('Se necesita una cuenta verificada y un navegador compatible para recuperar sin conexión.');
-                await enqueueOffline(owner, () => enqueueMap[item.type](owner), token);
+                await enqueueOffline(owner, () => enqueueMap[type](owner), token);
                 if (await driveAuth.getAccessToken() !== token) return;
                 pendingChanges.value = await outbox.list(owner);
                 window.dispatchEvent(new Event('mis-estudios-outbox-changed'));
                 return;
             }
 
-            type UpdateStateFn = (recovered: Study | Episode | Operation | Portal | Doctor | MedicalEvent | Appointment) => void;
+            type UpdateStateFn = (recovered: Study | Episode | Operation | Portal | Doctor | MedicalEvent | Appointment | HealthProfile) => void;
 
             const recovered = await restoreMap[item.type]();
             if (await driveAuth.getAccessToken() !== token) return;
@@ -246,6 +257,7 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
                 }
             }
         } catch (err) {
+            if (generation !== requestGeneration.current) return;
             setRecoveryError(err instanceof Error ? err.message : 'Error de red al recuperar');
         } finally {
             setLoading(false);
@@ -255,6 +267,7 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
     const currentItems = deletedItems[activeTab];
     const currentError = loadErrors[activeTab];
     const hasPending = (item: DeletedItem) => pendingChanges.value.some(entry => {
+        if (item.type === 'profile') return false;
         const kindMap = {
             study: 'restore',
             episode: 'episode-restore',
@@ -282,8 +295,8 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
                         <p className="eyebrow">Archivo</p>
                         <h2 id="recovery-title" tabIndex={-1}>Recuperar elementos eliminados</h2>
                         <p id="recovery-copy">Recuperá estudios, episodios, operaciones, portales, médicos, consultas,
-                            recetas y turnos eliminados durante los últimos 30 días. Sin conexión se usa la última
-                            lista consultada.</p>
+                            recetas y turnos eliminados durante los últimos 30 días. También podés recuperar
+                            tu ficha médica desde la papelera de Drive cuando estés en línea.</p>
                     </div>
                     <button type="button" className="icon-button" aria-label="Cerrar" disabled={loading}
                             onClick={handleCancel}>
@@ -341,6 +354,8 @@ export function RecoveryDialog({onReconnect, error, sessionLost}: RecoveryDialog
                         <div className="empty-state recovery-empty-state">
                             <p className="recovery-error-text">{currentError}</p>
                         </div>
+                    ) : activeTab === 'profile' && !navigator.onLine ? (
+                        <p className="list-status" role="status">Conectate a Drive para consultar la ficha médica eliminada.</p>
                     ) : currentItems.length === 0 ? (
                         <div className="empty-state recovery-empty-state">
                             <span className="empty-icon" aria-hidden="true">

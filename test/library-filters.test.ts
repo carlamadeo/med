@@ -2,12 +2,12 @@ import {h, render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it} from 'vitest';
 import {StudyListContainer} from '@presentation/components/StudyListContainer';
-import {categoryTypes, filteredStudies, setStudies, view, visibleStudies} from '@presentation/state/store';
+import {categoryTypes, filteredStudies, resetLibraryFilters, setStudies, view, visibleStudies} from '@presentation/state/store';
 
 const root = document.createElement('div');
 afterEach(() => {
     render(null, root);
-    categoryTypes.value = [];
+    resetLibraryFilters();
     setStudies([]);
 });
 
@@ -156,8 +156,17 @@ it('shows studies with and without printed copies in the same library search', a
         offline: false, directoryWarning: false, pendingChangesCount: 0,
     }), root));
 
-    expect(root.textContent).not.toContain('Solo impresos');
     expect(filteredStudies.value).toHaveLength(3);
+    const printed = [...root.querySelectorAll('label')].find(label => label.textContent === 'Con copia impresa')
+        ?.querySelector<HTMLInputElement>('input');
+    expect(printed).toBeDefined();
+    const filterPrinted = (checked: boolean) => {
+        printed!.checked = checked;
+        printed!.dispatchEvent(new Event('change', {bubbles: true}));
+    };
+    await act(() => filterPrinted(true));
+    expect(filteredStudies.value.map(study => study.id)).toEqual(['1', '3']);
+    await act(() => filterPrinted(false));
     const search = root.querySelector<HTMLInputElement>('input[type="search"]')!;
     await act(() => {
         search.value = 'radiografía';

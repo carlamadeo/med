@@ -60,8 +60,8 @@ export function SummaryChart({data}: SummaryChartProps) {
             role="img"
             aria-labelledby="activity-chart-title activity-chart-desc"
         >
-            <title id="activity-chart-title">Actividad del archivo</title>
-            <desc id="activity-chart-desc">Estudios por mes de realización. {description}.</desc>
+            <title id="activity-chart-title">Actividad de salud</title>
+            <desc id="activity-chart-desc">Registros mensuales de estudios, turnos, episodios y operaciones. {description}.</desc>
 
             {[0, 1, 2, 3, 4].map((index) => {
                 const y = PAD.top + (plotHeight * index) / 4;
@@ -81,7 +81,7 @@ export function SummaryChart({data}: SummaryChartProps) {
             {points.map((point, index) => (
                 <g key={`${point.label}-${index}`}>
                     <circle className="activity-dot" cx={point.x} cy={point.y} r="3.5">
-                        <title>{`${point.label}: ${point.count} ${point.count === 1 ? 'estudio' : 'estudios'}`}</title>
+                        <title>{`${point.label}: ${point.count} ${point.count === 1 ? 'registro' : 'registros'}`}</title>
                     </circle>
                     <text className="activity-axis activity-x" x={point.x} y={HEIGHT - 8} textAnchor="middle">
                         {point.label}

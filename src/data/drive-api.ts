@@ -1,3 +1,4 @@
+import {cleanBiomarkers} from '@domain/health-tracking';
 import {CONFIG, type Config} from '@core/config';
 import {storage} from '@core/storage';
 import {isValidDate, viewerURL} from '@domain/utils';
@@ -37,6 +38,7 @@ export interface DriveFileResponse {
     size?: string;
     mimeType: string;
     trashed: boolean;
+    explicitlyTrashed?: boolean;
     appProperties?: Record<string, string>;
     files?: DriveFileResponse[];
     nextPageToken?: string;
@@ -83,8 +85,8 @@ export class DriveError extends Error {
 }
 
 export class DriveConflictError extends Error {
-    constructor(subject: 'estudio' | 'operación' | 'portal' | 'médico' | 'evento' | 'episodio' | 'turno' = 'estudio') {
-        const prefix = subject === 'operación' ? 'Esta operación' : subject === 'portal' ? 'Este portal' : subject === 'médico' ? 'Este médico' : subject === 'evento' ? 'Este evento' : subject === 'episodio' ? 'Este episodio' : subject === 'turno' ? 'Este turno' : 'Este estudio';
+    constructor(subject: 'estudio' | 'operación' | 'portal' | 'médico' | 'evento' | 'episodio' | 'turno' | 'perfil' = 'estudio') {
+        const prefix = subject === 'operación' ? 'Esta operación' : subject === 'portal' ? 'Este portal' : subject === 'médico' ? 'Este médico' : subject === 'evento' ? 'Este evento' : subject === 'episodio' ? 'Este episodio' : subject === 'turno' ? 'Este turno' : subject === 'perfil' ? 'Tu ficha médica' : 'Este estudio';
         super(`${prefix} cambió en Drive. Cerrá la ficha y actualizá la lista antes de volver a editar.`);
     }
 }
@@ -114,6 +116,10 @@ export class DriveClient {
 
     get connected(): boolean {
         return Boolean(this.accessToken) && Date.now() < this.expires;
+    }
+
+    sessionExpiresAt(): number | null {
+        return this.accessToken ? this.expires : null;
     }
 
     get hasCalendarAccess(): boolean {
@@ -343,12 +349,12 @@ export class DriveClient {
         return `trashed = false and appProperties has { key='${TAG}' and value='${value}' }`;
     }
 
-    async listFiles(marker: string, fields: string, token: string): Promise<DriveFileResponse[]> {
+    async listFiles(marker: string, fields: string, token: string, trashed = false): Promise<DriveFileResponse[]> {
         const files: DriveFileResponse[] = [];
         let pageToken = '';
         do {
             const response = await this.request(this.url(DRIVE_ROOT, 'files', {
-                q: this.query(marker), spaces: 'drive', pageSize: '100', fields: `nextPageToken,files(${fields})`,
+                q: trashed ? `trashed = true and appProperties has { key='${TAG}' and value='${marker}' }` : this.query(marker), spaces: 'drive', pageSize: '100', fields: `nextPageToken,files(${fields})`,
                 ...(pageToken ? {pageToken} : {}),
             }), {}, token).then((result) => result.json() as Promise<DriveFileResponse>);
             files.push(...(response.files ?? []));
@@ -397,6 +403,9 @@ export class DriveClient {
             operationId: typeof entry.operationId === 'string' ? entry.operationId : '',
             documentIds: documentAssociationIds(entry.documentIds, file.id),
             intakeSourceId: typeof entry.intakeSourceId === 'string' ? entry.intakeSourceId : undefined,
+            sourceAppointmentId: typeof entry.sourceAppointmentId === 'string' && entry.sourceAppointmentId ? entry.sourceAppointmentId : undefined,
+            sourceOrderId: typeof entry.sourceOrderId === 'string' && entry.sourceOrderId ? entry.sourceOrderId : undefined,
+            biomarkers: entry.biomarkers === undefined ? undefined : cleanBiomarkers(entry.biomarkers),
         };
     }
 

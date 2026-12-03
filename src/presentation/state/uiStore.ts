@@ -35,6 +35,7 @@ type AppointmentEditor =
     | { mode: 'consultation'; appointment: Appointment };
 
 export const appointmentEditor = signal<AppointmentEditor | null>(null);
+export const newEpisodeRequested = signal(false);
 export const isFolderPickerOpen = signal(false);
 
 export const offline = signal(!navigator.onLine);

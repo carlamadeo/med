@@ -2,13 +2,14 @@ import {h, render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
 import {Episodes} from '@presentation/components/Episodes';
-import {episodes} from '@presentation/state/store';
+import {episodes, studies} from '@presentation/state/store';
 
 const root = document.createElement('div');
 afterEach(() => {
     render(null, root);
     root.remove();
     episodes.value = [];
+    studies.value = [];
     vi.useRealTimers();
 });
 
@@ -118,4 +119,33 @@ it('expands episode detail when clicking expand button', async () => {
     expect(root.textContent).toContain('Eliminar');
     expect(root.textContent).toContain('1 día');
     expect(root.textContent).not.toContain('1 días');
+});
+
+it('draws an accessible temperature evolution and lists linked clinical records', async () => {
+    studies.value = [{
+        id: 'st-1', title: 'Radiografía de tórax', date: '2024-01-02', types: [], doctor: '', portal: '', viewer: '',
+        reportName: '', hasPdf: false, driveFileId: 'st-1', driveModifiedTime: '', revision: '1',
+    }];
+    episodes.value = [{
+        id: '1',
+        illness: 'Bronquitis',
+        revision: '1',
+        medications: [],
+        studyIds: ['st-1'],
+        appointmentIds: ['missing'],
+        observations: [
+            {date: '2024-01-01', text: '', symptoms: [], temperature: 39},
+            {date: '2024-01-03', text: '', symptoms: [], temperature: 37.2},
+        ],
+    }];
+    document.body.append(root);
+    await act(() => render(h(Episodes, {}), root));
+    await act(() => root.querySelector<HTMLButtonElement>('button[aria-label="Ver detalle completo"]')!.click());
+
+    const chart = root.querySelector('svg[role="img"]')!;
+    expect(chart.getAttribute('aria-label')).toContain('Evolución de temperatura en Bronquitis');
+    expect(chart.querySelectorAll('circle')).toHaveLength(2);
+    const links = root.querySelector('.episode-links')!.textContent;
+    expect(links).toContain('Estudio: Radiografía de tórax');
+    expect(links).toContain('Turno: No disponible');
 });

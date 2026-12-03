@@ -23,6 +23,7 @@ import {
     visibleDoctors,
     visibleMedicalEvents,
 } from '../state/store';
+import {preferences} from '../state/preferencesStore';
 import {useFocusTrap} from '../utils/focusTrap';
 import {AutocompleteTextField} from './AutocompleteTextField';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
@@ -31,6 +32,7 @@ import {EventRelatedPicker} from './EventRelatedPicker';
 const outbox = new Outbox();
 
 export function MedicalEvents({query}: { query: string }) {
+    const {consultationMode} = preferences.value;
     const studyAttachments = studies.value.filter(hasStudyAttachment);
     const [editing, setEditing] = useState<MedicalEvent | null>(null);
     const [busy, setBusy] = useState(false);
@@ -243,7 +245,7 @@ export function MedicalEvents({query}: { query: string }) {
         .filter((event) => {
             if (!query) return true;
             const relatedTitles = (event.studyIds ?? []).map((id) => studies.value.find((study) => study.id === id)?.title ?? '');
-            return [event.kind === 'consultation' ? 'consulta' : 'receta', event.date, event.doctor, event.specialty, event.notes, ...relatedTitles]
+            return [event.kind === 'consultation' ? 'consulta' : 'receta', event.date, event.doctor, event.specialty, consultationMode ? '' : event.notes, ...relatedTitles]
                 .some((value) => normalize(value ?? '').includes(query));
         })
         .sort((a, b) => b.date.localeCompare(a.date));
@@ -291,7 +293,7 @@ export function MedicalEvents({query}: { query: string }) {
 
                         <h4 className="event-title">{event.doctor || 'Profesional sin nombre'}</h4>
                         {event.specialty && <p className="event-specialty">{event.specialty}</p>}
-                        {event.notes && <p className="event-notes">{event.notes}</p>}
+                        {!consultationMode && event.notes && <p className="event-notes">{event.notes}</p>}
 
                         {(studyIds.length > 0 || documentIds.length > 0) && (
                             <div className="event-links">
@@ -406,7 +408,7 @@ export function MedicalEvents({query}: { query: string }) {
                                 className="wide"
                                 disabled={busy}
                             />
-                            <label className="wide"><span className="field-label">Notas <small
+                            <label className="wide consultation-private"><span className="field-label">Notas <small
                                 aria-hidden="true">Opcional</small></span> <textarea id="event-notes" name="notes"
                                                                                      defaultValue={editing?.notes ?? ''}/></label>
                         </div>

@@ -8,5 +8,5 @@ export interface AnalysisProgress {
 }
 
 export interface PdfWorkerApi {
-    analyze(file: File, vendorBase: string, onProgress: (event: AnalysisProgress) => void): Promise<ExtractedFields>;
+    analyze(file: File, vendorBase: string, onProgress: (event: AnalysisProgress) => void, institutions?: readonly string[]): Promise<ExtractedFields>;
 }

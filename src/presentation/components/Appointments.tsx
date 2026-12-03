@@ -1,23 +1,36 @@
 import {useEffect, useState} from 'preact/hooks';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
+import {pendingMedicalOrders} from '@domain/medical-orders';
+import {formatStudyDate} from '@domain/library';
 import {normalize} from '@domain/utils';
 import type {Appointment} from '@domain/models';
-import {setEditingAppointment, visibleAppointments} from '../state/store';
+import {setEditingAppointment, setEditingConsultation, visibleAppointments, visibleStudies} from '../state/store';
+import {preferences} from '../state/preferencesStore';
 import {deleteAppointment as removeAppointment} from '../utils/appointmentEditor';
 import {PrepareAppointment} from './AppointmentStudies';
-import {AppointmentDetailDialog, appointmentCoverageLabels, appointmentStatusLabels} from './AppointmentDetailDialog';
+import {
+    AppointmentDetailDialog,
+    appointmentCoverageLabels,
+    appointmentStatusLabels,
+    type OrderResultRequest,
+} from './AppointmentDetailDialog';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 import {MedicalEvents} from './MedicalEvents';
 
-export function Appointments() {
+interface AppointmentsProps {
+    onLoadOrderResult?: (order: OrderResultRequest) => void;
+}
+
+export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
+    const {consultationMode} = preferences.value;
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [query, setQuery] = useState('');
     const [pendingDelete, setPendingDelete] = useState<Appointment | null>(null);
     const [hoveredNotes, setHoveredNotes] = useState<string | null>(null);
     const [pinnedNotes, setPinnedNotes] = useState<string | null>(null);
-    const [detail, setDetail] = useState<{id: string; trigger: HTMLButtonElement} | null>(null);
-    const selectedAppointment = detail && visibleAppointments.value.find(item => item.id === detail.id);
+    const [detail, setDetail] = useState<string | null>(null);
+    const selectedAppointment = detail && visibleAppointments.value.find(item => item.id === detail);
     useEffect(() => {
         if (detail && !selectedAppointment) setDetail(null);
     }, [detail, selectedAppointment]);
@@ -49,19 +62,171 @@ export function Appointments() {
         }
     }
 
+    const now = new Date();
     const normalizedQuery = normalize(query);
-    const visible = [...visibleAppointments.value]
+    const matching = [...visibleAppointments.value]
         .filter(appointment => {
             if (!normalizedQuery) return true;
             const files = appointmentAttachments(appointment);
             return [appointment.date, appointment.time, appointment.professional, appointment.specialty,
-                appointment.location, appointment.reason, appointment.notes,
+                appointment.location, ...(consultationMode ? [] : [appointment.reason, appointment.notes]),
                 ...files.flatMap(item => [item.name, APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]]),
                 appointment.status === 'completed' ? 'consulta' : 'turno'].some(
                 value => normalize(value ?? '').includes(normalizedQuery)
             );
+        });
+
+    const activeAppointments = matching
+        .filter(item => {
+            const st = appointmentStatus(item, now);
+            return st === 'upcoming' || st === 'overdue';
         })
         .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
+
+    const historyAppointments = matching
+        .filter(item => {
+            const st = appointmentStatus(item, now);
+            return st !== 'upcoming' && st !== 'overdue';
+        })
+        .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+
+    const pendingOrders = pendingMedicalOrders(visibleAppointments.value, visibleStudies.value, now)
+        .filter(order => {
+            if (!normalizedQuery) return true;
+            return [
+                order.attachment.name,
+                order.appointment.professional,
+                order.appointment.specialty,
+                order.appointment.date,
+            ].some(val => normalize(val ?? '').includes(normalizedQuery));
+        });
+
+    function renderAppointmentCard(item: Appointment) {
+        const status = appointmentStatus(item, now);
+        const tone =
+            status === 'upcoming'
+                ? 'primary'
+                : status === 'overdue'
+                    ? 'warning'
+                    : status === 'completed'
+                        ? 'success'
+                        : 'neutral';
+        const [year, month, day] = item.date.split('-').map(Number);
+        const monthLabel =
+            year && month
+                ? new Intl.DateTimeFormat('es-AR', {month: 'short'})
+                    .format(new Date(year, month - 1, 1))
+                    .replace('.', '')
+                : '';
+        const syncLabel =
+            item.syncStatus === 'conflict'
+                ? 'Requiere revisión'
+                : item.syncStatus === 'pending'
+                    ? 'Pendiente de sincronización'
+                    : item.syncStatus === 'failed'
+                        ? 'No se puede sincronizar'
+                        : '';
+        const professional = item.professional || 'Turno médico';
+        const hasNotes = !consultationMode && Boolean(item.notes?.trim());
+        const showNotes = hasNotes && (pinnedNotes ?? hoveredNotes) === item.id;
+        const notesId = `appointment-notes-${item.id}`;
+        return (
+            <li key={item.id} className="appointment-card"
+                onPointerEnter={event => {
+                    if (event.pointerType === 'mouse' && matchMedia('(hover: hover)').matches) {
+                        setHoveredNotes(hasNotes ? item.id : null);
+                    }
+                }}
+                onPointerLeave={() => setHoveredNotes(previous => previous === item.id ? null : previous)}
+                onKeyDown={event => {
+                    if (event.key !== 'Escape' || !showNotes) return;
+                    setHoveredNotes(null);
+                    setPinnedNotes(null);
+                    event.currentTarget.querySelector<HTMLButtonElement>('.appointment-notes-toggle')?.focus();
+                }}>
+                <div className="appointment-date" aria-label={`${day ?? ''} de ${monthLabel}`}>
+                    <span>{monthLabel || '—'}</span>
+                    <strong>{day ?? '—'}</strong>
+                </div>
+                <div className="appointment-card-body">
+                    <div className="appointment-card-top">
+                        <h4>
+                            <button
+                                id={`appointment-detail-trigger-${item.id}`}
+                                className="appointment-card-detail"
+                                type="button"
+                                aria-label={item.professional ? `Ver turno de ${item.professional}` : 'Ver turno'}
+                                aria-haspopup="dialog"
+                                onClick={() => {
+                                    setMessage('');
+                                    setHoveredNotes(null);
+                                    setPinnedNotes(null);
+                                    setDetail(item.id);
+                                }}
+                            >
+                                {professional}
+                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+                            </button>
+                        </h4>
+                        <span className="status-pill" data-tone={tone}>
+                            {appointmentStatusLabels[status]}
+                        </span>
+                    </div>
+                    <p className="appointment-card-meta">
+                        <span>{item.time}</span>
+                        {item.specialty && <span className="event-specialty">{item.specialty}</span>}
+                    </p>
+                    {item.location && <p className="appointment-location">{item.location}</p>}
+                    {!consultationMode && item.reason && <p className="appointment-notes">Motivo: {item.reason}</p>}
+                    {((!consultationMode && item.cost !== null) || item.coverage) && (
+                        <div className="appointment-tags">
+                            {!consultationMode && item.cost !== null && (
+                                <span className="tag">
+                                    Importe: ${item.cost.toLocaleString('es-AR', {maximumFractionDigits: 2})}
+                                </span>
+                            )}
+                            {item.coverage && (
+                                <span className="tag">
+                                    Cobertura: {appointmentCoverageLabels[item.coverage]}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                    {syncLabel && (
+                        <span
+                            className="status-pill"
+                            data-tone={item.syncStatus === 'conflict' ? 'danger' : 'warning'}
+                        >
+                            {syncLabel}
+                        </span>
+                    )}
+                </div>
+                <div className="appointment-actions">
+                    {hasNotes && (
+                        <button type="button" className="button ghost button-sm appointment-notes-toggle"
+                                aria-controls={notesId} aria-expanded={showNotes}
+                                onClick={() => {
+                                    setPinnedNotes(pinnedNotes === item.id ? null : item.id);
+                                    setHoveredNotes(null);
+                                }}>
+                            {pinnedNotes === item.id ? 'Ocultar notas' : 'Ver notas'}
+                        </button>
+                    )}
+                    {status === 'overdue' && !item.syncStatus && (
+                        <button type="button" className="button secondary button-sm appointment-register-btn"
+                                onClick={() => setEditingConsultation(item)}>
+                            Registrar consulta
+                        </button>
+                    )}
+                    <PrepareAppointment appointment={item} studyIds={item.studyIds}/>
+                </div>
+                {hasNotes && (
+                    <section id={notesId} className="appointment-notes-preview" hidden={!showNotes}
+                             aria-label="Notas de la consulta" tabIndex={0}>{item.notes}</section>
+                )}
+            </li>
+        );
+    }
 
     return (
         <section className="appointments" aria-labelledby="appointments-title">
@@ -106,128 +271,87 @@ export function Appointments() {
                 </p>
             )}
 
-            {visible.length ? (
-                <ul id="appointments-list" className="appointment-list">
-                    {visible.map(item => {
-                        const status = appointmentStatus(item, new Date());
-                        const tone =
-                            status === 'upcoming'
-                                ? 'primary'
-                                : status === 'overdue'
+            {pendingOrders.length > 0 && (
+                <section className="pending-orders" aria-labelledby="pending-orders-title">
+                    <div className="appointments-group-head">
+                        <h3 id="pending-orders-title">Órdenes de estudio pendientes</h3>
+                        <span className="count-badge">{pendingOrders.length}</span>
+                    </div>
+                    <ul className="pending-orders-list">
+                        {pendingOrders.map(order => {
+                            const tone = order.urgency === '60-days'
+                                ? 'danger'
+                                : order.urgency === '30-days'
                                     ? 'warning'
-                                    : status === 'completed'
-                                        ? 'success'
-                                        : 'neutral';
-                        const [year, month, day] = item.date.split('-').map(Number);
-                        const monthLabel =
-                            year && month
-                                ? new Intl.DateTimeFormat('es-AR', {month: 'short'})
-                                    .format(new Date(year, month - 1, 1))
-                                    .replace('.', '')
-                                : '';
-                        const syncLabel =
-                            item.syncStatus === 'conflict'
-                                ? 'Requiere revisión'
-                                : item.syncStatus === 'pending'
-                                    ? 'Pendiente de sincronización'
-                                    : item.syncStatus === 'failed'
-                                        ? 'No se puede sincronizar'
-                                        : '';
-                        const professional = item.professional || 'Turno médico';
-                        const hasNotes = Boolean(item.notes?.trim());
-                        const showNotes = hasNotes && (pinnedNotes ?? hoveredNotes) === item.id;
-                        const notesId = `appointment-notes-${item.id}`;
-                        return (
-                            <li key={item.id} className="appointment-card"
-                                onPointerEnter={event => {
-                                    if (event.pointerType === 'mouse' && matchMedia('(hover: hover)').matches) {
-                                        setHoveredNotes(hasNotes ? item.id : null);
-                                    }
-                                }}
-                                onPointerLeave={() => setHoveredNotes(previous => previous === item.id ? null : previous)}
-                                onKeyDown={event => {
-                                    if (event.key !== 'Escape' || !showNotes) return;
-                                    setHoveredNotes(null);
-                                    setPinnedNotes(null);
-                                    event.currentTarget.querySelector<HTMLButtonElement>('.appointment-notes-toggle')?.focus();
-                                }}>
-                                <div className="appointment-date" aria-label={`${day ?? ''} de ${monthLabel}`}>
-                                    <span>{monthLabel || '—'}</span>
-                                    <strong>{day ?? '—'}</strong>
-                                </div>
-                                <div className="appointment-card-body">
-                                    <div className="appointment-card-top">
-                                        <h3>
-                                            <button
-                                                className="appointment-card-detail"
-                                                type="button"
-                                                aria-label={item.professional ? `Ver turno de ${item.professional}` : 'Ver turno'}
-                                                aria-haspopup="dialog"
-                                                onClick={event => {
-                                                    setMessage('');
-                                                    setHoveredNotes(null);
-                                                    setPinnedNotes(null);
-                                                    setDetail({id: item.id, trigger: event.currentTarget});
-                                                }}
-                                            >
-                                                {professional}
-                                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-                                            </button>
-                                        </h3>
-                                        <span className="status-pill" data-tone={tone}>
-                      {appointmentStatusLabels[status]}
-                    </span>
+                                    : 'primary';
+                            const urgencyLabel = order.urgency === '60-days'
+                                ? `60 días o más (${order.ageDays} d)`
+                                : order.urgency === '30-days'
+                                    ? `30 a 59 días (${order.ageDays} d)`
+                                    : `Pendiente · ${order.ageDays} ${order.ageDays === 1 ? 'día' : 'días'}`;
+                            return (
+                                <li key={`${order.appointment.id}-${order.attachment.id}`} className="pending-order-item">
+                                    <div className="pending-order-body">
+                                        <strong>{order.attachment.name}</strong>
+                                        <p className="pending-order-meta">
+                                            {order.appointment.professional || 'Consulta médica'}
+                                            {' · '}
+                                            <time dateTime={order.appointment.date}>
+                                                {formatStudyDate(order.appointment.date)}
+                                            </time>
+                                        </p>
                                     </div>
-                                    <p className="appointment-card-meta">
-                                        <span>{item.time}</span>
-                                        {item.specialty && <span className="event-specialty">{item.specialty}</span>}
-                                    </p>
-                                    {item.location && <p className="appointment-location">{item.location}</p>}
-                                    {item.reason && <p className="appointment-notes">Motivo: {item.reason}</p>}
-                                    {(item.cost !== null || item.coverage) && (
-                                        <div className="appointment-tags">
-                                            {item.cost !== null && (
-                                                <span className="tag">
-                          Importe: ${item.cost.toLocaleString('es-AR', {maximumFractionDigits: 2})}
-                        </span>
-                                            )}
-                                            {item.coverage && (
-                                                <span className="tag">
-                          Cobertura: {appointmentCoverageLabels[item.coverage]}
-                        </span>
-                                            )}
-                                        </div>
-                                    )}
-                                    {syncLabel && (
-                                        <span
-                                            className="status-pill"
-                                            data-tone={item.syncStatus === 'conflict' ? 'danger' : 'warning'}
-                                        >
-                      {syncLabel}
-                    </span>
-                                    )}
-                                </div>
-                                <div className="appointment-actions">
-                                    {hasNotes && (
-                                        <button type="button" className="button ghost button-sm appointment-notes-toggle"
-                                                aria-controls={notesId} aria-expanded={showNotes}
-                                                onClick={() => {
-                                                    setPinnedNotes(pinnedNotes === item.id ? null : item.id);
-                                                    setHoveredNotes(null);
-                                                }}>
-                                            {pinnedNotes === item.id ? 'Ocultar notas' : 'Ver notas'}
-                                        </button>
-                                    )}
-                                    <PrepareAppointment studyIds={item.studyIds}/>
-                                </div>
-                                {hasNotes && (
-                                    <section id={notesId} className="appointment-notes-preview" hidden={!showNotes}
-                                             aria-label="Notas de la consulta" tabIndex={0}>{item.notes}</section>
-                                )}
-                            </li>
-                        );
-                    })}
-                </ul>
+                                    <div className="pending-order-actions">
+                                        <span className="status-pill" data-tone={tone}>{urgencyLabel}</span>
+                                        {onLoadOrderResult && !order.appointment.syncStatus && (
+                                            <button
+                                                type="button"
+                                                className="button secondary button-sm"
+                                                aria-label={`Cargar resultado de ${order.attachment.name}`}
+                                                onClick={() => onLoadOrderResult({
+                                                    sourceAppointmentId: order.appointment.id,
+                                                    sourceOrderId: order.attachment.id,
+                                                    doctor: order.appointment.professional,
+                                                    specialty: order.appointment.specialty,
+                                                    orderName: order.attachment.name,
+                                                })}
+                                            >
+                                                Cargar resultado
+                                            </button>
+                                        )}
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </section>
+            )}
+
+            {matching.length ? (
+                <div id="appointments-list" className="appointments-groups">
+                    {activeAppointments.length > 0 && (
+                        <section className="appointments-group" aria-labelledby="appointments-active-title">
+                            <div className="appointments-group-head">
+                                <h3 id="appointments-active-title">Próximos y pendientes de cierre</h3>
+                                <span className="count-badge">{activeAppointments.length}</span>
+                            </div>
+                            <ul className="appointment-list">
+                                {activeAppointments.map(renderAppointmentCard)}
+                            </ul>
+                        </section>
+                    )}
+                    {historyAppointments.length > 0 && (
+                        <section className="appointments-group" aria-labelledby="appointments-history-title">
+                            <div className="appointments-group-head">
+                                <h3 id="appointments-history-title">Historial de consultas y turnos</h3>
+                                <span className="count-badge">{historyAppointments.length}</span>
+                            </div>
+                            <ul className="appointment-list">
+                                {historyAppointments.map(renderAppointmentCard)}
+                            </ul>
+                        </section>
+                    )}
+                </div>
             ) : (
                 <div className="appointment-empty">
           <span className="appointment-empty-icon">
@@ -259,8 +383,14 @@ export function Appointments() {
             <MedicalEvents query={normalizedQuery}/>
 
             {detail && selectedAppointment && (
-                <AppointmentDetailDialog appointment={selectedAppointment} returnFocus={detail.trigger}
-                                         message={message} onClose={() => setDetail(null)} onDelete={remove}/>
+                <AppointmentDetailDialog
+                    appointment={selectedAppointment}
+                    returnFocusId={`appointment-detail-trigger-${detail}`}
+                    message={message}
+                    onClose={() => setDetail(null)}
+                    onDelete={remove}
+                    onLoadOrderResult={onLoadOrderResult}
+                />
             )}
 
             <ConfirmActionDialog

@@ -26,14 +26,14 @@
     }
 }
 
-.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake)) > .intro {
+.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline)) > .intro {
     position: relative;
     padding-block: 0;
     min-height: 0;
     margin: 0;
 }
 
-.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake)) > .intro > div {
+.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline)) > .intro > div {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -52,7 +52,7 @@
     margin-inline: auto;
 }
 
-#library:not([hidden]):has(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake) {
+#library:not([hidden]):has(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline) {
     padding: var(--space-6) 0 var(--space-10);
     border: 0;
     background: transparent;

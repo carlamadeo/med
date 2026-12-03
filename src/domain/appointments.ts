@@ -1,3 +1,4 @@
+import {cleanReimbursementStatus} from './health-tracking';
 import type {Appointment, AppointmentAttachment, AppointmentDraft} from './models';
 import {isValidDate} from './utils';
 
@@ -15,16 +16,32 @@ export function appointmentAttachments(appointment?: Appointment | null): Appoin
     return prescription ? [{...prescription, id: LEGACY_APPOINTMENT_PRESCRIPTION_ID, category: 'prescription'}] : [];
 }
 
+export function isAppointmentTimeZone(value: unknown): value is string {
+    if (typeof value !== 'string' || !value) return false;
+    try {
+        new Intl.DateTimeFormat('es', {timeZone: value});
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export function validateAppointment(appointment: AppointmentDraft): string[] {
     const errors: string[] = [];
     if (!isValidDate(appointment.date)) errors.push('Ingresá una fecha válida.');
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(appointment.time)) errors.push('Ingresá una hora válida.');
-    try {
-        new Intl.DateTimeFormat('es', {timeZone: appointment.timeZone});
-    } catch {
-        errors.push('Ingresá una zona horaria válida.');
-    }
+    if (!isAppointmentTimeZone(appointment.timeZone)) errors.push('Ingresá una zona horaria válida.');
     if (appointment.cost !== null && (!Number.isFinite(appointment.cost) || appointment.cost < 0)) errors.push('Ingresá un importe válido.');
+    if (appointment.reimbursementStatus && !cleanReimbursementStatus(appointment.reimbursementStatus)) {
+        errors.push('Elegí un estado de reintegro válido.');
+    }
+    if (appointment.reimbursedAmount !== undefined &&
+        (!Number.isFinite(appointment.reimbursedAmount) || appointment.reimbursedAmount < 0)) {
+        errors.push('Ingresá un importe de reintegro válido.');
+    }
+    if (appointment.reimbursementStatus === 'paid' && appointment.reimbursedAmount === undefined) {
+        errors.push('Ingresá el importe del reintegro cobrado.');
+    }
     if (appointment.reminderMinutes != null && ![15, 60, 1440].includes(appointment.reminderMinutes)) errors.push('Elegí un recordatorio válido.');
     if (appointment.studyIds !== undefined && (!Array.isArray(appointment.studyIds) ||
         appointment.studyIds.some(id => typeof id !== 'string' || !/^[\w-]+$/.test(id)))) {
@@ -120,7 +137,9 @@ export function buildGoogleCalendarEvent(
         notes ? `Notas: ${notes}` : '',
     ].filter(Boolean);
     const overrides: GoogleCalendarEventPayload['reminders']['overrides'] = [];
-    if (appointment.calendarReminders === 'standard') {
+    if (appointment.reminderMinutes) {
+        overrides.push({method: 'popup', minutes: appointment.reminderMinutes});
+    } else if (appointment.calendarReminders === 'standard') {
         for (const days of [7, 1]) {
             const day = new Date(`${appointment.date}T00:00:00Z`);
             day.setUTCDate(day.getUTCDate() - days);

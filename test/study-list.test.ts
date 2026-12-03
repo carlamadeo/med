@@ -2,7 +2,7 @@ import {h, render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {StudyList} from '@presentation/components/StudyList';
-import {setStudies, view, visibleStudies} from '@presentation/state/store';
+import {isLocalDemo, setStudies, view, visibleStudies} from '@presentation/state/store';
 
 const root = document.createElement('div');
 beforeEach(() => {
@@ -12,6 +12,7 @@ afterEach(() => {
     render(null, root);
     root.remove();
     setStudies([]);
+    isLocalDemo.value = false;
     vi.restoreAllMocks();
 });
 
@@ -23,10 +24,10 @@ it('limits mounted rows and lets keyboard users open a later page', async () => 
     const records = Array.from({length: 125}, (_, index) => ({
         ...base, id: String(index), driveFileId: String(index), title: `Informe ${index + 1}`,
     }));
-    const draw = (studies: typeof records) => render(h(StudyList, {
+    const draw = (studies: typeof records, pageSize?: number) => render(h(StudyList, {
         onEdit: () => {
         }, onDelete: () => {
-        }, studies
+        }, studies, pageSize
     }), root);
     await act(() => draw(records));
     expect(root.querySelectorAll('.study-title')).toHaveLength(50);
@@ -36,6 +37,9 @@ it('limits mounted rows and lets keyboard users open a later page', async () => 
     await act(() => next?.click());
     expect(root.textContent).toContain('51–100 de 125 estudios');
     expect(root.querySelector('.study-title')?.textContent).toBe('Informe 51');
+    await act(() => draw(records, 25));
+    expect(root.querySelectorAll('.study-title')).toHaveLength(25);
+    expect(root.textContent).toContain('1–25 de 125 estudios');
     await act(() => draw(records.slice(112)));
     expect(root.querySelectorAll('.study-title')).toHaveLength(13);
     expect(root.querySelector('.study-title')?.textContent).toBe('Informe 113');
@@ -351,6 +355,81 @@ it('renders a year divider row between studies from different years when sorted 
     expect(root.querySelectorAll('.year-divider-row')).toHaveLength(0);
 });
 
+it('renders accurate year dividers on later pages instead of comparing against page one', async () => {
+    const base = {
+        types: ['Otro'],
+        doctor: '',
+        portal: '',
+        viewer: '',
+        reportName: '',
+        hasPdf: false,
+        driveModifiedTime: '',
+        revision: '1',
+    };
+    const records = [
+        ...Array.from({length: 50}, (_, i) => ({
+            ...base,
+            id: `p1-${i}`,
+            driveFileId: `p1-${i}`,
+            title: `Estudio 2025 ${i}`,
+            date: '2025-06-01',
+        })),
+        {...base, id: 'p2-1', driveFileId: 'p2-1', title: 'Estudio 2024 A', date: '2024-11-10'},
+        {...base, id: 'p2-2', driveFileId: 'p2-2', title: 'Estudio 2024 B', date: '2024-03-05'},
+        {...base, id: 'p2-3', driveFileId: 'p2-3', title: 'Estudio 2023 A', date: '2023-09-12'},
+    ];
+    await act(() => render(h(StudyList, {
+        onEdit: () => {
+        },
+        onDelete: () => {
+        },
+        sortOrder: 'date-desc',
+        studies: records,
+    }), root));
+
+    const next = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Siguiente')!;
+    await act(() => next.click());
+
+    const dividers = [...root.querySelectorAll('.year-divider-row')].map((row) => row.textContent?.trim());
+    expect(dividers).toEqual(['2024', '2023']);
+});
+
+it('exposes print and download actions directly in the study detail dialog when attachment is available', async () => {
+    setStudies([{
+        id: 'pdf-1',
+        driveFileId: 'pdf-1',
+        title: 'Ecografía tiroidea',
+        date: '2025-02-10',
+        types: ['Ecografía'],
+        doctor: 'Dra. Gómez',
+        portal: 'Hospital Central',
+        viewer: '',
+        reportName: 'eco.pdf',
+        hasPdf: true,
+        driveModifiedTime: '',
+        revision: '1',
+    }]);
+    const onPrint = vi.fn();
+    await act(() => render(h(StudyList, {
+        onEdit: () => {
+        },
+        onDelete: () => {
+        },
+        onPrint,
+        studies: visibleStudies.value,
+    }), root));
+
+    await act(() => root.querySelector<HTMLButtonElement>('.study-title')!.click());
+    const dialog = root.querySelector('dialog[open]')!;
+    const buttons = [...dialog.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(buttons).toContain('Descargar copia');
+    expect(buttons).toContain('Imprimir');
+
+    const printBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Imprimir')!;
+    await act(() => printBtn.click());
+    expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({id: 'pdf-1'}));
+});
+
 it('allows selecting multiple shareable studies while keeping single-study share available', async () => {
     const base = {
         date: '2024-01-01',
@@ -389,12 +468,12 @@ it('allows selecting multiple shareable studies while keeping single-study share
     }), root));
 
     const checkbox = (title: string) =>
-        root.querySelector<HTMLInputElement>(`input[aria-label="Seleccionar ${title} para compartir"]`)!;
+        root.querySelector<HTMLInputElement>(`input[aria-label="Seleccionar ${title}"]`)!;
 
     expect(root.querySelector('.library-selection-bar')).toBeNull();
     expect(checkbox('Estudio PDF').disabled).toBe(false);
     expect(checkbox('Estudio Visor').disabled).toBe(false);
-    expect(checkbox('Sin fuentes').disabled).toBe(true);
+    expect(checkbox('Sin fuentes').disabled).toBe(false);
     expect(checkbox('Pendiente').disabled).toBe(true);
 
     await act(() => checkbox('Estudio PDF').click());
@@ -402,7 +481,7 @@ it('allows selecting multiple shareable studies while keeping single-study share
 
     const selectAll = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Seleccionar todos')!;
     await act(() => selectAll.click());
-    expect(root.querySelector('.library-selection-count')?.textContent).toContain('2 estudios seleccionados');
+    expect(root.querySelector('.library-selection-count')?.textContent).toContain('3 estudios seleccionados');
 
     await act(() => root.querySelector<HTMLButtonElement>('#share-selected-studies')!.click());
     expect(onShareMultiple).toHaveBeenCalledOnce();
@@ -415,4 +494,28 @@ it('allows selecting multiple shareable studies while keeping single-study share
     const clearSelection = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Limpiar selección')!;
     await act(() => clearSelection.click());
     expect(root.querySelector('.library-selection-bar')).toBeNull();
+});
+
+it('opens batch editing from a metadata-only selection and updates the selected study', async () => {
+    const study = {
+        id: 'study-a', title: 'Estudio sin adjunto', date: '2024-01-01', types: ['Otro'],
+        doctor: '', portal: '', viewer: '', reportName: '', hasPdf: false,
+        driveFileId: '', driveModifiedTime: '', revision: '1',
+    };
+    isLocalDemo.value = true;
+    setStudies([study]);
+    document.body.append(root);
+    await act(() => render(h(StudyList, {onEdit: vi.fn(), onDelete: vi.fn(), studies: visibleStudies.value}), root));
+    await act(() => root.querySelector<HTMLInputElement>('input[aria-label="Seleccionar Estudio sin adjunto"]')!.click());
+    const edit = [...root.querySelectorAll('button')].find(button => button.textContent === 'Editar seleccionados')!;
+    await act(() => edit.click());
+    const dialog = root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const value = dialog.querySelector<HTMLInputElement>('input[name="batch-value"]')!;
+    await act(() => {
+        value.value = 'Institución de prueba';
+        value.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await act(async () => dialog.querySelector<HTMLFormElement>('form')!.requestSubmit());
+    expect(visibleStudies.value[0]?.portal).toBe('Institución de prueba');
+    await vi.waitFor(() => expect(root.textContent).toContain('1 estudio actualizado'));
 });

@@ -1,0 +1,59 @@
+import {render} from 'preact';
+import {act} from 'preact/test-utils';
+import {afterEach, expect, it, vi} from 'vitest';
+import {driveAppointmentRepo, driveAuth, driveStudyRepo} from '@data';
+import {todayLocal} from '@domain/utils';
+import {$, mountPage, reloadLibrary} from './page';
+
+afterEach(async () => {
+    const app = document.getElementById('app');
+    if (app) render(null, app);
+    await driveAuth.signOut();
+});
+
+it('turns a pending study order into a linked result and clears the pending list', async () => {
+    await mountPage();
+    const scheduled = await driveAppointmentRepo.save({
+        date: todayLocal(), time: '09:00', timeZone: 'America/Argentina/Buenos_Aires', professional: 'Dra. Perez',
+        specialty: 'Clínica médica', notes: '', status: 'completed', cost: null, coverage: null,
+    });
+    const order = new File(['%PDF-1.7\nA'], 'orden-hemograma.pdf', {type: 'application/pdf'});
+    const appointment = await driveAppointmentRepo.save({
+        ...scheduled, newAttachments: [{id: 'order-1', category: 'order', file: order}],
+    });
+    await reloadLibrary();
+
+    act(() => $('#nav-turnos').click());
+    await vi.waitFor(() => expect($('.pending-orders').textContent).toContain('orden-hemograma.pdf'));
+    expect($('.pending-orders').textContent).toContain('Pendiente');
+    expect(document.querySelector('#nav-historia')).not.toBeNull();
+    expect(document.querySelector('#nav-perfil')).not.toBeNull();
+
+    const load = $<HTMLButtonElement>('.pending-orders button');
+    expect(load.getAttribute('aria-label')).toBe('Cargar resultado de orden-hemograma.pdf');
+    await act(() => load.click());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#editor').open).toBe(true));
+    expect($('#editor-title').textContent).toBe('Agregar estudio');
+
+    const form = $<HTMLFormElement>('#editor-form');
+    const title = form.elements.namedItem('title') as HTMLInputElement;
+    title.value = 'Hemograma completo';
+    title.dispatchEvent(new Event('input', {bubbles: true}));
+    const date = form.elements.namedItem('date') as HTMLInputElement;
+    date.value = todayLocal();
+    date.dispatchEvent(new Event('input', {bubbles: true}));
+    await act(async () => {
+        form.querySelector<HTMLButtonElement>('[role="combobox"]')!.click();
+    });
+    await act(async () => {
+        form.querySelector<HTMLLIElement>('[role="option"]')!.click();
+    });
+    await act(async () => {
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    });
+    await vi.waitFor(async () => {
+        const saved = (await driveStudyRepo.list({force: true})).find(study => study.title === 'Hemograma completo');
+        expect(saved).toMatchObject({sourceAppointmentId: appointment.id, sourceOrderId: 'order-1'});
+    });
+    await vi.waitFor(() => expect(document.querySelector('.pending-orders')).toBeNull());
+});

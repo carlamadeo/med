@@ -1,3 +1,4 @@
+import {cleanBiomarkers} from '@domain/health-tracking';
 import {isRecoverable, restoreDriveRecord} from './recovery-window';
 import {DriveConflictError, type DriveClient, type DriveFileResponse} from './drive-api';
 import {storage, type StudyRecord} from '@core/storage';
@@ -37,6 +38,9 @@ export class DriveStudyRepository implements StudyRepository {
             operationId: study.operationId,
             documentIds: study.documentIds,
             intakeSourceId: study.intakeSourceId,
+            sourceAppointmentId: study.sourceAppointmentId,
+            sourceOrderId: study.sourceOrderId,
+            biomarkers: study.biomarkers,
             createdAt: Date.now(),
             updatedAt: Date.now(),
         };
@@ -63,6 +67,9 @@ export class DriveStudyRepository implements StudyRepository {
             operationId: record.operationId,
             documentIds: documentAssociationIds(record.documentIds, record.id),
             intakeSourceId: record.intakeSourceId,
+            sourceAppointmentId: record.sourceAppointmentId,
+            sourceOrderId: record.sourceOrderId,
+            biomarkers: record.biomarkers,
         };
     }
 
@@ -179,6 +186,9 @@ export class DriveStudyRepository implements StudyRepository {
             operationId: draft.operationId ?? existing?.operationId ?? '',
             documentIds,
             intakeSourceId: draft.intakeSourceId ?? existing?.intakeSourceId,
+            sourceAppointmentId: draft.sourceAppointmentId ?? existing?.sourceAppointmentId,
+            sourceOrderId: draft.sourceOrderId ?? existing?.sourceOrderId,
+            biomarkers: draft.biomarkers === undefined ? existing?.biomarkers : cleanBiomarkers(draft.biomarkers),
         };
         const description = JSON.stringify(payload);
         const fileName = studyFileName(draft, documentMime);

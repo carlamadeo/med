@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {http, HttpResponse, type RequestHandler} from 'msw';
-import {expect, vi} from 'vitest';
+import {afterAll, expect, vi} from 'vitest';
 import {driveAuth} from '@data';
 import {view} from '@presentation/state/store';
 import {h, render} from 'preact';
@@ -19,20 +19,34 @@ export const text = (selector: string) => document.querySelector(selector)?.text
 export const rowIds = () => [...document.querySelectorAll<HTMLElement>('#results li.record')].map((li) => li.dataset.id);
 export const typesHandler = (types: string[] = TYPES) => http.get('*/types.json', () => HttpResponse.json(types));
 
+let mountedApp: HTMLElement | null = null;
+
+async function unmountPage() {
+    const root = mountedApp;
+    mountedApp = null;
+    if (root) await act(() => render(null, root));
+}
+
+afterAll(unmountPage);
+
 /** Puts the real index.html in jsdom and starts the real App on it. One App per test file. */
 export async function mountPage({
                                     signIn = true,
                                     types,
                                 }: { signIn?: boolean; types?: RequestHandler } = {}): Promise<void> {
+    await unmountPage();
     // Global beforeEach hooks have not run yet when a test file's beforeAll does.
     resetGis();
     installGis();
     document.documentElement.innerHTML = html;
     document.documentElement.lang = 'es';
+    const root = document.getElementById('app')!;
+    mountedApp = root;
+    history.replaceState(null, '', '#/cronologia');
     view.value = 'cronologia';
     server.use(types ?? typesHandler());
     await act(() => {
-        render(h(LibraryPage, {}), document.getElementById('app')!);
+        render(h(LibraryPage, {}), root);
     });
     if (signIn) {
         await act(async () => {

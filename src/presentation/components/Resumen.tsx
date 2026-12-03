@@ -1,17 +1,27 @@
+import {useRef, useState} from 'preact/hooks';
 import {upcomingAppointment} from '@domain/summary';
+import {currentMedications} from '@domain/health-profile';
+import {pendingMedicalOrders} from '@domain/medical-orders';
 import {computeEpisodesAggregate, formatMonth} from '@domain/episodes-aggregate';
-import type {Episode, Appointment, Operation, MedicalEvent} from '@domain/models';
+import {formatStudyDate, sortStudies} from '@domain/library';
+import type {Episode, Appointment, Operation, MedicalEvent, Study, ViewMode} from '@domain/models';
 import {
     error,
     loading,
+    newEpisodeRequested,
     offline,
     pendingChanges,
+    setEditingAppointment,
+    view,
     visibleAppointments,
     visibleEpisodes,
+    visibleHealthProfile,
     visibleOperations,
     visibleMedicalEvents,
     visibleStudies,
 } from '../state/store';
+import {PrepareAppointment} from './AppointmentStudies';
+import {StudyDetailDialog} from './StudyDetailDialog';
 import {SummaryChart} from './SummaryChart';
 
 const syncLabels = {
@@ -20,6 +30,22 @@ const syncLabels = {
     failed: 'Sin sincronizar',
 } as const;
 
+type ActivityPeriod = '6m' | '12m' | 'year';
+
+const ACTIVITY_PERIODS: { value: ActivityPeriod; label: string }[] = [
+    {value: '6m', label: '6 meses'},
+    {value: '12m', label: '12 meses'},
+    {value: 'year', label: 'Año actual'},
+];
+
+interface ResumenProps {
+    onAddStudy?: () => void;
+    onEditStudy?: (study: Study) => void;
+    onDeleteStudy?: (study: Study) => void;
+    onPrintStudy?: (study: Study) => void;
+    typesReady?: boolean;
+}
+
 function monthDay(date: string): { month: string; day: string } {
     const [year, month, day] = date.split('-').map(Number);
     if (!year || !month || !day) return {month: '', day: ''};
@@ -27,14 +53,26 @@ function monthDay(date: string): { month: string; day: string } {
     return {month: label.replace('.', ''), day: String(day)};
 }
 
-function computeHealthActivity(episodes: readonly Episode[], appointments: readonly Appointment[], operations: readonly Operation[], months = 6) {
+function computeHealthActivity(
+    studies: readonly Study[],
+    episodes: readonly Episode[],
+    appointments: readonly Appointment[],
+    operations: readonly Operation[],
+    period: ActivityPeriod = '6m',
+) {
     const now = new Date();
+    const months = period === '12m' ? 12 : period === 'year' ? Math.max(2, now.getMonth() + 1) : 6;
     const result: Array<{ key: string; label: string; count: number }> = [];
     for (let i = months - 1; i >= 0; i--) {
-        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const date = period === 'year' && now.getMonth() === 0
+            ? new Date(now.getFullYear() - (i === 1 ? 1 : 0), i === 1 ? 11 : 0, 1)
+            : new Date(now.getFullYear(), now.getMonth() - i, 1);
         const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-        const label = new Intl.DateTimeFormat('es-AR', {month: 'short'}).format(date);
+        const label = new Intl.DateTimeFormat('es-AR', {month: 'short'}).format(date).replace('.', '');
         let count = 0;
+        for (const study of studies) {
+            if (study.date.startsWith(monthKey)) count++;
+        }
         for (const ep of episodes) {
             for (const obs of ep.observations) {
                 if (obs.date.startsWith(monthKey)) {
@@ -56,21 +94,6 @@ function computeHealthActivity(episodes: readonly Episode[], appointments: reado
 
 function getActiveEpisodes(episodes: readonly Episode[]) {
     return episodes.filter(ep => !ep.closed && !ep.endDate);
-}
-
-function getCurrentMedications(episodes: readonly Episode[]) {
-    const meds = new Map<string, { name: string; frequency?: string; count: number }>();
-    for (const ep of episodes) {
-        if (ep.closed || ep.endDate) continue;
-        for (const med of ep.medications) {
-            const name = med.name.trim();
-            if (!name) continue;
-            const existing = meds.get(name.toLowerCase()) ?? {name, frequency: med.frequency, count: 0};
-            existing.count++;
-            meds.set(name.toLowerCase(), existing);
-        }
-    }
-    return [...meds.values()].sort((a, b) => b.count - a.count);
 }
 
 function getTopSymptomsActive(episodes: readonly Episode[], limit = 3) {
@@ -118,7 +141,17 @@ function getSpecialtiesThisYear(appointments: readonly Appointment[], events: re
     return [...specs].slice(0, 5);
 }
 
-export function Resumen() {
+export function Resumen({
+                            onAddStudy,
+                            onEditStudy,
+                            onDeleteStudy,
+                            onPrintStudy,
+                            typesReady = true,
+                        }: ResumenProps = {}) {
+    const [period, setPeriod] = useState<ActivityPeriod>('6m');
+    const [detailId, setDetailId] = useState<string | null>(null);
+    const detailTrigger = useRef<HTMLButtonElement | null>(null);
+
     const episodes = visibleEpisodes.value;
     const appointments = visibleAppointments.value;
     const operations = visibleOperations.value;
@@ -127,12 +160,17 @@ export function Resumen() {
 
     const activeEpisodes = getActiveEpisodes(episodes);
     const aggregate = computeEpisodesAggregate(episodes, 'year');
-    const currentMeds = getCurrentMedications(episodes);
+    const currentMeds = currentMedications(visibleHealthProfile.value, episodes);
+    const pendingOrders = pendingMedicalOrders(appointments, studies);
+    const ordersPast30Days = pendingOrders.filter(order => order.urgency === '30-days').length;
+    const ordersPast60Days = pendingOrders.filter(order => order.urgency === '60-days').length;
     const topActiveSymptoms = getTopSymptomsActive(episodes);
     const recentOp = getRecentOperation(operations);
     const appointmentsThisMonth = getAppointmentsThisMonth(appointments);
     const specialties = getSpecialtiesThisYear(appointments, medicalEvents);
-    const healthActivity = computeHealthActivity(episodes, appointments, operations, 6);
+    const healthActivity = computeHealthActivity(studies, episodes, appointments, operations, period);
+    const recentStudies = sortStudies(studies, 'date-desc').slice(0, 4);
+    const detailStudy = detailId ? studies.find((item) => item.id === detailId) : undefined;
     const appointment = upcomingAppointment(appointments);
     const appointmentDate = appointment ? monthDay(appointment.date) : null;
     const totalEpisodesThisYear = aggregate.totalEpisodes;
@@ -149,9 +187,13 @@ export function Resumen() {
         count: 0
     });
 
+    const navigateTo = (target: ViewMode) => {
+        view.value = target;
+    };
+
     if (loading.value && studies.length === 0 && episodes.length === 0 && appointments.length === 0) {
         return (
-            <div className="resumen" id="resumen" aria-busy="true" aria-label="Cargando el resumen">
+            <div className="resumen" id="resumen" role="group" aria-busy="true" aria-label="Cargando el resumen">
                 <div className="kpi-grid">
                     {[0, 1, 2, 3].map((item) => (
                         <article className="card kpi-card" key={item}>
@@ -191,11 +233,49 @@ export function Resumen() {
                 </p>
             )}
 
+            <div className="resumen-actions" role="group" aria-label="Acciones rápidas">
+                {onAddStudy && (
+                    <button className="button primary button-sm" type="button" disabled={!typesReady}
+                            onClick={onAddStudy}>
+                        <svg className="icon" aria-hidden="true">
+                            <use href="#i-plus"/>
+                        </svg>
+                        Agregar estudio
+                    </button>
+                )}
+                <button className="button secondary button-sm" type="button"
+                        onClick={() => setEditingAppointment(null)}>
+                    <svg className="icon" aria-hidden="true">
+                        <use href="#i-calendar"/>
+                    </svg>
+                    Agendar turno
+                </button>
+                <button className="button secondary button-sm" type="button"
+                        onClick={() => {
+                            newEpisodeRequested.value = true;
+                            navigateTo('episodios');
+                        }}>
+                    <svg className="icon" aria-hidden="true">
+                        <use href="#i-activity"/>
+                    </svg>
+                    Nuevo episodio
+                </button>
+                <button className="button secondary button-sm" type="button"
+                        onClick={() => navigateTo('historia')}>
+                    <svg className="icon" aria-hidden="true">
+                        <use href="#i-layers"/>
+                    </svg>
+                    Historia clínica
+                </button>
+            </div>
+
             <div className="kpi-grid">
                 <article className="card kpi-card">
                     <div className="kpi-top">
-                        <span className="kpi-label">Episodios activos</span>
-                        <span className="kpi-icon"><svg className="icon"><use href="#i-activity"/></svg></span>
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
+                            <span className="kpi-label">Episodios activos</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-activity"/></svg></span>
                     </div>
                     <p className="kpi-value">{activeEpisodes.length}</p>
                     <div className="kpi-foot">
@@ -206,8 +286,10 @@ export function Resumen() {
 
                 <article className="card kpi-card">
                     <div className="kpi-top">
-                        <span className="kpi-label">Días enfermo (año)</span>
-                        <span className="kpi-icon"><svg className="icon"><use href="#i-calendar"/></svg></span>
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
+                            <span className="kpi-label">Días enfermo (año)</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-calendar"/></svg></span>
                     </div>
                     <p className="kpi-value">{totalDaysIllThisYear}</p>
                     <div className="kpi-foot">
@@ -219,8 +301,10 @@ export function Resumen() {
 
                 <article className="card kpi-card">
                     <div className="kpi-top">
-                        <span className="kpi-label">Medicamentos actuales</span>
-                        <span className="kpi-icon"><svg className="icon"><use href="#i-pill"/></svg></span>
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('perfil')}>
+                            <span className="kpi-label">Medicamentos actuales</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-pill"/></svg></span>
                     </div>
                     <p className="kpi-value">{currentMeds.length}</p>
                     <div className="kpi-foot">
@@ -231,8 +315,10 @@ export function Resumen() {
 
                 <article className="card kpi-card">
                     <div className="kpi-top">
-                        <span className="kpi-label">Operaciones</span>
-                        <span className="kpi-icon"><svg className="icon"><use href="#i-scissors"/></svg></span>
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('operaciones')}>
+                            <span className="kpi-label">Operaciones</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-scissors"/></svg></span>
                     </div>
                     <p className="kpi-value">{operations.length}</p>
                     <div className="kpi-foot">
@@ -247,12 +333,25 @@ export function Resumen() {
                     <div className="chart-head">
                         <div>
                             <h2 className="card-title" id="activity-title">Actividad de salud</h2>
-                            <p className="card-desc">Episodios + turnos + operaciones por mes</p>
+                            <p className="card-desc">Estudios, turnos, episodios y operaciones por mes</p>
                             <div className="chart-headline">
                                 <span className="chart-total">{totalActivity}</span>
-                                <span className="chart-delta"><svg className="icon"><use
+                                <span className="chart-delta"><svg className="icon" aria-hidden="true"><use
                                     href="#i-trend"/></svg> +{activityThisMonth} este mes</span>
                             </div>
+                        </div>
+                        <div className="resumen-period-tabs" role="group" aria-label="Período de actividad">
+                            {ACTIVITY_PERIODS.map((item) => (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    className="button ghost button-sm summary-tab"
+                                    aria-pressed={period === item.value}
+                                    onClick={() => setPeriod(item.value)}
+                                >
+                                    {item.label}
+                                </button>
+                            ))}
                         </div>
                     </div>
 
@@ -288,23 +387,80 @@ export function Resumen() {
                         </div>
 
                         {appointment && appointmentDate ? (
-                            <div className="appointment">
-                                <div className="date-tile"
-                                     aria-label={`${appointmentDate.day} de ${appointmentDate.month}`}>
-                                    <span>{appointmentDate.month}</span>
-                                    <strong>{appointmentDate.day}</strong>
+                            <div className="resumen-appointment-wrap">
+                                <div className="appointment">
+                                    <div className="date-tile"
+                                         aria-label={`${appointmentDate.day} de ${appointmentDate.month}`}>
+                                        <span>{appointmentDate.month}</span>
+                                        <strong>{appointmentDate.day}</strong>
+                                    </div>
+                                    <div className="appointment-body">
+                                        <p className="appointment-title">
+                                            <button type="button" className="resumen-link-button"
+                                                    onClick={() => navigateTo('turnos')}>
+                                                {appointment.professional || 'Turno médico'}
+                                            </button>
+                                        </p>
+                                        <p className="appointment-meta">
+                                            {appointment.time}
+                                            {appointment.specialty && ` · ${appointment.specialty}`}
+                                            {appointment.coverage && ` · Cobertura: ${appointment.coverage === 'all' ? 'Total' : appointment.coverage === 'partial' ? 'Parcial' : 'Ninguna'}`}
+                                        </p>
+                                        {appointment.location && (
+                                            <p className="appointment-meta">{appointment.location}</p>
+                                        )}
+                                    </div>
                                 </div>
-                                <div className="appointment-body">
-                                    <p className="appointment-title">{appointment.professional || 'Turno médico'}</p>
-                                    <p className="appointment-meta">
-                                        {appointment.time}
-                                        {appointment.specialty && ` · ${appointment.specialty}`}
-                                        {appointment.coverage && ` · Cobertura: ${appointment.coverage === 'all' ? 'Total' : appointment.coverage === 'partial' ? 'Parcial' : 'Ninguna'}`}
-                                    </p>
+                                <div className="resumen-appointment-actions">
+                                    <PrepareAppointment appointment={appointment} studyIds={appointment.studyIds}/>
+                                    <button type="button" className="button ghost button-sm"
+                                            onClick={() => navigateTo('turnos')}>
+                                        Ver turnos
+                                    </button>
                                 </div>
                             </div>
                         ) : (
-                            <p className="side-empty">No hay turnos próximos.</p>
+                            <div className="resumen-empty-block">
+                                <p className="side-empty">No hay turnos próximos.</p>
+                                <button type="button" className="button secondary button-sm"
+                                        onClick={() => setEditingAppointment(null)}>
+                                    Agendar turno
+                                </button>
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="card side-card" aria-labelledby="recent-studies-title">
+                        <div className="side-head">
+                            <h2 className="card-title" id="recent-studies-title">Estudios recientes</h2>
+                            <button type="button" className="button ghost button-sm"
+                                    onClick={() => navigateTo('cronologia')}>
+                                Ver todos
+                            </button>
+                        </div>
+                        {recentStudies.length > 0 ? (
+                            <ul className="resumen-recent-list">
+                                {recentStudies.map((study) => (
+                                    <li key={study.id} className="resumen-recent-item">
+                                        <button
+                                            type="button"
+                                            className="resumen-recent-button"
+                                            aria-haspopup="dialog"
+                                            onClick={(event) => {
+                                                detailTrigger.current = event.currentTarget;
+                                                setDetailId(study.id);
+                                            }}
+                                        >
+                                            <span className="resumen-recent-title">{study.title}</span>
+                                            <time className="resumen-recent-date" dateTime={study.date}>
+                                                {formatStudyDate(study.date)}
+                                            </time>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="side-empty">Todavía no hay estudios guardados.</p>
                         )}
                     </section>
 
@@ -314,54 +470,72 @@ export function Resumen() {
                         </div>
                         <div className="insights-list">
                             {activeEpisodes.length > 0 && (
-                                <div className="insight-item">
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('episodios')}>
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-alert"/>
                                     </svg>
                                     <span>{activeEpisodes.length} episodio{activeEpisodes.length !== 1 ? 's' : ''} en curso: {activeEpisodes.map(e => e.illness || 'Salud').join(', ')}</span>
-                                </div>
+                                </button>
                             )}
                             {topActiveSymptoms.length > 0 && (
-                                <div className="insight-item">
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('episodios')}>
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-activity"/>
                                     </svg>
                                     <span>Síntomas activos: {topActiveSymptoms.map(s => `${s.name}${s.maxIntensity ? ` (${s.maxIntensity}/5)` : ''}`).join(', ')}</span>
-                                </div>
+                                </button>
                             )}
                             {currentMeds.length > 0 && (
-                                <div className="insight-item">
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('perfil')}>
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-pill"/>
                                     </svg>
                                     <span>Medicación: {currentMeds.slice(0, 3).map(m => `${m.name}${m.frequency ? ` ${m.frequency}` : ''}`).join('; ')}</span>
-                                </div>
+                                </button>
+                            )}
+                            {pendingOrders.length > 0 && (
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('turnos')}>
+                                    <svg className="icon insight-icon" aria-hidden="true">
+                                        <use href="#i-clipboard"/>
+                                    </svg>
+                                    <span>{pendingOrders.length} {pendingOrders.length === 1 ? 'orden de estudio pendiente' : 'órdenes de estudio pendientes'} de resultado
+                                        {ordersPast30Days > 0 && ` · ${ordersPast30Days} de 30 a 59 días`}
+                                        {ordersPast60Days > 0 && ` · ${ordersPast60Days} de 60 días o más`}
+                                    </span>
+                                </button>
                             )}
                             {appointmentsThisMonth > 0 && (
-                                <div className="insight-item">
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('turnos')}>
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-calendar"/>
                                     </svg>
                                     <span>{appointmentsThisMonth} turno{appointmentsThisMonth !== 1 ? 's' : ''} este mes</span>
-                                </div>
+                                </button>
                             )}
                             {specialties.length > 0 && (
-                                <div className="insight-item">
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('medicos')}>
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-stethoscope"/>
                                     </svg>
                                     <span>Especialidades este año: {specialties.join(', ')}</span>
-                                </div>
+                                </button>
                             )}
                             {recentOp && (
-                                <div className="insight-item">
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('operaciones')}>
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-scissors"/>
                                     </svg>
                                     <span>Última operación: {recentOp.name} ({formatMonth(recentOp.date!.slice(0, 7))})</span>
-                                </div>
+                                </button>
                             )}
-                            {activeEpisodes.length === 0 && currentMeds.length === 0 && appointmentsThisMonth === 0 && (
+                            {activeEpisodes.length === 0 && currentMeds.length === 0 && appointmentsThisMonth === 0 && pendingOrders.length === 0 && (
                                 <div className="insight-item">
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-check"/>
@@ -373,6 +547,23 @@ export function Resumen() {
                     </section>
                 </div>
             </div>
+
+            {detailStudy && (
+                <StudyDetailDialog
+                    study={detailStudy}
+                    returnFocus={detailTrigger.current}
+                    onClose={() => setDetailId(null)}
+                    onEdit={(study) => {
+                        setDetailId(null);
+                        onEditStudy?.(study);
+                    }}
+                    onDelete={(study) => {
+                        setDetailId(null);
+                        onDeleteStudy?.(study);
+                    }}
+                    onPrint={onPrintStudy}
+                />
+            )}
         </div>
     );
 }

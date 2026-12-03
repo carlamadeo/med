@@ -65,8 +65,9 @@ export class DriveDoctorRepository {
         );
     }
 
-    async save(draft: DoctorDraft): Promise<Doctor> {
-        const token = await this.client.getAccessToken();
+    async save(draft: DoctorDraft, expectedToken?: string): Promise<Doctor> {
+        const token = expectedToken ?? await this.client.getAccessToken();
+        await this.client.assertSession(token);
         const owner = await this.client.cacheOwner();
         const name = cleanDoctorName(draft.name);
         if (!name) throw new Error('Ingresá un nombre para el médico.');
@@ -137,8 +138,9 @@ export class DriveDoctorRepository {
         return saved;
     }
 
-    async delete(id: string, revision: string): Promise<void> {
-        const token = await this.client.getAccessToken();
+    async delete(id: string, revision: string, expectedToken?: string): Promise<void> {
+        const token = expectedToken ?? await this.client.getAccessToken();
+        await this.client.assertSession(token);
         const owner = await this.client.cacheOwner();
         if (!ID_PATTERN.test(id)) throw new Error('Médico no disponible.');
         if (await this.client.isAlreadyTrashed(id, MARKER, token)) {

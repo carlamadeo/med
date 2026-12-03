@@ -142,15 +142,14 @@ export function sortStudies(studies: readonly Study[], sortOrder: StudySortOrder
     return list;
 }
 
-export function filterStudies(
+export function matchStudies(
     studies: readonly Study[],
     filters: Filters,
     categoryTypes: readonly string[] = [],
-    sortOrder: StudySortOrder = 'date-desc',
 ): ListResult {
     const query = normalize(filters.query);
-    const {type, from, to, operationId, portal, onlyPdf, onlyViewer} = filters;
-    const filtered = Boolean(query || type || from || to || operationId || portal || onlyPdf || onlyViewer || categoryTypes.length);
+    const {type, from, to, operationId, portal, onlyPdf, onlyViewer, onlyPrinted} = filters;
+    const filtered = Boolean(query || type || from || to || operationId || portal || onlyPdf || onlyViewer || onlyPrinted || categoryTypes.length);
     const invalidRange = Boolean(from && to && from > to);
     if (invalidRange) return {matches: [], filtered, invalidRange};
 
@@ -162,14 +161,25 @@ export function filterStudies(
         if (to && study.date > to) return false;
         if (operationId && study.operationId !== operationId) return false;
         if (portal && normalize(study.portal) !== normalizedPortal) return false;
-        if (onlyPdf && !study.hasPdf && !study.documentIds?.length) return false;
+        if (onlyPdf && !hasStudyAttachment(study) && !study.pendingAttachment && !study.documentIds?.length) return false;
         if (onlyViewer && !study.viewer) return false;
+        if (onlyPrinted && !study.printed?.report && !study.printed?.image) return false;
         if (type && !study.types.some((value) => normalize(value) === normalizedType)) return false;
         if (categories.size && !study.types.some((value) => categories.has(normalize(value)))) return false;
         return !query || studyMatchesQuery(study, query);
     });
-    matches.sort((a, b) => compareByOrder(a, b, sortOrder) || compareStudies(a, b));
     return {matches, filtered, invalidRange};
+}
+
+export function filterStudies(
+    studies: readonly Study[],
+    filters: Filters,
+    categoryTypes: readonly string[] = [],
+    sortOrder: StudySortOrder = 'date-desc',
+): ListResult {
+    const result = matchStudies(studies, filters, categoryTypes);
+    result.matches.sort((a, b) => compareByOrder(a, b, sortOrder) || compareStudies(a, b));
+    return result;
 }
 
 function addNormalizedName(names: Map<string, string>, raw: unknown): void {

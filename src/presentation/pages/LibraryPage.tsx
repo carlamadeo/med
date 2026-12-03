@@ -33,12 +33,16 @@ import {
     setSharingStudyId,
     setSharingStudyIds,
     pendingChanges,
+    visibleAppointments,
+    visibleStudies,
     offline,
     directoryWarning,
     studiesReady,
     studyLoadSkipped,
     directoriesReady,
 } from '../state/store';
+import {preferences} from '../state/preferencesStore';
+import {useArchiveNavigation} from '../hooks/useArchiveNavigation';
 import {useAuth} from '../hooks/useAuth';
 import {useLibraryData} from '../hooks/useLibraryData';
 import {useOutbox} from '../hooks/useOutbox';
@@ -61,6 +65,8 @@ import {
 } from '../components';
 import {handleDriveError} from '../utils/driveErrorHandler';
 import {StudyImportDialog} from '../components/StudyImportDialog';
+import {AppointmentDetailDialog} from '../components/AppointmentDetailDialog';
+import {StudyDetailDialog} from '../components/StudyDetailDialog';
 import {StudyPrintDialog} from '../components/StudyPrintDialog';
 
 const outbox = new Outbox();
@@ -82,10 +88,15 @@ export function LibraryPage() {
     const [sessionLost, setSessionLost] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const [searchDetail, setSearchDetail] = useState<{kind: 'study' | 'appointment'; id: string} | null>(null);
+    const searchedStudy = searchDetail?.kind === 'study' && visibleStudies.value.find(study => study.id === searchDetail.id);
+    const searchedAppointment = searchDetail?.kind === 'appointment' &&
+        visibleAppointments.value.find(appointment => appointment.id === searchDetail.id);
     const [importOpen, setImportOpen] = useState(false);
     const [importGeneration, setImportGeneration] = useState(0);
     const [printingStudy, setPrintingStudy] = useState<Study | null>(null);
     const isSummary = view.value === 'resumen';
+    useArchiveNavigation(isSignedIn.value, preferences.value.initialView);
 
     const clearEditorError = useCallback(() => setEditorError(null), []);
 
@@ -113,7 +124,7 @@ export function LibraryPage() {
     // Keyboard shortcuts
     useEffect(() => {
         const handleShortcut = (event: KeyboardEvent) => {
-            if (!isSignedIn.value || view.value === 'resumen' || event.defaultPrevented) return;
+            if (!isSignedIn.value || event.defaultPrevented) return;
             if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
                 event.preventDefault();
                 setPaletteOpen((prev) => !prev);
@@ -176,7 +187,14 @@ export function LibraryPage() {
     function openEditor(studyOrDraft: Study | null | (Partial<StudyDraft> & {
         _candidateId: string;
         _candidateName: string
-    })) {
+    }) | {
+        _fromOrder: true;
+        sourceAppointmentId: string;
+        sourceOrderId: string;
+        doctor?: string;
+        specialty?: string;
+        orderName?: string;
+    }) {
         pendingId.current = '';
         const owner = driveAuth.cachedAccountId();
         editorOwner.current = isLocalDemo.value
@@ -206,6 +224,26 @@ export function LibraryPage() {
                 syncStatus: undefined,
                 pendingAttachment: true,
             } as Study);
+        } else if (studyOrDraft && '_fromOrder' in studyOrDraft) {
+            setEditingStudy({
+                id: '',
+                driveFileId: '',
+                title: '',
+                date: '',
+                doctor: studyOrDraft.doctor ?? '',
+                specialty: studyOrDraft.specialty,
+                portal: '',
+                types: [],
+                viewer: '',
+                reportName: '',
+                hasPdf: false,
+                driveModifiedTime: '',
+                revision: '',
+                operationId: '',
+                documentIds: [],
+                sourceAppointmentId: studyOrDraft.sourceAppointmentId,
+                sourceOrderId: studyOrDraft.sourceOrderId,
+            });
         } else {
             setEditingStudy(studyOrDraft as Study | null);
         }
@@ -257,6 +295,10 @@ export function LibraryPage() {
                     driveModifiedTime: new Date().toISOString(),
                     revision: '1',
                     operationId: draft.operationId || '',
+                    documentIds: draft.documentIds?.length ? [...draft.documentIds] : existing?.documentIds,
+                    sourceAppointmentId: draft.sourceAppointmentId ?? existing?.sourceAppointmentId,
+                    sourceOrderId: draft.sourceOrderId ?? existing?.sourceOrderId,
+                    biomarkers: draft.biomarkers ?? existing?.biomarkers,
                 };
                 setStudies([...studies.value.filter((item) => item.id !== saved.id), saved]);
                 setEditorOpen(false);
@@ -452,8 +494,12 @@ export function LibraryPage() {
             <AppShell
                 isSignedIn={isSignedIn.value}
                 onOpenSearch={() => setPaletteOpen(true)}
+                onAddStudy={() => openEditor(null)}
+                canAddStudy={typesReady}
                 onSignOut={() => {
+                    history.replaceState(null, '', location.pathname + location.search);
                     setImportOpen(false);
+                    setSearchDetail(null);
                     setImportGeneration(value => value + 1);
                     if (isLocalDemo.value) {
                         setIsLocalDemo(false);
@@ -465,7 +511,7 @@ export function LibraryPage() {
                     }
                 }}
             >
-                <main className="wrap" id="main" role="main">
+                <main className="wrap" id="main" role="main" tabIndex={-1}>
                     {isLocalDemo.value && (
                         <div className="demo-notice" role="status" aria-label="Modo de prueba local">
                             <strong>Modo local de prueba:</strong> Estás probando la app sin conexión a Google Drive.
@@ -481,18 +527,22 @@ export function LibraryPage() {
                                 ? 'No se pudo leer una ficha de Drive.'
                                 : `No se pudieron leer ${studyLoadSkipped.value} fichas de Drive.`}
                             {' Los estudios disponibles siguen visibles. '}
-                            {!isSummary && (
-                                <button className="button secondary button-sm" type="button"
-                                        disabled={offline.value} onClick={() => void loadStudies(true)}>Volver a
-                                    consultar Drive</button>
-                            )}
+                            <button className="button secondary button-sm" type="button"
+                                    disabled={offline.value} onClick={() => void loadStudies(true)}>Volver a
+                                consultar Drive</button>
                         </div>
                     )}
                     <section id="library" aria-label={isSummary ? 'Resumen' : 'Biblioteca'}
                              className={isSummary ? 'library library-resumen' : 'library'}
                              hidden={!isSignedIn.value}>
                         {isSummary ? (
-                            <Resumen/>
+                            <Resumen
+                                onAddStudy={() => openEditor(null)}
+                                onEditStudy={openEditor}
+                                onDeleteStudy={(study: Study) => setDeletingStudyId(study.id)}
+                                onPrintStudy={setPrintingStudy}
+                                typesReady={typesReady}
+                            />
                         ) : (
                             <StudyListContainer
                                 key={isSignedIn.value ? 'signed-in' : 'signed-out'}
@@ -500,11 +550,14 @@ export function LibraryPage() {
                                 onDelete={(study: Study) => setDeletingStudyId(study.id)}
                                 onShare={openShare}
                                 onShareMultiple={openShareMultiple}
+                                onPrint={setPrintingStudy}
                                 onRetryLoad={loadStudies}
                                 onAddStudy={() => openEditor(null)}
                                 onOpenCandidate={openEditor}
+                                onLoadOrderResult={(order) => openEditor({_fromOrder: true, ...order})}
                                 typesReady={typesReady}
                                 availableTypes={availableTypes}
+                                pageSize={preferences.value.pageSize}
                                 offline={offline.value}
                                 directoryWarning={directoryWarning.value}
                                 pendingChangesCount={pendingChanges.value.length}
@@ -521,7 +574,7 @@ export function LibraryPage() {
                             configured={driveAuth.configured}
                         />
                     </section>
-                    {isSignedIn.value && !isSummary && <PendingChangesSection
+                    {isSignedIn.value && <PendingChangesSection
                         onDiscard={discardPending}
                         onRetrySync={prepareOutbox}
                         onResolveConflict={(entry, revision) => void resolveConflict(entry, revision)}
@@ -529,7 +582,7 @@ export function LibraryPage() {
                 </main>
             </AppShell>
             <AppointmentDialog/>
-            <StudyImportDialog key={importGeneration} open={importOpen} onClose={() => setImportOpen(false)}
+            <StudyImportDialog availableTypes={availableTypes} key={importGeneration} open={importOpen} onClose={() => setImportOpen(false)}
                                studies={studies.value}
                                onSaved={study => setStudies([...studies.value.filter(item => item.id !== study.id), study])}/>
             <EditorDialog
@@ -575,14 +628,37 @@ export function LibraryPage() {
                 sessionLost={sessionLost}
             />
             <CommandPalette
-                open={paletteOpen && isSignedIn.value && !isSummary}
+                open={paletteOpen && isSignedIn.value}
                 onClose={() => setPaletteOpen(false)}
-                onOpenStudy={(study) => openEditor(study)}
+                onOpenStudy={study => setSearchDetail({kind: 'study', id: study.id})}
+                onOpenAppointment={appointment => setSearchDetail({kind: 'appointment', id: appointment.id})}
                 onAddStudy={() => openEditor(null)}
+                consultationMode={preferences.value.consultationMode}
                 onNavigate={(next) => {
                     view.value = next;
                 }}
             />
+            {isSignedIn.value && searchedStudy && (
+                <StudyDetailDialog study={searchedStudy}
+                                   returnFocus={document.querySelector<HTMLButtonElement>('#open-command-palette')}
+                                   onClose={() => setSearchDetail(null)}
+                                   onEdit={study => {
+                                       setSearchDetail(null);
+                                       openEditor(study);
+                                   }}
+                                   onDelete={study => {
+                                       setSearchDetail(null);
+                                       setDeletingStudyId(study.id);
+                                   }}
+                                   onPrint={study => {
+                                       setSearchDetail(null);
+                                       setPrintingStudy(study);
+                                   }}/>
+            )}
+            {isSignedIn.value && searchedAppointment && (
+                <AppointmentDetailDialog appointment={searchedAppointment} returnFocusId="open-command-palette"
+                                         message="" onClose={() => setSearchDetail(null)}/>
+            )}
             <OnboardingDialog/>
         </>
     );

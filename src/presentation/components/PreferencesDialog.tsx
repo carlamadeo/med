@@ -1,0 +1,135 @@
+import {useEffect, useRef, useState} from 'preact/hooks';
+import {driveAuth} from '@data';
+import {isAppointmentTimeZone} from '@domain/appointments';
+import {isLocalDemo} from '../state/store';
+import {
+    INITIAL_VIEW_OPTIONS, PAGE_SIZE_OPTIONS, preferences, setPreferences,
+    type Preferences,
+} from '../state/preferencesStore';
+import '../styles/preferences.css';
+import {useFocusTrap, useModalDialog} from '../utils/focusTrap';
+
+const TIME_ZONES = [
+    'America/Argentina/Buenos_Aires',
+    'UTC',
+    ...(Intl.supportedValuesOf?.('timeZone') ?? []),
+];
+
+export function DriveSessionNotice({signedIn}: {signedIn: boolean}) {
+    const demo = isLocalDemo.value;
+    const [now, setNow] = useState(Date.now);
+
+    useEffect(() => {
+        if (!signedIn || demo) return;
+        setNow(Date.now());
+        const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+        return () => window.clearInterval(timer);
+    }, [signedIn, demo]);
+
+    if (!signedIn || demo) return null;
+    const expiresAt = driveAuth.sessionExpiresAt();
+    if (expiresAt === null || expiresAt - now > 5 * 60_000) return null;
+    const minutes = Math.ceil((expiresAt - now) / 60_000);
+    return (
+        <p className="offline-notice drive-session-notice" role="status">
+            {minutes <= 0
+                ? 'La sesión de Google Drive venció. Volvé a conectar tu cuenta para seguir guardando.'
+                : minutes === 1
+                    ? 'La sesión de Google Drive vence en menos de un minuto.'
+                    : `La sesión de Google Drive vence en unos ${minutes} minutos.`}
+        </p>
+    );
+}
+
+interface PreferencesDialogProps {
+    open: boolean;
+    onClose: () => void;
+}
+
+export function PreferencesDialog({open, onClose}: PreferencesDialogProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const settings = preferences.value;
+    const [error, setError] = useState('');
+    useFocusTrap(dialog, open);
+    useModalDialog(dialog, open);
+
+    function close() {
+        setError('');
+        onClose();
+    }
+
+    function submit(event: SubmitEvent) {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget as HTMLFormElement);
+        const timeZone = String(data.get('timeZone') ?? '').trim();
+        if (!isAppointmentTimeZone(timeZone)) {
+            setError('Ingresá una zona horaria válida, como America/Argentina/Buenos_Aires.');
+            return;
+        }
+        setPreferences({
+            theme: data.get('theme') as Preferences['theme'],
+            initialView: data.get('initialView') as Preferences['initialView'],
+            pageSize: Number(data.get('pageSize')),
+            timeZone,
+            consultationMode: data.has('consultationMode'),
+        });
+        close();
+    }
+
+    const account = open && !isLocalDemo.value ? driveAuth.cachedAccountId() : null;
+    return (
+        <dialog ref={dialog} className="dialog preferences-dialog" aria-labelledby="preferences-title" onCancel={event => {
+            event.preventDefault();
+            close();
+        }}>
+            {open && <form onSubmit={submit}>
+                <div className="dialog-heading">
+                    <h2 id="preferences-title">Preferencias</h2>
+                    <button className="icon-button" type="button" aria-label="Cerrar" onClick={close}>
+                        <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
+                    </button>
+                </div>
+                <div className="preferences-fields">
+                    <label className="field">
+                        <span>Tema</span>
+                        <select name="theme" defaultValue={settings.theme}>
+                            <option value="system">Automático</option>
+                            <option value="light">Claro</option>
+                            <option value="dark">Oscuro</option>
+                        </select>
+                    </label>
+                    <label className="field">
+                        <span>Vista inicial</span>
+                        <select name="initialView" defaultValue={settings.initialView}>
+                            {INITIAL_VIEW_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                        </select>
+                    </label>
+                    <label className="field">
+                        <span>Estudios por página</span>
+                        <select name="pageSize" defaultValue={settings.pageSize}>
+                            {PAGE_SIZE_OPTIONS.map(size => <option key={size} value={size}>{size}</option>)}
+                        </select>
+                    </label>
+                    <label className="field">
+                        <span>Zona horaria de los nuevos turnos</span>
+                        <input type="text" name="timeZone" list="preferences-time-zones" required
+                               spellcheck={false} defaultValue={settings.timeZone}/>
+                        <datalist id="preferences-time-zones">
+                            {[...new Set(TIME_ZONES)].map(zone => <option key={zone} value={zone}/>)}
+                        </datalist>
+                    </label>
+                    <label className="checkbox preferences-private-toggle">
+                        <input type="checkbox" name="consultationMode" defaultChecked={settings.consultationMode}/>
+                        <span>Modo consultorio <small>Oculta importes y notas privadas en pantalla.</small></span>
+                    </label>
+                </div>
+                {account && <p className="hint">ID de la cuenta de Drive <bdi>{account}</bdi></p>}
+                {error && <p className="form-error" role="alert">{error}</p>}
+                <div className="dialog-actions">
+                    <button type="button" className="button secondary" onClick={close}>Cancelar</button>
+                    <button type="submit" className="button primary">Guardar preferencias</button>
+                </div>
+            </form>}
+        </dialog>
+    );
+}

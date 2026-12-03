@@ -14,6 +14,7 @@ import {
     medicalEvents,
     episodes,
     appointments,
+    healthProfile,
     pendingChanges,
     directoryWarning,
     directoriesReady,
@@ -65,6 +66,7 @@ function readExportSnapshot(): ExportSnapshot {
         medicalEvents: medicalEvents.value,
         episodes: episodes.value,
         appointments: appointments.value,
+        healthProfile: healthProfile.value,
     };
 }
 
@@ -137,7 +139,7 @@ export function ExportDialog({onReconnect, error, sessionLost}: ExportDialogProp
             return;
         }
         const studiesToExport = getStudiesToExport();
-        const hasOtherRecords = operations.value.length > 0 || portals.value.length > 0 || doctors.value.length > 0 || medicalEvents.value.length > 0 || episodes.value.length > 0 || appointments.value.length > 0;
+        const hasOtherRecords = operations.value.length > 0 || portals.value.length > 0 || doctors.value.length > 0 || medicalEvents.value.length > 0 || episodes.value.length > 0 || appointments.value.length > 0 || Boolean(healthProfile.value);
         if (studiesToExport.length === 0 && (scope === 'filtered' || !hasOtherRecords)) {
             setExportError('No hay registros para exportar');
             return;
@@ -326,6 +328,9 @@ async function createExportZip(
             attachmentMime: s.attachmentMime,
             operationId: s.operationId,
             documentIds: s.documentIds,
+            ...(s.sourceAppointmentId ? {sourceAppointmentId: s.sourceAppointmentId} : {}),
+            ...(s.sourceOrderId ? {sourceOrderId: s.sourceOrderId} : {}),
+            ...(s.biomarkers?.length ? {biomarkers: s.biomarkers} : {}),
         }))
     };
 
@@ -375,6 +380,9 @@ async function createExportZip(
 
     zip.file('episodes.json', JSON.stringify(snapshot.episodes, null, 2));
     zip.file('appointments.json', JSON.stringify(snapshot.appointments, null, 2));
+    if (snapshot.healthProfile) {
+        zip.file('health-profile.json', JSON.stringify(snapshot.healthProfile, null, 2));
+    }
 
     if (includeViewerLinks) {
         const viewerLinks = snapshot.studies.filter(study => study.viewer)

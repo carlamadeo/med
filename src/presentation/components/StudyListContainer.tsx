@@ -21,34 +21,44 @@ import {Doctors} from './Doctors';
 import {IntakeCandidates} from './IntakeCandidates';
 import {Episodes} from './Episodes';
 import {Appointments} from './Appointments';
+import {LibraryAdvancedFilters} from './LibraryAdvancedFilters';
 import {LibraryTabs} from './LibraryTabs';
+import {HealthProfileView} from './HealthProfileView';
+import {ClinicalTimeline} from './ClinicalTimeline';
+import type {OrderResultRequest} from './AppointmentDetailDialog';
 import type {Study, StudyDraft} from '@domain/models';
 
 interface StudyListContainerProps {
+    onLoadOrderResult?: (order: OrderResultRequest) => void;
     onEdit: (study: Study) => void;
     onDelete: (study: Study) => void;
     onShare?: (study: Study) => void;
     onShareMultiple?: (studies: Study[]) => void;
+    onPrint?: (study: Study) => void;
     onRetryLoad: () => void;
     onAddStudy: () => void;
     onOpenCandidate: (draft: Partial<StudyDraft> & { _candidateId: string; _candidateName: string }) => void;
     typesReady: boolean;
     availableTypes: string[];
+    pageSize?: number;
     offline: boolean;
     directoryWarning: boolean;
     pendingChangesCount: number;
 }
 
 export function StudyListContainer({
+                                       onLoadOrderResult,
                                        onEdit,
                                        onDelete,
                                        onShare,
                                        onShareMultiple,
+                                       onPrint,
                                        onRetryLoad,
                                        onAddStudy,
                                        onOpenCandidate,
                                        typesReady,
                                        availableTypes,
+                                       pageSize,
                                        offline,
                                        directoryWarning,
                                        pendingChangesCount
@@ -72,7 +82,11 @@ export function StudyListContainer({
             )}
             {view.value === 'operaciones' && <Operations/>}
             {view.value === 'episodios' && <Episodes/>}
-            {view.value === 'turnos' && <Appointments/>}
+            {view.value === 'turnos' && <Appointments onLoadOrderResult={onLoadOrderResult}/>}
+            {view.value === 'perfil' && <HealthProfileView/>}
+            {view.value === 'historia' && (
+                <ClinicalTimeline onEditStudy={onEdit} onDeleteStudy={onDelete} onPrintStudy={onPrint}/>
+            )}
             {view.value === 'portales' && <Portals onViewStudies={portal => {
                 resetLibraryFilters();
                 libraryPortal.value = portal;
@@ -113,6 +127,7 @@ export function StudyListContainer({
                             />
                         </div>
                     </div>
+                    <LibraryAdvancedFilters/>
                     {libraryPortal.value && <p className="active-filter-pill">Institución: {libraryPortal.value}
                         <button type="button" className="button quiet button-sm"
                                 onClick={() => libraryPortal.value = ''}>Quitar filtro
@@ -221,9 +236,11 @@ export function StudyListContainer({
                             onShare={onShare ?? (() => {
                             })}
                             onShareMultiple={onShareMultiple}
+                            onPrint={onPrint}
                             sortOrder={sortOrder.value}
                             onSortChange={order => sortOrder.value = order}
                             studies={studiesList}
+                            pageSize={pageSize}
                         />
                     )}
                 </>

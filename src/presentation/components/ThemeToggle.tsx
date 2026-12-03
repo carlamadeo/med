@@ -1,22 +1,26 @@
-import {useEffect, useState} from 'preact/hooks';
+import {useEffect, useLayoutEffect, useState} from 'preact/hooks';
 
-const STORAGE_KEY = 'mis-estudios-theme';
-type Theme = 'light' | 'dark';
+import {preferences, setPreferences} from '../state/preferencesStore';
 
-function systemTheme(): Theme {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
+const DARK_SCHEME = '(prefers-color-scheme: dark)';
 
 export function ThemeToggle() {
-    const [theme, setTheme] = useState<Theme>(() => {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        return saved === 'dark' || saved === 'light' ? saved : systemTheme();
-    });
+    const {theme: preference, consultationMode} = preferences.value;
+    const [darkScheme, setDarkScheme] = useState(() => window.matchMedia(DARK_SCHEME).matches);
+    const theme = preference === 'system' ? darkScheme ? 'dark' : 'light' : preference;
 
     useEffect(() => {
+        const scheme = window.matchMedia(DARK_SCHEME);
+        const change = (event: MediaQueryListEvent) => setDarkScheme(event.matches);
+        setDarkScheme(scheme.matches);
+        scheme.addEventListener?.('change', change);
+        return () => scheme.removeEventListener?.('change', change);
+    }, []);
+
+    useLayoutEffect(() => {
         document.documentElement.dataset.theme = theme;
-        window.localStorage.setItem(STORAGE_KEY, theme);
-    }, [theme]);
+        document.documentElement.dataset.consultationMode = String(consultationMode);
+    }, [theme, consultationMode]);
 
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     return (
@@ -25,7 +29,7 @@ export function ThemeToggle() {
             type="button"
             aria-label={`Cambiar a modo ${nextTheme === 'dark' ? 'oscuro' : 'claro'}`}
             title={`Modo ${nextTheme === 'dark' ? 'oscuro' : 'claro'}`}
-            onClick={() => setTheme(nextTheme)}
+            onClick={() => setPreferences({theme: nextTheme})}
         >
             <svg className="icon theme-icon-light" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="4"/>

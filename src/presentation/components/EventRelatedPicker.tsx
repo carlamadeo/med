@@ -8,18 +8,63 @@ interface RelatedOption {
 }
 
 interface EventRelatedPickerProps {
-    name: 'studyId' | 'documentId';
+    name: 'studyId' | 'documentId' | 'appointmentId' | 'eventId';
     options: RelatedOption[];
     initialIds?: string[];
+    title?: string;
+    searchLabel?: string;
+    emptyLabel?: string;
+    missingLabel?: string;
 }
 
-export function EventRelatedPicker({name, options, initialIds = []}: EventRelatedPickerProps) {
+const DEFAULT_LABELS: Record<EventRelatedPickerProps['name'], {
+    title: string;
+    searchLabel: string;
+    emptyLabel: string;
+    missingLabel: string;
+}> = {
+    studyId: {
+        title: 'Estudios relacionados',
+        searchLabel: 'Buscar estudios relacionados',
+        emptyLabel: 'No hay estudios para vincular.',
+        missingLabel: 'Estudio no disponible',
+    },
+    documentId: {
+        title: 'Documentos relacionados',
+        searchLabel: 'Buscar documentos relacionados',
+        emptyLabel: 'No hay documentos para vincular.',
+        missingLabel: 'Documento no disponible',
+    },
+    appointmentId: {
+        title: 'Turnos y consultas vinculados',
+        searchLabel: 'Buscar turnos o consultas',
+        emptyLabel: 'No hay turnos ni consultas para vincular.',
+        missingLabel: 'Turno no disponible',
+    },
+    eventId: {
+        title: 'Consultas y recetas sin turno',
+        searchLabel: 'Buscar consultas o recetas',
+        emptyLabel: 'No hay consultas ni recetas sin turno para vincular.',
+        missingLabel: 'Evento no disponible',
+    },
+};
+
+export function EventRelatedPicker({
+                                       name,
+                                       options,
+                                       initialIds = [],
+                                       title: customTitle,
+                                       searchLabel: customSearchLabel,
+                                       emptyLabel: customEmptyLabel,
+                                       missingLabel: customMissingLabel,
+                                   }: EventRelatedPickerProps) {
     const [selected, setSelected] = useState(() => new Set(initialIds));
     const [query, setQuery] = useState('');
-    const isStudy = name === 'studyId';
-    const title = isStudy ? 'Estudios relacionados' : 'Documentos relacionados';
-    const searchLabel = isStudy ? 'Buscar estudios relacionados' : 'Buscar documentos relacionados';
-    const missingLabel = isStudy ? 'Estudio no disponible' : 'Documento no disponible';
+    const defaults = DEFAULT_LABELS[name];
+    const title = customTitle ?? defaults.title;
+    const searchLabel = customSearchLabel ?? defaults.searchLabel;
+    const emptyLabel = customEmptyLabel ?? defaults.emptyLabel;
+    const missingLabel = customMissingLabel ?? defaults.missingLabel;
     const availableIds = new Set(options.map(option => option.id));
     const missing = [...selected].filter(id => !availableIds.has(id)).map(id => ({id, label: missingLabel}));
     const entries: RelatedOption[] = [...options, ...missing];
@@ -70,7 +115,7 @@ export function EventRelatedPicker({name, options, initialIds = []}: EventRelate
                             ) : <p className="event-related-empty" role="status">Sin coincidencias</p>}
                         </>
                     ) :
-                    <p className="event-related-empty">{isStudy ? 'No hay estudios para vincular.' : 'No hay documentos para vincular.'}</p>}
+                    <p className="event-related-empty">{emptyLabel}</p>}
             </div>
         </details>
     );

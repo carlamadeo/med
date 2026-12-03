@@ -73,7 +73,7 @@ export async function readImportBatch(owner: string): Promise<{
         await tx.done;
         const rows = batch?.rows.map(({blob, bytes, mime, name, lastModified, draft, submitted, ...row}) => {
             const contents = bytes ?? blob;
-            if (!contents) throw new Error('El borrador no contiene los datos del PDF.');
+            if (!contents) throw new Error('El borrador no contiene los datos del archivo.');
             const file = new File([contents], name, {type: mime ?? blob?.type, lastModified});
             return {...row, file, draft: {...draft, file}, submitted: submitted ? {...submitted, file} : undefined};
         }) ?? [];

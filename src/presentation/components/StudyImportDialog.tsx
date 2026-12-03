@@ -8,10 +8,14 @@ import {
     type ImportRow,
     type ImportedPdf
 } from '@data/import-batch-repository';
-import {formatStudyDate} from '@domain/library';
+import {COMMON_SPECIALTIES, doctorNames, formatStudyDate, normalizeDoctorName, portalNames, specialtyNames, studyTypeNames} from '@domain/library';
 import {validateStudyDraft} from '@domain/validation/study';
 import {normalize} from '@domain/utils';
 import type {Study, StudyDraft} from '@domain/models';
+import {AutocompleteTextField} from './AutocompleteTextField';
+import {ConfirmActionDialog} from './ConfirmActionDialog';
+import {MultiSelectCombobox} from './MultiSelectCombobox';
+import {portals, visibleDoctors} from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
 
 type Row = ImportRow;
@@ -20,12 +24,13 @@ interface Props {
     open: boolean;
     onClose: () => void;
     studies: Study[];
+    availableTypes?: string[];
     onSaved: (study: Study) => void;
 }
 
 const statusLabels = {
     waiting: 'En espera',
-    reading: 'Analizando PDF',
+    reading: 'Analizando archivo',
     ready: 'Listo',
     review: 'Por revisar',
     repeated: 'Archivo repetido',
@@ -35,7 +40,8 @@ const statusLabels = {
     uncertain: 'Guardado sin confirmar',
 };
 
-export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
+export function StudyImportDialog({open, onClose, studies, availableTypes = [], onSaved}: Props) {
+    const [confirmation, setConfirmation] = useState<'close' | 'discard' | null>(null);
     const [rows, setRows] = useState<Row[]>([]);
     const [expandedKey, setExpandedKey] = useState<string | null>(null);
     const [institution, setInstitution] = useState('');
@@ -63,6 +69,10 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
     const busy = useRef(false);
     const reading = useRef(false);
     const previewUrls = useRef<string[]>([]);
+    const registeredDoctors = visibleDoctors.value;
+    const doctorOptions = doctorNames(studies, registeredDoctors.map(item => item.name));
+    const institutionOptions = portalNames(studies, portals.value);
+    const specialtyOptions = specialtyNames([...studies, ...registeredDoctors], COMMON_SPECIALTIES);
     useFocusTrap(dialog, open);
     const update = (fn: (current: Row[]) => Row[]) => {
         const next = fn(rowsRef.current);
@@ -88,6 +98,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
         setInstitution('');
         setBulkOpen(false);
         setDragging(false);
+        setConfirmation(null);
     };
     const currentAccount = (account: string, version: number) =>
         generation.current === version && driveAuth.cachedAccountId() === account;
@@ -148,6 +159,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
             } : row));
             setDragging(false);
             setSessionVisible(false);
+            setConfirmation(null);
         } else {
             const version = generation.current;
             void driveAuth.getAccountId().then(account => {
@@ -184,7 +196,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                 message: '',
                 duplicateConfirmed: '',
                 draft: {
-                    title: file.name.replace(/\.pdf$/i, ''),
+                    title: file.name.replace(/\.(?:pdf|jpe?g|png)$/i, ''),
                     date: '',
                     types: [],
                     doctor: '',
@@ -201,29 +213,44 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                 const abort = new AbortController();
                 controller.current = abort;
                 const timeout = window.setTimeout(() => abort.abort(), 45000);
+                let validated = false;
                 try {
-                    if (await validateDocument(item.file) !== 'application/pdf') throw new Error('Elegí un PDF válido.');
-                    const bytes = await item.file.arrayBuffer();
+                    const mimeType = await validateDocument(item.file);
+                    validated = true;
+                    const verifiedFile = item.file.type === mimeType ? item.file : new File([item.file], item.file.name, {
+                        type: mimeType,
+                        lastModified: item.file.lastModified,
+                    });
+                    const bytes = await verifiedFile.arrayBuffer();
                     const digest = await crypto.subtle.digest('SHA-256', bytes);
                     const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-                    const found = await analyzePdf(item.file, abort.signal, () => {
+                    const found = await analyzePdf(verifiedFile, abort.signal, () => {
                     }, progress => {
                         if (version === generation.current) patch(item.key, {message: `Página ${progress.page} de ${progress.total}`});
+                    }, institutionOptions).catch(err => {
+                        if (mimeType === 'application/pdf') throw err;
+                        return null;
                     });
                     if (version !== generation.current) return;
                     update(current => current.map(row => row.key === item.key ? {
-                        ...row, hash, status: 'ready', message: '', draft: {
+                        ...row, file: verifiedFile, hash, status: 'ready',
+                        message: found ? '' : 'No pudimos leer el texto de la imagen. Completá los datos manualmente.',
+                        draft: {
                             ...row.draft,
-                            date: row.draft.date || found.date || '',
-                            types: row.draft.types.length ? row.draft.types : found.types || [],
-                            doctor: row.draft.doctor || found.doctor || '',
+                            file: verifiedFile,
+                            date: row.draft.date || found?.date || '',
+                            types: row.draft.types.length ? row.draft.types : found?.types || [],
+                            doctor: row.draft.doctor || found?.doctor || '',
+                            portal: row.draft.portal || found?.portal || '',
                         }
                     } : row));
-                } catch {
+                } catch (err) {
                     if (version !== generation.current) return;
                     patch(item.key, {
                         status: 'error',
-                        message: abort.signal.aborted ? 'La lectura tardó demasiado. Volvé a agregar el archivo.' : 'No se pudo abrir el PDF.'
+                        message: abort.signal.aborted
+                            ? 'La lectura tardó demasiado. Volvé a agregar el archivo.'
+                            : !validated && err instanceof Error ? err.message : 'No se pudo abrir el archivo.'
                     });
                 } finally {
                     window.clearTimeout(timeout);
@@ -371,18 +398,21 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
     };
     const close = () => {
         if (busy.current) return;
-        if (retainedRef.current && sessionVisible && rowsRef.current.some(row => row.status !== 'saved')) {
+        if (retainedRef.current && sessionVisible) {
             if (reading.current) return;
             void storeLocally('retain').then(stored => {
                 if (stored) finish();
             });
             return;
         }
-        if (rowsRef.current.some(row => row.status !== 'saved') && !window.confirm('¿Descartar los estudios pendientes de esta tanda?')) return;
+        if (rowsRef.current.some(row => row.status !== 'saved')) {
+            setConfirmation('close');
+            return;
+        }
         finish();
     };
     const preview = (file: File) => {
-        const url = URL.createObjectURL(new Blob([file], {type: 'application/pdf'}));
+        const url = URL.createObjectURL(file.type ? file : new Blob([file], {type: 'application/pdf'}));
         previewUrls.current.push(url);
         window.open(url, '_blank', 'noopener,noreferrer');
     };
@@ -401,7 +431,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
             : savedCount === 1 ? 'Se guardó el estudio correctamente.' : `Se guardaron los ${savedCount} estudios correctamente.`
         : '';
 
-    return (
+    return <>
         <dialog ref={dialog} className="dialog study-import-dialog" aria-labelledby="import-title"
                 onCancel={event => {
                     event.preventDefault();
@@ -426,7 +456,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                 <div>
                     <p className="eyebrow">Biblioteca</p>
                     <h2 id="import-title">Importar estudios</h2>
-                    <p>Cada PDF se agrega como un estudio.</p>
+                    <p>Cada archivo se agrega como un estudio.</p>
                 </div>
                 <button className="icon-button" type="button" aria-label="Cerrar" disabled={editingBlocked}
                         onClick={close}>
@@ -437,7 +467,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
             </div>
             <div className="study-import-body">
                 {sessionVisible ? <>
-                    <input ref={fileInput} type="file" accept="application/pdf,.pdf" multiple hidden
+                    <input ref={fileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden
                            disabled={editingBlocked || restoring || processing} onChange={event => {
                         const input = event.currentTarget;
                         void add(Array.from(input.files ?? []));
@@ -447,17 +477,17 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                         <div className="study-import-drop-label">
                             <span className="study-import-drop-icon"><svg className="icon" aria-hidden="true"><use
                                 href="#i-upload"/></svg></span>
-                            <strong>{processing ? 'Analizando los PDF…' : rows.length ? 'Arrastrá más PDF acá' : 'Arrastrá los PDF acá'}</strong>
+                            <strong>{processing ? 'Analizando los archivos…' : rows.length ? 'Arrastrá más archivos acá' : 'Arrastrá tus PDF o imágenes acá'}</strong>
                         </div>
                         <button className={`button ${rows.length ? 'secondary' : 'primary'}`} type="button"
                                 disabled={editingBlocked || restoring || processing}
-                                onClick={() => fileInput.current?.click()}>{rows.length ? 'Agregar PDF' : 'Elegir PDF'}</button>
+                                onClick={() => fileInput.current?.click()}>{rows.length ? 'Agregar archivos' : 'Elegir archivos'}</button>
                     </div>
 
                     {(pendingCount > 0 || hashes.length > 0 || storageNotice || storageError) && (
                         <section aria-label="Borrador en este dispositivo">
                             {pendingCount > 0 && <>
-                                <p>Podés conservar los PDF, sus datos y las huellas de los informes que guardes. Para
+                                <p>Podés conservar los archivos, sus datos y las huellas de los informes que guardes. Para
                                     retomar la tanda, volvé a conectar la misma cuenta en este navegador.</p>
                                 {retained &&
                                     <p>Actualizá el borrador antes de recargar la página. Al cerrar este diálogo, se
@@ -470,13 +500,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                                     </button>
                                     {retained && <button className="button ghost" type="button"
                                                          disabled={editingBlocked || processing || hasUnconfirmedUpload}
-                                                         onClick={() => {
-                                                             if (window.confirm('¿Descartar el borrador local y sus PDF? Los estudios guardados en Drive se conservan.')) {
-                                                                 void storeLocally('discard').then(discarded => {
-                                                                     if (discarded) finish();
-                                                                 });
-                                                             }
-                                                         }}>
+                                                         onClick={() => setConfirmation('discard')}>
                                         Descartar borrador local
                                     </button>}
                                 </div>
@@ -537,7 +561,8 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                             const match = canEdit ? duplicate(row) : undefined;
                             const needsConfirmation = match && row.duplicateConfirmed !== match.id;
                             const validationError = canEdit ? validateStudyDraft(row.draft)[0] : undefined;
-                            const removable = repeated || row.status === 'error';
+                            const removable = row.status !== 'reading' && row.status !== 'waiting' &&
+                                !(row.status === 'uncertain' && row.submitted);
                             let status: keyof typeof statusLabels = row.status;
                             if (repeated) status = 'repeated';
                             else if (validationError || needsConfirmation) status = 'review';
@@ -545,10 +570,10 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                             let message = status === 'saved' || status === 'saving' ? '' : row.message;
                             if (repeated) message = 'Archivo idéntico a otro de esta tanda.';
                             else if (needsConfirmation) message = exactMatch(row)
-                                ? `El PDF coincide con un informe importado: ${match.title}.`
+                                ? `El archivo coincide con un informe importado: ${match.title}.`
                                 : `Posible duplicado de ${match.title}.`;
                             else if (validationError) message = validationError;
-                            const icon = row.status === 'saved' ? 'check' : removable ? 'alert' : 'file';
+                            const icon = row.status === 'saved' ? 'check' : repeated || row.status === 'error' ? 'alert' : 'file';
                             return <section key={row.key} className="study-import-row" aria-label={row.file.name}
                                             data-expanded={expanded}>
                                 <div className="study-import-row-summary">
@@ -584,11 +609,14 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                                         {removable &&
                                             <button className="button ghost" type="button" disabled={editingBlocked}
                                                     aria-label={`Quitar ${row.file.name}`}
-                                                    onClick={() => update(current => current.filter(item => item.key !== row.key))}>Quitar</button>}
+                                                    onClick={() => {
+                                                        update(current => current.filter(item => item.key !== row.key));
+                                                        if (expandedKey === row.key) setExpandedKey(null);
+                                                    }}>Quitar</button>}
                                         {(row.status === 'saved' || row.status === 'uncertain') &&
                                             <button className="button ghost" type="button"
-                                                    aria-label={`Abrir PDF ${row.file.name}`}
-                                                    onClick={() => preview(row.file)}>Abrir PDF</button>}
+                                                    aria-label={`Abrir archivo ${row.file.name}`}
+                                                    onClick={() => preview(row.file)}>Abrir archivo</button>}
                                     </div>
                                 </div>
                                 {expanded && <div className="study-import-review" id={`import-fields-${row.key}`}>
@@ -598,16 +626,41 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                                                              onInput={event => edit(row, {title: event.currentTarget.value})}/></label>
                                         <label>Fecha <input required type="date" value={row.draft.date}
                                                             onInput={event => edit(row, {date: event.currentTarget.value})}/></label>
-                                        <label>Tipos de estudio <input required
-                                                                       defaultValue={row.draft.types.join(', ')}
-                                                                       aria-describedby={`import-types-${row.key}`}
-                                                                       onInput={event => edit(row, {types: event.currentTarget.value.split(',').map(value => value.trim()).filter(Boolean)})}/>
-                                            <small id={`import-types-${row.key}`}>Separá los tipos con comas.</small>
-                                        </label>
-                                        <label>Profesional <input value={row.draft.doctor}
-                                                                  onInput={event => edit(row, {doctor: event.currentTarget.value})}/></label>
-                                        <label>Institución <input value={row.draft.portal}
-                                                                  onInput={event => edit(row, {portal: event.currentTarget.value})}/></label>
+                                        <MultiSelectCombobox
+                                            label="Tipos de estudio"
+                                            options={studyTypeNames([...availableTypes, ...row.draft.types], studies)}
+                                            value={row.draft.types}
+                                            onChange={types => edit(row, {types})}
+                                            required
+                                            allowCreate
+                                        />
+                                        <AutocompleteTextField
+                                            name="specialty" label="Especialidad"
+                                            value={row.draft.specialty ?? ''}
+                                            onChange={specialty => edit(row, {specialty})}
+                                            options={specialtyOptions}
+                                            placeholder="Elegí o escribí una especialidad"
+                                            listId={`import-specialty-${row.key}`}
+                                        />
+                                        <AutocompleteTextField
+                                            name="doctor" label="Profesional" value={row.draft.doctor}
+                                            onChange={doctor => edit(row, {doctor})}
+                                            onSelect={({value}) => {
+                                                const key = normalizeDoctorName(value);
+                                                const registered = registeredDoctors.find(item => normalizeDoctorName(item.name) === key);
+                                                if (!row.draft.specialty && registered?.specialty) {
+                                                    edit(row, {doctor: value, specialty: registered.specialty});
+                                                }
+                                            }}
+                                            options={doctorOptions} placeholder="Elegí o escribí un profesional"
+                                            listId={`import-doctor-${row.key}`}
+                                        />
+                                        <AutocompleteTextField
+                                            name="portal" label="Institución" value={row.draft.portal}
+                                            onChange={portal => edit(row, {portal})}
+                                            options={institutionOptions} placeholder="Elegí o escribí una institución"
+                                            listId={`import-institution-${row.key}`}
+                                        />
                                     </fieldset>
                                     {match && <label className="study-import-confirm">
                                         <input type="checkbox" disabled={editingBlocked}
@@ -620,7 +673,7 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                                         <svg className="icon" aria-hidden="true">
                                             <use href="#i-external"/>
                                         </svg>
-                                        Abrir PDF
+                                        Abrir archivo
                                     </button>
                                 </div>}
                             </section>;
@@ -646,5 +699,17 @@ export function StudyImportDialog({open, onClose, studies, onSaved}: Props) {
                     <button className="button primary" type="button" onClick={close}>Listo</button>}
             </div>}
         </dialog>
-    );
+        <ConfirmActionDialog
+            open={confirmation !== null}
+            title={confirmation === 'close' ? 'Descartar estudios pendientes' : 'Descartar borrador local'}
+            message="Los estudios guardados en Drive se conservan."
+            confirmLabel="Descartar"
+            busy={storing}
+            onCancel={() => setConfirmation(null)}
+            onConfirm={async () => {
+                if (confirmation === 'close' || confirmation === 'discard' && await storeLocally('discard')) finish();
+                else setConfirmation(null);
+            }}
+        />
+    </>;
 }

@@ -2,14 +2,19 @@ import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, DriveConflictError, DriveSessionError} from '@data';
 import {readVerifiedStudyAttachment, StudyAttachmentFormatError} from '@data/verified-study-attachment';
 import {studyAttachmentLabel} from '@domain/library';
-import type {Study} from '@domain/models';
+import type {Appointment, AppointmentAttachment, Study} from '@domain/models';
+import {getAppointmentAttachment} from '../utils/appointmentEditor';
 import {useFocusTrap} from '../utils/focusTrap';
 
 export type ConsultationSource = {
     key: string;
     title: string;
-    href: string;
-} & ({ kind: 'attachment'; study: Study } | { kind: 'viewer' });
+    href?: string;
+} & (
+    | { kind: 'attachment'; study: Study; href: string }
+    | { kind: 'viewer'; href: string }
+    | { kind: 'appointment-attachment'; appointment: Appointment; attachment: AppointmentAttachment }
+);
 
 interface Props {
     sources: ConsultationSource[];
@@ -35,6 +40,40 @@ function fileExtension(file: File): string {
     return file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/png' ? 'png' : 'pdf';
 }
 
+function sanitizePackageFilename(name: string): string {
+    return name
+        .replace(/[<>:"\\|?*/]/g, '-')
+        .split('')
+        .filter(ch => ch.charCodeAt(0) > 0x1F)
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function deduplicatePackageFilename(name: string, usedLowerNames: Set<string>): string {
+    if (!usedLowerNames.has(name.toLowerCase())) {
+        usedLowerNames.add(name.toLowerCase());
+        return name;
+    }
+    const match = /^(.*?)(\.(?:pdf|jpe?g|png))$/i.exec(name);
+    const base = match ? match[1]! : name;
+    const ext = match ? match[2]! : '';
+    let suffix = 2;
+    let candidate = `${base}-${suffix}${ext}`;
+    while (usedLowerNames.has(candidate.toLowerCase())) {
+        suffix += 1;
+        candidate = `${base}-${suffix}${ext}`;
+    }
+    usedLowerNames.add(candidate.toLowerCase());
+    return candidate;
+}
+
+function buildPackageFilename(date: string, title: string, file: File, usedLowerNames: Set<string>): string {
+    const prefix = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date} - ` : '';
+    const cleanTitle = sanitizePackageFilename(title).replace(/\.(?:pdf|jpe?g|png)$/i, '') || 'archivo';
+    return deduplicatePackageFilename(`${prefix}${cleanTitle}.${fileExtension(file)}`, usedLowerNames);
+}
+
 function downloadBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -52,7 +91,7 @@ function downloadBlob(blob: Blob, filename: string) {
 export function ConsultationPackageDialog({sources, onClose}: Props) {
     const [preview] = useState(sources);
     const [selected, setSelected] = useState(() =>
-        new Set(preview.filter(source => source.kind === 'attachment').map(source => source.key)));
+        new Set(preview.filter(source => source.kind === 'attachment' || source.kind === 'appointment-attachment').map(source => source.key)));
     const [action, setAction] = useState<Action | null>(null);
     const [prepared, setPrepared] = useState<PreparedConsultation | null>(null);
     const [error, setError] = useState('');
@@ -97,9 +136,15 @@ export function ConsultationPackageDialog({sources, onClose}: Props) {
         if (preview.some(source => {
             if (!selected.has(source.key)) return false;
             const current = latestSources.current.get(source.key);
-            return !current || current.href !== source.href ||
-                (source.kind === 'attachment' && (current.kind !== 'attachment' ||
-                    current.study.revision !== source.study.revision));
+            if (!current || current.href !== source.href) return true;
+            if (source.kind === 'attachment') {
+                return current.kind !== 'attachment' || current.study.revision !== source.study.revision;
+            }
+            if (source.kind === 'appointment-attachment') {
+                return current.kind !== 'appointment-attachment' ||
+                    current.appointment.revision !== source.appointment.revision;
+            }
+            return false;
         })) throw new DriveConflictError();
     }
 
@@ -141,13 +186,18 @@ export function ConsultationPackageDialog({sources, onClose}: Props) {
             assertSelection();
             const files: File[] = [];
             const links: string[] = [];
+            const usedLowerNames = new Set<string>();
             for (const source of preview.filter(source => selected.has(source.key))) {
                 if (cancelled.current) return;
                 if (source.kind === 'viewer') {
                     links.push(source.href);
+                } else if (source.kind === 'appointment-attachment') {
+                    const file = await getAppointmentAttachment(source.appointment, source.attachment.id);
+                    const name = buildPackageFilename(source.appointment.date, source.attachment.name, file, usedLowerNames);
+                    files.push(new File([file], name, {type: file.type}));
                 } else {
                     const file = await readVerifiedStudyAttachment(source.study, token);
-                    const name = `archivo-${files.length + 1}.${fileExtension(file)}`;
+                    const name = buildPackageFilename(source.study.date, source.study.title || source.study.reportName, file, usedLowerNames);
                     files.push(new File([file], name, {type: file.type}));
                 }
             }
@@ -194,10 +244,10 @@ export function ConsultationPackageDialog({sources, onClose}: Props) {
                     </div>
                 </div>
                 <fieldset className="appointment-study-picker" disabled={action !== null}>
-                    <legend>Fuentes de los estudios del turno</legend>
+                    <legend>Archivos y enlaces para la consulta</legend>
                     <div className="appointment-study-options">
                         {preview.map(source => {
-                            const action = source.kind === 'attachment' ? studyAttachmentLabel(source.study) : 'Abrir visor';
+                            const actionLabel = source.kind === 'attachment' ? studyAttachmentLabel(source.study) : 'Abrir visor';
                             return (
                                 <div key={source.key} className="consultation-source">
                                     <label>
@@ -218,9 +268,9 @@ export function ConsultationPackageDialog({sources, onClose}: Props) {
                                             {source.title}{source.kind === 'viewer' && ' · Enlace al visor'}
                                         </span>
                                     </label>
-                                    {currentSources.get(source.key)?.href === source.href && (
+                                    {source.href && currentSources.get(source.key)?.href === source.href && (
                                         <a href={source.href} target="_blank" rel="noopener noreferrer"
-                                           aria-label={`${action} de ${source.title}`}>{action}</a>
+                                           aria-label={`${actionLabel} de ${source.title}`}>{actionLabel}</a>
                                     )}
                                 </div>
                             );

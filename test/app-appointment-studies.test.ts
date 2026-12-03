@@ -2,19 +2,20 @@ import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
 import JSZip from 'jszip';
 import {driveAppointmentRepo, driveAuth, driveStudyRepo} from '@data';
-import {appointments, directoriesReady, markSourceUnavailable} from '@presentation/state/store';
+import type {AppointmentDraft} from '@domain/models';
+import {appointments, directoriesReady, markSourceUnavailable, studiesReady} from '@presentation/state/store';
 import {$, mountPage} from './page';
 import {SEED_JSON_ID, SEED_PDF_ID, addRemoteRaw, fakeDriveFile} from './fake-drive';
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function openConsultation(studyIds: string[]) {
+async function openConsultation(studyIds: string[], newAttachments?: AppointmentDraft['newAttachments']) {
     await mountPage();
-    await vi.waitFor(() => expect(directoriesReady.value).toBe(true));
+    await vi.waitFor(() => expect(directoriesReady.value && studiesReady.value).toBe(true));
     const appointment = await driveAppointmentRepo.save({
         date: '2099-11-20', time: '10:30', timeZone: 'UTC', professional: 'Profesional externo',
         status: 'scheduled', reminderMinutes: null, cost: null, coverage: null, notes: 'Nota privada',
-        studyIds,
+        studyIds, newAttachments,
     });
     await act(() => {
         appointments.value = [appointment];
@@ -73,7 +74,8 @@ it('shares the selected reports as separate attachments and only sends explicitl
     const payload = share.mock.calls[0]![0];
     expect(payload.text).toBe('https://portal.example/segundo');
     expect(payload.files?.map(file => [file.name, file.type])).toEqual([
-        ['archivo-1.pdf', 'application/pdf'], ['archivo-2.png', 'image/png'],
+        ['2024-01-15 - Ecografía abdominal.pdf', 'application/pdf'],
+        ['2024-03-18 - Segundo informe.png', 'image/png'],
     ]);
     expect(await payload.files![0]!.text()).toBe('%PDF-ecografia');
     expect(Buffer.from(await payload.files![1]!.arrayBuffer()).toString('latin1')).toBe(png);
@@ -85,8 +87,8 @@ it('lets the user download a standalone attachment when the browser rejects nati
     const dialog = await openConsultation([SEED_PDF_ID]);
     const download = captureDownload();
     await act(() => consultationButton(dialog, 'Preparar para compartir').click());
-    await vi.waitFor(() => expect(consultationButton(dialog, 'Descargar archivo-1.pdf').disabled).toBe(false));
-    await act(() => consultationButton(dialog, 'Descargar archivo-1.pdf').click());
+    await vi.waitFor(() => expect(consultationButton(dialog, 'Descargar 2024-01-15 - Ecografía abdominal.pdf').disabled).toBe(false));
+    await act(() => consultationButton(dialog, 'Descargar 2024-01-15 - Ecografía abdominal.pdf').click());
 
     expect(share).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(download).toHaveBeenCalledOnce());
@@ -120,9 +122,33 @@ it('downloads one copy of each selected report and only explicitly selected view
     });
     await vi.waitFor(() => expect(download).toHaveBeenCalledOnce());
     const zip = await JSZip.loadAsync(await download.mock.calls[0]![0].arrayBuffer());
-    expect(Object.keys(zip.files).sort()).toEqual(['archivo-1.pdf', 'enlaces.txt']);
-    expect(await zip.file('archivo-1.pdf')?.async('string')).toBe(bytes);
+    expect(Object.keys(zip.files).sort()).toEqual(['2024-01-15 - Ecografía abdominal.pdf', 'enlaces.txt']);
+    expect(await zip.file('2024-01-15 - Ecografía abdominal.pdf')?.async('string')).toBe(bytes);
     expect(await zip.file('enlaces.txt')?.async('string')).toBe('https://portal.example/consulta\n');
+});
+
+it('lets the user include an order and leave out a prescription attached to the appointment', async () => {
+    const order = new File(['%PDF-1.7\norden'], 'orden.pdf', {type: 'application/pdf'});
+    const prescription = new File(['%PDF-1.7\nreceta'], 'receta.pdf', {type: 'application/pdf'});
+    const dialog = await openConsultation([], [
+        {id: 'order-1', category: 'order', file: order},
+        {id: 'prescription-1', category: 'prescription', file: prescription},
+    ]);
+    const sources = [...dialog.querySelectorAll<HTMLInputElement>('input[data-source="appointment-attachment"]')];
+    expect(sources).toHaveLength(2);
+    await act(() => sources.find(input => input.closest('label')?.textContent?.includes('receta.pdf'))!.click());
+
+    const download = captureDownload();
+    await act(() => {
+        dialog.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', {
+            bubbles: true,
+            cancelable: true,
+        }));
+    });
+    await vi.waitFor(() => expect(download).toHaveBeenCalledOnce());
+    const archive = await JSZip.loadAsync(await download.mock.calls[0]![0].arrayBuffer());
+    expect(Object.keys(archive.files)).toEqual(['2099-11-20 - orden.pdf']);
+    expect(await archive.file('2099-11-20 - orden.pdf')?.async('string')).toBe(await order.text());
 });
 
 it('discards a package still being prepared when the account signs out', async () => {
@@ -150,7 +176,7 @@ it('offers the associated attachment when the selected study has no direct attac
         title: 'Control sin adjunto propio', types: ['Otro'], documentIds: [SEED_PDF_ID],
     });
     await mountPage();
-    await vi.waitFor(() => expect(directoriesReady.value).toBe(true));
+    await vi.waitFor(() => expect(directoriesReady.value && studiesReady.value).toBe(true));
     await act(() => $('#nav-turnos').click());
     await act(() => $('.appointments-head button').click());
     const form = $<HTMLFormElement>('#appointment-form');
@@ -169,7 +195,7 @@ it('offers the associated attachment when the selected study has no direct attac
     expect((await driveAppointmentRepo.list())[0]?.studyIds).toEqual(['study-association']);
 });
 
-it('keeps Resumen read-only and offers available files and viewers when preparing the consultation', async () => {
+it('offers consultation preparation from both Resumen and Turnos with available files and viewers', async () => {
     addRemoteRaw('study-photo', {
         title: 'Receta fotografiada', reportName: 'receta.png', types: ['Otro'],
     }, 'image/png');
@@ -177,7 +203,7 @@ it('keeps Resumen read-only and offers available files and viewers when preparin
         title: 'Resonancia externa', types: ['Otro'], viewer: 'https://portal.example/viewer/456',
     });
     await mountPage();
-    await vi.waitFor(() => expect(directoriesReady.value).toBe(true));
+    await vi.waitFor(() => expect(directoriesReady.value && studiesReady.value).toBe(true));
     await act(() => $('#nav-turnos').click());
     await act(() => $('.appointments-head button').click());
     const form = $<HTMLFormElement>('#appointment-form');
@@ -208,7 +234,12 @@ it('keeps Resumen read-only and offers available files and viewers when preparin
     await act(() => $('#nav-resumen').click());
     const nextAppointment = $('[aria-labelledby="next-appointment-title"]');
     expect(nextAppointment.textContent).toContain('10:30');
-    expect(nextAppointment.querySelector('button, a[href], input, select, summary, [tabindex]')).toBeNull();
+    const summaryPrepare = nextAppointment.querySelector<HTMLButtonElement>('.appointment-prepare');
+    expect(summaryPrepare).not.toBeNull();
+    await act(() => summaryPrepare!.click());
+    const summaryDialog = $<HTMLDialogElement>('dialog[open][aria-label="Preparar consulta"]');
+    expect(summaryDialog.textContent).toContain('Ecografía abdominal');
+    await act(() => consultationButton(summaryDialog, 'Cerrar').click());
 
     await act(() => $('#nav-turnos').click());
     const card = $('.appointment-card');

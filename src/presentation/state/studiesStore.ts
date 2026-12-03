@@ -14,13 +14,15 @@ import type {
     MedicalEvent,
     Episode,
     Appointment,
+    HealthProfile,
+    HealthProfileDraft,
     ViewMode,
     Filters
 } from '@domain/models';
 import {buildDoctorDirectory, cleanDoctorAddresses, cleanDoctorName} from '@domain/doctors';
 import {LEGACY_APPOINTMENT_PRESCRIPTION_ID} from '@domain/appointments';
 import {
-    cleanSpecialty, filterStudiesByQuery, normalizeDoctorName, sortStudies,
+    cleanSpecialty, matchStudies, normalizeDoctorName, sortStudies,
     type StudySortOrder,
 } from '@domain/library';
 import {normalize} from '@domain/utils';
@@ -46,6 +48,7 @@ export const doctors = signal<Doctor[]>([]);
 export const medicalEvents = signal<MedicalEvent[]>([]);
 export const episodes = signal<Episode[]>([]);
 export const appointments = signal<Appointment[]>([]);
+export const healthProfile = signal<HealthProfile | null>(null);
 
 export const view = signal<ViewMode>('resumen');
 export const sortOrder = signal<StudySortOrder>('date-desc');
@@ -54,6 +57,9 @@ export const librarySpecialty = signal('');
 export const libraryQuery = signal('');
 export const libraryPortal = signal('');
 export const libraryDoctor = signal('');
+const defaultAdvancedFilters = {from: '', to: '', onlyPdf: false, onlyViewer: false, onlyPrinted: false};
+export const libraryAdvancedFilters = signal(defaultAdvancedFilters);
+export const libraryHasAdvancedFilters = computed(() => Object.values(libraryAdvancedFilters.value).some(Boolean));
 export const libraryOperation = signal<{ id: string; name: string } | null>(null);
 
 effect(() => {
@@ -96,6 +102,9 @@ export const visibleStudies = computed<Study[]>(() => {
             driveFileName: keepAttachment ? previous?.driveFileName : undefined,
             driveModifiedTime: previous?.driveModifiedTime ?? '', revision: draft.revision ?? '',
             operationId: draft.operationId, documentIds: draft.documentIds ?? previous?.documentIds,
+            sourceAppointmentId: draft.sourceAppointmentId ?? previous?.sourceAppointmentId,
+            sourceOrderId: draft.sourceOrderId ?? previous?.sourceOrderId,
+            biomarkers: draft.biomarkers ?? previous?.biomarkers,
             syncStatus: entry.status, pendingAttachment: Boolean(entry.attachment),
         };
         if (index >= 0) result[index] = local;
@@ -135,23 +144,27 @@ export const visibleDoctors = computed<Doctor[]>(() => {
 export const doctorDirectory = computed(() => buildDoctorDirectory(visibleStudies.value, visibleDoctors.value));
 export const libraryHasFilters = computed(() => Boolean(
     libraryQuery.value.trim() || libraryPortal.value || libraryDoctor.value || libraryOperation.value ||
-    categoryTypes.value.length || librarySpecialty.value,
+    categoryTypes.value.length || librarySpecialty.value || libraryHasAdvancedFilters.value,
 ));
-export const filteredStudies = computed(() => {
-    const selectedTypes = new Set(categoryTypes.value.map(normalize));
+export const libraryResults = computed(() => {
     const selectedSpecialty = normalize(librarySpecialty.value);
     const selectedDoctor = normalizeDoctorName(libraryDoctor.value);
     const items = visibleStudies.value.filter(study =>
-        (!selectedTypes.size || study.types.some(type => selectedTypes.has(normalize(type)))) &&
         (!selectedSpecialty || normalize(study.specialty ?? '') === selectedSpecialty) &&
-        (!selectedDoctor || normalizeDoctorName(study.doctor) === selectedDoctor) &&
-        (!libraryPortal.value || normalize(study.portal) === normalize(libraryPortal.value)) &&
-        (!libraryOperation.value || study.operationId === libraryOperation.value.id)
+        (!selectedDoctor || normalizeDoctorName(study.doctor) === selectedDoctor),
     );
-    return sortStudies(filterStudiesByQuery(items, libraryQuery.value), sortOrder.value);
+    return matchStudies(items, {
+        ...libraryAdvancedFilters.value,
+        query: libraryQuery.value,
+        type: '',
+        portal: libraryPortal.value,
+        operationId: libraryOperation.value?.id ?? '',
+    }, categoryTypes.value);
 });
+export const filteredStudies = computed(() => sortStudies(libraryResults.value.matches, sortOrder.value));
 
 export function resetLibraryFilters(): void {
+    libraryAdvancedFilters.value = defaultAdvancedFilters;
     libraryQuery.value = '';
     libraryPortal.value = '';
     libraryDoctor.value = '';
@@ -214,6 +227,9 @@ export const visibleEpisodes = computed<Episode[]>(() => {
             illness: draft.illness,
             observations: draft.observations ?? [],
             medications: draft.medications ?? [],
+            studyIds: draft.studyIds ?? result[index]?.studyIds,
+            appointmentIds: draft.appointmentIds ?? result[index]?.appointmentIds,
+            eventIds: draft.eventIds ?? result[index]?.eventIds,
             closed: draft.closed === true || Boolean(draft.endDate),
             endDate: draft.endDate,
             revision: draft.revision ?? '',
@@ -246,6 +262,33 @@ export const visibleAppointments = computed<Appointment[]>(() => {
         else result.push(local);
     }
     return result;
+});
+
+export const visibleHealthProfile = computed<HealthProfile | null>(() => {
+    let current = healthProfile.value;
+    for (const entry of pendingChanges.value) {
+        if (entry.kind !== 'profile-save' || !entry.profileDraft || entry.id === undefined) continue;
+        const draft = entry.profileDraft;
+        current = {
+            id: draft.id ?? current?.id ?? `pending-${entry.id}`,
+            fullName: draft.fullName,
+            birthDate: draft.birthDate,
+            bloodType: draft.bloodType,
+            allergies: draft.allergies ?? [],
+            chronicConditions: draft.chronicConditions ?? [],
+            regularMedications: draft.regularMedications ?? [],
+            preventiveChecks: draft.preventiveChecks ?? current?.preventiveChecks,
+            insuranceProvider: draft.insuranceProvider,
+            insurancePlan: draft.insurancePlan,
+            insuranceMemberId: draft.insuranceMemberId,
+            emergencyContactName: draft.emergencyContactName,
+            emergencyContactPhone: draft.emergencyContactPhone,
+            notes: draft.notes,
+            revision: draft.revision ?? current?.revision ?? '',
+            syncStatus: entry.status,
+        };
+    }
+    return current;
 });
 
 // ------------------------------------------------------------------
@@ -302,6 +345,8 @@ export type {
     MedicalEvent,
     Episode,
     Appointment,
+    HealthProfile,
+    HealthProfileDraft,
     ViewMode,
     Filters,
     StudySortOrder

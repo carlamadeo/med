@@ -15,6 +15,7 @@ import {
     doctors,
     error,
     isLocalDemo,
+    studiesReady,
     loading,
     visibleAppointments,
     visibleDoctors,
@@ -24,6 +25,8 @@ import {
 import {enqueueOffline} from '../utils/enqueueOffline';
 import {useFocusTrap} from '../utils/focusTrap';
 import {AutocompleteTextField} from './AutocompleteTextField';
+import {CatalogRenameDialog} from './CatalogRenameDialog';
+import {renameDoctorAndStudies} from '../utils/studyBatch';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 import {EmptyState} from './EmptyState';
 
@@ -46,6 +49,7 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [pendingDelete, setPendingDelete] = useState<DoctorDirectoryEntry | null>(null);
+    const [renaming, setRenaming] = useState<DoctorDirectoryEntry | null>(null);
     const [name, setName] = useState('');
     const [specialty, setSpecialty] = useState('');
     const [addressRows, setAddressRows] = useState<AddressRow[]>([]);
@@ -345,6 +349,18 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                     >
                         Editar
                     </button>
+                    <button
+                        className="button ghost button-sm"
+                        type="button"
+                        aria-label={`Renombrar / Unificar ${docName}`}
+                        disabled={busy || Boolean(doctor?.syncStatus) || (!studiesReady.value && !isLocalDemo.value)}
+                        onClick={() => {
+                            setMessage('');
+                            setRenaming(entry);
+                        }}
+                    >
+                        Renombrar / Unificar
+                    </button>
                     {doctor && (
                         <button
                             className="button ghost button-sm portal-delete"
@@ -592,6 +608,15 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                 )}
             </dialog>
 
+            {renaming && (
+                <CatalogRenameDialog source={renaming.name}
+                                     targets={visibleDoctors.value.filter(item => item.id !== renaming.doctor?.id && !item.syncStatus)}
+                                     onSave={(name, id) => renameDoctorAndStudies(
+                                         renaming.doctor ?? {name: renaming.name, specialty: renaming.specialty}, name,
+                                         visibleDoctors.value.find(item => item.id === id),
+                                     )}
+                                     onClose={() => setRenaming(null)} onSaved={setMessage}/>
+            )}
             <ConfirmActionDialog
                 open={Boolean(pendingDelete)}
                 title="Eliminar ficha de médico"

@@ -1,0 +1,417 @@
+/* Ficha médica, historia clínica, órdenes pendientes y vínculos de episodios. */
+.health-profile,
+.clinical-timeline {
+    display: grid;
+    gap: var(--space-6);
+    min-width: 0;
+}
+
+.health-profile-head,
+.clinical-timeline-head,
+.pending-order-item,
+.pending-order-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.health-profile-head h2,
+.clinical-timeline-head h2 {
+    font-size: clamp(1.625rem, 2.8vw, 2rem);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
+
+.health-profile-desc,
+.clinical-timeline-desc {
+    margin-top: var(--space-2);
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+}
+
+.health-profile-form {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.health-profile-form > fieldset {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+}
+
+.health-profile-form legend {
+    padding-inline: var(--space-2);
+    font-weight: var(--font-weight-semibold);
+}
+
+.health-profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space-3);
+}
+
+.health-profile-grid > label,
+.health-profile-form > fieldset > label {
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.health-profile-form :is(input:not([type='checkbox']), select, textarea) {
+    width: 100%;
+    min-width: 0;
+}
+
+.health-profile-message {
+    color: var(--color-success);
+    font-size: var(--text-sm);
+}
+
+.health-profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.clinical-summary {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    overflow-wrap: anywhere;
+}
+
+.clinical-summary h3 {
+    font-size: var(--text-base);
+}
+
+.clinical-summary-head p {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+}
+
+.clinical-summary ul {
+    margin: var(--space-1) 0 0;
+    padding-inline-start: var(--space-4);
+}
+
+.clinical-summary-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+}
+
+.clinical-summary-facts dt {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+}
+
+.clinical-summary-facts dd {
+    margin: 0;
+    font-weight: var(--font-weight-semibold);
+}
+
+.clinical-summary-print-output {
+    display: none;
+}
+
+@media print {
+    @page clinical-summary {
+        margin: 12mm;
+    }
+
+    body:has(> .clinical-summary-print-output) {
+        min-height: 0;
+        background: white;
+        color: black;
+    }
+
+    body:has(> .clinical-summary-print-output) > :not(.clinical-summary-print-output) {
+        display: none !important;
+    }
+
+    .clinical-summary-print-output {
+        display: block;
+        page: clinical-summary;
+        font-size: 10.5pt;
+    }
+
+    .clinical-summary-print-output .clinical-summary {
+        margin: 0;
+        gap: 8pt;
+    }
+
+    .clinical-summary-print-output section {
+        break-inside: avoid;
+    }
+}
+
+/* Historia clínica */
+.clinical-timeline-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--space-3);
+}
+
+.clinical-timeline-filters label {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    font-size: var(--text-sm);
+}
+
+.clinical-timeline-search {
+    position: relative;
+}
+
+.clinical-timeline-search .icon {
+    position: absolute;
+    inset-block-end: 0.8rem;
+    inset-inline-start: var(--space-3);
+    width: 1rem;
+    height: 1rem;
+    color: var(--color-text-tertiary);
+    pointer-events: none;
+}
+
+.clinical-timeline-search input {
+    width: 100%;
+    padding-inline-start: 2.25rem;
+}
+
+.clinical-timeline-groups {
+    display: grid;
+    gap: var(--space-6);
+}
+
+.clinical-timeline-year {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.clinical-timeline-year h3 {
+    font-size: var(--text-lg);
+    color: var(--color-text-secondary);
+}
+
+.clinical-timeline-list {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    border-inline-start: 2px solid var(--color-border);
+    list-style: none;
+}
+
+.clinical-timeline-item {
+    display: grid;
+    gap: var(--space-1);
+    padding-inline-start: var(--space-4);
+}
+
+.clinical-timeline-item > time {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.clinical-timeline-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 2.75rem;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.clinical-timeline-card:hover {
+    background: var(--color-surface-hover);
+}
+
+.clinical-timeline-icon {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--radius-md);
+    background: var(--color-brand-light);
+    color: var(--color-brand);
+}
+
+.clinical-timeline-item[data-kind='operation'] .clinical-timeline-icon {
+    background: var(--color-error-light);
+    color: var(--color-error);
+}
+
+.clinical-timeline-item[data-kind='episode'] .clinical-timeline-icon {
+    background: var(--color-warning-light);
+    color: var(--color-warning);
+}
+
+.clinical-timeline-body {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.clinical-timeline-sub {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+}
+
+.clinical-timeline-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+.clinical-timeline-more {
+    justify-self: center;
+}
+
+.clinical-timeline-empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: 2.5rem 1.5rem;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    text-align: center;
+}
+
+@media (max-width: 720px) {
+    .clinical-timeline-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Órdenes de estudio pendientes */
+.pending-orders {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+}
+
+.pending-orders-list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pending-order-item {
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border);
+}
+
+.pending-order-body {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.pending-order-meta {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+}
+
+.appointment-order-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+/* Episodios: evolución y vínculos */
+.episode-sparkline {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    max-width: 22rem;
+}
+
+.episode-sparkline svg {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+.episode-sparkline-line {
+    stroke: var(--color-brand);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.episode-sparkline-dot {
+    fill: var(--color-surface);
+    stroke: var(--color-brand);
+    stroke-width: 2;
+}
+
+.episode-sparkline-caption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+}
+
+.episode-links {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.episode-links h4 {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+}
+
+.episode-links-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+.episode-link-chip {
+    min-height: 2.75rem;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-2);
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-xs);
+    text-align: start;
+    cursor: pointer;
+}
+
+#episode-form > fieldset > .event-related + .event-related {
+    margin-top: var(--space-2);
+}

@@ -74,6 +74,23 @@ describe('offline outbox', () => {
         })).rejects.toThrow('documento vinculado');
         expect(await queue.list(owner)).toHaveLength(1);
     });
+    it('retries an offline profile creation as an update after reviewing the active profile', async () => {
+        const profile = {fullName: 'Ficha local', allergies: [], chronicConditions: [], regularMedications: []};
+        await queue.enqueueProfileSave(owner, profile);
+        const saveProfile = vi.fn<NonNullable<OutboxAdapter['saveProfile']>>()
+            .mockRejectedValueOnce(new DriveConflictError('perfil')).mockResolvedValue(undefined);
+        const remote = {...adapter(), saveProfile};
+        await queue.sync(owner, remote);
+        const [conflict] = await queue.list(owner);
+        expect(conflict).toMatchObject({status: 'conflict', profileDraft: {createId: 'reserved-1'}});
+
+        await queue.retryConflict(owner, conflict!.id!, '3', 'active-profile');
+        await queue.sync(owner, remote);
+
+        expect(saveProfile).toHaveBeenLastCalledWith({...profile, id: 'active-profile', revision: '3', createId: undefined});
+        expect(await queue.list(owner)).toEqual([]);
+    });
+
     it('retries a conflicting appointment using the reviewed revision', async () => {
         const prescriptionFile = new File(['%PDF-1.7'], 'receta.pdf', {type: 'application/pdf'});
         const draft = {

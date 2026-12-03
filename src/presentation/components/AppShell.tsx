@@ -14,6 +14,7 @@ import {
     visibleOperations,
     visibleStudies,
 } from '../state/store';
+import {DriveSessionNotice, PreferencesDialog} from './PreferencesDialog';
 import {ThemeToggle} from './ThemeToggle';
 import {useFocusTrap} from '../utils/focusTrap';
 import {FolderPickerDialog} from './FolderPickerDialog';
@@ -22,6 +23,8 @@ interface AppShellProps {
     isSignedIn: boolean;
     onSignOut: () => void;
     onOpenSearch?: () => void;
+    onAddStudy?: () => void;
+    canAddStudy?: boolean;
     children: ComponentChildren;
 }
 
@@ -32,7 +35,7 @@ interface NavItem {
     activeViews?: ViewMode[];
     count?: number;
     tone?: 'warning' | 'danger';
-    action?: 'search' | 'export';
+    action?: 'export' | 'preferences';
 }
 
 const labels: Record<ViewMode, string> = {
@@ -45,10 +48,13 @@ const labels: Record<ViewMode, string> = {
     episodios: 'Episodios',
     turnos: 'Turnos y consultas',
     intake: 'Bandeja de entrada',
+    perfil: 'Ficha médica',
+    historia: 'Historia clínica',
 };
 
-export function AppShell({isSignedIn, onSignOut, onOpenSearch, children}: AppShellProps) {
+export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAddStudy, children}: AppShellProps) {
     const [open, setOpen] = useState(false);
+    const [preferencesOpen, setPreferencesOpen] = useState(false);
     const sidebarRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLButtonElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
@@ -60,7 +66,7 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, children}: AppShe
         (appointment) => appointment.status === 'scheduled' && appointmentStatus(appointment, new Date()) === 'upcoming',
     ).length;
     const pendingCount = pendingChanges.value.length;
-    const showArchiveActions = isSignedIn && view.value !== 'resumen';
+    const showArchiveActions = isSignedIn;
 
     useFocusTrap(sidebarRef, open);
 
@@ -122,6 +128,8 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, children}: AppShe
                     tone: 'warning'
                 },
                 {label: 'Episodios', icon: 'i-activity', view: 'episodios'},
+                {label: 'Historia clínica', icon: 'i-layers', view: 'historia'},
+                {label: 'Ficha médica', icon: 'i-clipboard', view: 'perfil'},
             ],
         },
         {
@@ -129,6 +137,7 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, children}: AppShe
             items: [
                 {label: 'Bandeja de entrada', icon: 'i-scan', view: 'intake'},
                 {label: 'Exportar historia', icon: 'i-download', action: 'export'},
+                {label: 'Preferencias', icon: 'i-filter', action: 'preferences'},
             ],
         },
     ];
@@ -139,10 +148,25 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, children}: AppShe
             setExporting(true);
             return;
         }
+        if (item.action === 'preferences') setPreferencesOpen(true);
         if (item.view) view.value = item.view;
     };
 
     const isActive = (item: NavItem) => item.activeViews ? item.activeViews.includes(view.value) : item.view === view.value;
+
+    const mobileItems: NavItem[] = [
+        {label: 'Resumen', icon: 'i-grid', view: 'resumen'},
+        {label: 'Biblioteca', icon: 'i-folder', view: 'cronologia', activeViews: ['cronologia', 'categoria']},
+        {label: 'Turnos', icon: 'i-calendar', view: 'turnos'},
+        {label: 'Historia', icon: 'i-layers', view: 'historia'},
+    ];
+    const mobileButton = (item: NavItem) => (
+        <button key={item.view} type="button" aria-current={isActive(item) ? 'page' : undefined}
+                onClick={() => navigate(item)}>
+            <svg className="icon" aria-hidden="true"><use href={`#${item.icon}`}/></svg>
+            <span>{item.label}</span>
+        </button>
+    );
 
     return (
         <div className="app-shell" data-signed-in={isSignedIn}>
@@ -157,7 +181,8 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, children}: AppShe
                      }
                  }}>
                 <div className="sidebar-head">
-                    <a className="brand" href="#main" onClick={() => {
+                    <a className="brand" href="#/resumen" onClick={event => {
+                        event.preventDefault();
                         setOpen(false);
                         view.value = 'resumen';
                     }}>
@@ -292,8 +317,24 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, children}: AppShe
                     </div>
                 </header>
 
+                <DriveSessionNotice signedIn={isSignedIn}/>
                 {children}
+                {isSignedIn && <nav className="mobile-navigation" aria-label="Navegación móvil">
+                    {mobileItems.slice(0, 2).map(mobileButton)}
+                    <button className="mobile-add-study" type="button" onClick={onAddStudy}
+                            disabled={!canAddStudy} aria-label="Nuevo estudio">
+                        <svg className="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+                    </button>
+                    {mobileItems.slice(2).map(mobileButton)}
+                </nav>}
             </div>
+            <PreferencesDialog open={preferencesOpen && isSignedIn} onClose={() => {
+                setPreferencesOpen(false);
+                requestAnimationFrame(() => {
+                    const trigger = window.innerWidth <= 1024 ? menuRef.current : document.getElementById('nav-preferences');
+                    trigger?.focus();
+                });
+            }}/>
         </div>
     );
 }

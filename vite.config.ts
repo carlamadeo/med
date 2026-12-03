@@ -55,9 +55,14 @@ function offlineShell(): Plugin {
         name: 'offline-shell',
         apply: 'build',
         generateBundle(_options, bundle) {
-            const assets = ['index.html', 'types.json', 'icon.svg', ...Object.keys(bundle).filter((name) => name.startsWith('assets/'))].sort();
+            const publicAssets = ['types.json', 'icon.svg', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+            const assets = ['index.html', ...publicAssets, ...Object.keys(bundle).filter(name => name.startsWith('assets/'))].sort();
             const template = readFileSync(resolve(__dirname, 'src/core/service-worker.template'), 'utf8');
-            const version = createHash('sha256').update(JSON.stringify(assets)).update(template).update(readFileSync(resolve(__dirname, 'index.html'))).update(readFileSync(resolve(__dirname, 'public/types.json'))).update(readFileSync(resolve(__dirname, 'public/icon.svg'))).update(readFileSync(resolve(__dirname, 'package-lock.json'))).update(clientId).digest('hex').slice(0, 16);
+            const hash = createHash('sha256').update(JSON.stringify(assets)).update(template).update(clientId);
+            for (const path of ['index.html', 'package-lock.json', ...publicAssets.map(name => `public/${name}`)]) {
+                hash.update(readFileSync(resolve(__dirname, path)));
+            }
+            const version = hash.digest('hex').slice(0, 16);
             const source = template.replace('__CACHE_NAME__', '`mis-estudios-shell:${new URL(self.registration.scope).pathname}:' + version + '`').replace('__ASSETS__', JSON.stringify(assets));
             this.emitFile({type: 'asset', fileName: 'sw.js', source});
         },

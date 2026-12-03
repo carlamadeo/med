@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
-import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, DEFAULT_APPOINTMENT_TIME_ZONE} from '@domain/appointments';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
 import {findDoctorByName} from '@domain/doctors';
 import {COMMON_SPECIALTIES, specialtyNames} from '@domain/library';
 import type {Appointment, AppointmentAttachmentInput, AppointmentDraft} from '@domain/models';
@@ -22,6 +22,7 @@ import {
     saveAppointment,
     syncAutoField,
 } from '../utils/appointmentEditor';
+import {preferences} from '../state/preferencesStore';
 import {useFocusTrap} from '../utils/focusTrap';
 import {AppointmentStudyPicker} from './AppointmentStudies';
 import {AutocompleteTextField} from './AutocompleteTextField';
@@ -100,6 +101,7 @@ function AppointmentForm({
         syncAutoField(specialty, nextSpecialty, autoSpecialtyRef, setSpecialty);
     };
 
+    const {consultationMode, timeZone} = preferences.value;
     const specialties = !consultation
         ? specialtyNames(
             [...visibleAppointments.value, ...visibleMedicalEvents.value, ...visibleDoctors.value],
@@ -161,10 +163,14 @@ function AppointmentForm({
                                 name="time"
                                 type="time"
                                 defaultValue={appointment?.time ?? ''}
+                                aria-describedby="appointment-timezone-hint"
                                 required
                                 disabled={busy}
                             />
                         </label>
+                        <p className="hint field wide" id="appointment-timezone-hint">
+                            Zona horaria: {appointment?.timeZone ?? timeZone}
+                        </p>
                         <AutocompleteTextField
                             id="appointment-professional"
                             name="professional"
@@ -264,7 +270,7 @@ function AppointmentForm({
                         </svg>
                     </span>
                 </label>
-                <label className="field">
+                {!consultationMode && <label className="field">
                     <span className="field-label">
                         Importe <small aria-hidden="true">Opcional</small>
                     </span>
@@ -278,7 +284,7 @@ function AppointmentForm({
                         defaultValue={appointment?.cost ?? ''}
                         disabled={busy}
                     />
-                </label>
+                </label>}
                 {!consultation && (
                     <>
                         <label className="field">
@@ -302,7 +308,7 @@ function AppointmentForm({
                                 </svg>
                             </span>
                         </label>
-                        <label className="field wide">
+                        {!consultationMode && <label className="field wide">
                             <span className="field-label">
                                 Motivo de la consulta <small aria-hidden="true">Opcional</small>
                             </span>
@@ -312,10 +318,10 @@ function AppointmentForm({
                                 defaultValue={appointment?.reason ?? ''}
                                 disabled={busy}
                             />
-                        </label>
+                        </label>}
                     </>
                 )}
-                {consultation && (
+                {consultation && !consultationMode && (
                     <label className="field wide">
                         <span className="field-label">
                             Notas de la consulta <small aria-hidden="true">Opcional</small>
@@ -362,11 +368,22 @@ function AppointmentForm({
             ))}
             {!consultation && (
                 <>
+                    <label className="field">
+                        <span>Recordatorio de Google Calendar</span>
+                        <select id="appointment-reminder" name="reminder" disabled={busy}
+                                defaultValue={appointment?.reminderMinutes ?? appointment?.calendarReminders ?? ''}>
+                            <option value="">Sin recordatorio</option>
+                            <option value="15">15 minutos antes</option>
+                            <option value="60">1 hora antes</option>
+                            <option value="1440">24 horas antes</option>
+                            <option value="standard">Estándar (7 días y 1 día antes a las 11:00)</option>
+                        </select>
+                    </label>
                     <AppointmentStudyPicker studyIds={appointment?.studyIds} disabled={busy}/>
                     {!isLocalDemo.value && (
                         <p className="appointment-note">
                             {driveAuth.hasCalendarAccess()
-                                ? 'Se sincroniza automáticamente con tu calendario «Turnos» en Google Calendar, sin notificaciones.'
+                                ? 'Se sincroniza automáticamente con tu calendario «Turnos» en Google Calendar.'
                                 : 'Para sincronizar con tu calendario «Turnos» en Google Calendar, salí y volvé a conectar tu cuenta autorizando Calendario.'}
                         </p>
                     )}
@@ -461,12 +478,14 @@ export function AppointmentDialog() {
         const form = event.currentTarget as HTMLFormElement;
         if (busy || message) return;
         const data = new FormData(form);
+        const reminder = data.get('reminder');
+        const reminderMinutes = Number(reminder);
         const draft: AppointmentDraft = {
             id: appointment?.id,
             revision: appointment?.revision,
             date: String(data.get('date') ?? appointment?.date ?? ''),
             time: String(data.get('time') ?? appointment?.time ?? ''),
-            timeZone: DEFAULT_APPOINTMENT_TIME_ZONE,
+            timeZone: appointment?.timeZone ?? preferences.peek().timeZone,
             professional: String(data.get('professional') ?? appointment?.professional ?? '').trim(),
             specialty: String(data.get('specialty') ?? appointment?.specialty ?? ''),
             location: String(data.get('location') ?? appointment?.location ?? '').trim() || undefined,
@@ -475,7 +494,11 @@ export function AppointmentDialog() {
             removeAttachmentIds: data.getAll('removeAttachmentId').map(String),
             notes: String(data.get('notes') ?? appointment?.notes ?? ''),
             status: (data.get('status') as Appointment['status']) ?? 'scheduled',
-            cost: parseCost(data.get('cost')),
+            cost: data.has('cost') ? parseCost(data.get('cost')) : appointment?.cost ?? null,
+            reminderMinutes: reminder === null ? appointment?.reminderMinutes :
+                reminderMinutes === 15 || reminderMinutes === 60 || reminderMinutes === 1440 ? reminderMinutes : null,
+            calendarReminders: reminder === null ? appointment?.calendarReminders :
+                reminder === 'standard' ? 'standard' : null,
             coverage: ((data.get('coverage') ?? appointment?.coverage) as Appointment['coverage'] | '') || null,
             studyIds: consultation ? appointment?.studyIds : data.getAll('studyId').map(String),
         };

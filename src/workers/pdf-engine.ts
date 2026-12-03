@@ -88,7 +88,7 @@ async function recognizePage(worker: OcrWorkerApi, pdfjs: typeof PdfJs, page: Pd
 }
 
 /** One job per worker: terminating it aborts PDF parsing, rendering and its OCR child. */
-export async function analyzeInWorker(file: File, base: string, onProgress: (event: AnalysisProgress) => void): Promise<ExtractedFields> {
+export async function analyzeInWorker(file: File, base: string, onProgress: (event: AnalysisProgress) => void, institutions: readonly string[] = []): Promise<ExtractedFields> {
     vendorBase = base;
     const signal = new AbortController().signal;
     signal.throwIfAborted();
@@ -136,8 +136,8 @@ export async function analyzeInWorker(file: File, base: string, onProgress: (eve
             );
             if (anchor) signatures.push({page, region: {anchor}});
         }
-        const found = extractFields(pages.join('\f'));
-        if (Object.keys(found).length === 3) return found;
+        const found = extractFields(pages.join('\f'), institutions);
+        if (found.date && found.types && found.doctor && (!institutions.length || found.portal)) return found;
         const scanned = pages
             .slice(0, MAX_OCR_PAGES)
             .flatMap((text, index) => (text.replace(/[^\p{L}\d]/gu, '').length < SCANNED_PAGE_LETTERS ? [index + 1] : []));
@@ -172,7 +172,7 @@ export async function analyzeInWorker(file: File, base: string, onProgress: (eve
                 const page = await document.getPage(number);
                 pages[number - 1] += '\n' + (await recognizePage(worker, pdfjs, page));
             }
-            const result = extractFields(pages.join('\f'));
+            const result = extractFields(pages.join('\f'), institutions);
             if (!result.doctor && signatures.length) {
                 await worker.sparseMode();
                 const text: string[] = [];
@@ -187,7 +187,7 @@ export async function analyzeInWorker(file: File, base: string, onProgress: (eve
             return result;
         } catch {
             signal.throwIfAborted();
-            return extractFields(pages.join('\f'));
+            return extractFields(pages.join('\f'), institutions);
         }
     } finally {
         signal.removeEventListener('abort', stop);

@@ -8,6 +8,7 @@ export interface ExtractedFields {
     date?: string;
     types?: string[];
     doctor?: string;
+    portal?: string;
 }
 
 interface Candidate<T> {
@@ -111,7 +112,16 @@ export function extractSignatureDoctor(text: string): string | undefined {
     return strongest(names.map((value) => ({value, score: 1})));
 }
 
-export function extractFields(text: string): ExtractedFields {
+function knownInstitution(text: string, institutions: readonly string[]): string | undefined {
+    const words = (value: string) => ' ' + normalize(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+    const lines = text.split(/[\r\n\f]+/).map(words);
+    const matches = new Map(institutions.map(name => [words(name), name]));
+    const present = [...matches].filter(([name]) => name.trim() && lines.some(line => line.includes(name)));
+    const distinct = present.filter(([name]) => !present.some(([other]) => other !== name && other.includes(name)));
+    return distinct.length === 1 ? distinct[0]?.[1] : undefined;
+}
+
+export function extractFields(text: string, institutions: readonly string[] = []): ExtractedFields {
     const candidates: {
         date: Array<Candidate<string>>;
         types: Array<Candidate<string>>;
@@ -184,5 +194,9 @@ export function extractFields(text: string): ExtractedFields {
     if (types.length) result.types = types;
     const doctor = candidates.doctor.length ? strongest(candidates.doctor) : undefined;
     if (doctor) result.doctor = doctor;
+    if (institutions.length) {
+        const portal = knownInstitution(text, institutions);
+        if (portal) result.portal = portal;
+    }
     return result;
 }

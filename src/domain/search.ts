@@ -1,8 +1,8 @@
-import type {Appointment, Portal, Study, ViewMode} from './models';
+import type {Appointment, Doctor, Episode, MedicalEvent, Medication, Operation, Portal, Study, ViewMode} from './models';
 import {formatStudyDate} from './library';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from './appointments';
 
-export type ArchiveSearchKind = 'study' | 'portal' | 'appointment';
+export type ArchiveSearchKind = 'study' | 'portal' | 'appointment' | 'doctor' | 'episode' | 'medication' | 'operation' | 'event';
 
 export interface ArchiveSearchResult {
     key: string;
@@ -20,6 +20,12 @@ interface SearchArchiveInput {
     studies: readonly Study[];
     portals: readonly Portal[];
     appointments: readonly Appointment[];
+    doctors?: readonly Doctor[];
+    episodes?: readonly Episode[];
+    medications?: readonly Medication[];
+    operations?: readonly Operation[];
+    medicalEvents?: readonly MedicalEvent[];
+    consultationMode?: boolean;
     query: string;
     now?: Date;
 }
@@ -63,6 +69,12 @@ export function searchArchive({
                                   studies,
                                   portals,
                                   appointments,
+                                  doctors = [],
+                                  episodes = [],
+                                  medications = [],
+                                  operations = [],
+                                  medicalEvents = [],
+                                  consultationMode = false,
                                   query,
                                   now = new Date()
                               }: SearchArchiveInput): ArchiveSearchResult[] {
@@ -70,6 +82,8 @@ export function searchArchive({
     if (!normalized) return [];
     const terms = normalized.split(/\s+/).filter(Boolean);
 
+    const matches = (fields: readonly string[]) => bestScore(fields, normalized) >= 0 || matchesAllTerms(fields, terms);
+    const privateField = (value?: string) => consultationMode ? '' : value ?? '';
     const studyResults: ArchiveSearchResult[] = [];
     for (const study of studies) {
         const fields = [study.title, study.doctor, study.specialty ?? '', study.portal, study.types.join(' '), study.reportName, study.date, formatStudyDate(study.date)];
@@ -90,14 +104,14 @@ export function searchArchive({
 
     const portalResults: ArchiveSearchResult[] = [];
     for (const portal of portals) {
-        const fields = [portal.displayName, portal.name, portal.url, portal.notes ?? ''];
+        const fields = [portal.displayName, portal.name, portal.url, privateField(portal.notes)];
         if (bestScore(fields, normalized) < 0 && !matchesAllTerms(fields, terms)) continue;
         portalResults.push({
             key: `portal:${portal.id ?? portal.name}`,
             kind: 'portal',
             title: portal.displayName,
             subtitle: portal.url,
-            meta: portal.notes || 'Portal guardado',
+            meta: privateField(portal.notes) || 'Portal guardado',
             view: 'cronologia',
             portal,
         });
@@ -108,7 +122,7 @@ export function searchArchive({
     for (const appointment of appointments) {
         const status = appointmentStatus(appointment, now);
         const fields = [appointment.professional, appointment.specialty ?? '', appointment.location ?? '',
-            appointment.reason ?? '', appointment.notes,
+            privateField(appointment.reason), privateField(appointment.notes),
             ...appointmentAttachments(appointment).flatMap(item => [item.name, APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]]),
             appointment.date, appointment.time, appointment.timeZone, statusLabels[status]];
         if (bestScore(fields, normalized) < 0 && !matchesAllTerms(fields, terms)) continue;
@@ -124,5 +138,51 @@ export function searchArchive({
     }
     appointmentResults.sort((a, b) => (b.appointment?.date ?? '').localeCompare(a.appointment?.date ?? ''));
 
-    return [...studyResults, ...portalResults, ...appointmentResults];
+    const additionalResults: ArchiveSearchResult[] = [];
+    function add(record: ArchiveSearchResult, fields: string[]) {
+        if (matches([record.title, record.subtitle, record.meta, ...fields])) additionalResults.push(record);
+    }
+
+    for (const doctor of doctors) {
+        add({
+            key: `doctor:${doctor.id}`, kind: 'doctor', title: doctor.name,
+            subtitle: doctor.specialty ?? '', meta: 'Profesional', view: 'medicos',
+        }, doctor.addresses);
+    }
+    for (const operation of operations) {
+        add({
+            key: `operation:${operation.id}`, kind: 'operation', title: operation.name,
+            subtitle: [operation.surgeon, operation.institution].filter(Boolean).join(' · '),
+            meta: operation.date ? formatStudyDate(operation.date) : 'Operación', view: 'operaciones',
+        }, [operation.type ?? '', operation.date ?? '', privateField(operation.notes)]);
+    }
+    for (const event of medicalEvents) {
+        const label = event.kind === 'prescription' ? 'Receta' : 'Consulta sin turno';
+        add({
+            key: `event:${event.id}`, kind: 'event', title: event.doctor || label,
+            subtitle: formatStudyDate(event.date), meta: label, view: 'turnos',
+        }, [event.date, event.specialty ?? '', privateField(event.notes)]);
+    }
+
+    function addMedication(item: Medication, id: string, view: 'perfil' | 'episodios', subtitle: string) {
+        if (!item.name.trim() || !matches([item.name, item.frequency ?? '', privateField(item.instructions)])) return;
+        additionalResults.push({
+            key: `medication:${id}`, kind: 'medication', title: item.name,
+            subtitle, meta: 'Medicación', view,
+        });
+    }
+    for (const [index, item] of medications.entries()) {
+        addMedication(item, `profile:${index}`, 'perfil', 'Medicación permanente');
+    }
+    for (const episode of episodes) {
+        const symptoms = episode.observations.flatMap(observation => observation.symptoms.map(symptom => symptom.name));
+        add({
+            key: `episode:${episode.id}`, kind: 'episode', title: episode.illness,
+            subtitle: episode.endDate ? formatStudyDate(episode.endDate) : '', meta: 'Episodio', view: 'episodios',
+        }, [...symptoms, ...episode.observations.map(observation => privateField(observation.text))]);
+        for (const [index, item] of episode.medications.entries()) {
+            addMedication(item, `episode:${episode.id}:${index}`, 'episodios', episode.illness);
+        }
+    }
+    return [...studyResults, ...portalResults, ...appointmentResults, ...additionalResults];
 }

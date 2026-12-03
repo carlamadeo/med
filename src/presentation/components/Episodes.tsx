@@ -1,5 +1,5 @@
 import {enqueueOffline} from '../utils/enqueueOffline';
-import {useRef, useState} from 'preact/hooks';
+import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, driveEpisodeRepo} from '@data';
 import {Outbox} from '@data/outbox';
 import {episodeEndDateError} from '@domain/episodes';
@@ -7,10 +7,12 @@ import {episodeSummary} from '@domain/episode-summary';
 import {compareOptionLabels, normalize, todayLocal} from '@domain/utils';
 import {formatStudyDate} from '@domain/library';
 import type {Episode, EpisodeDraft, SymptomObservation, Medication} from '@domain/models';
-import {episodes, isLocalDemo, visibleEpisodes} from '../state/store';
+import {episodes, isLocalDemo, newEpisodeRequested, view, visibleAppointments, visibleEpisodes, visibleMedicalEvents, visibleStudies} from '../state/store';
+import {preferences} from '../state/preferencesStore';
 import {useFocusTrap, useModalDialog} from '../utils/focusTrap';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 import {EpisodesSummary} from './EpisodesSummary';
+import {EventRelatedPicker} from './EventRelatedPicker';
 
 const outbox = new Outbox();
 
@@ -91,18 +93,84 @@ function toDomainMedication(med: FormMedication): Medication {
     return {name: med.name, frequency: med.frequency, instructions: med.instructions};
 }
 
+function EpisodeEvolutionSparkline({observations, illness}: {
+    observations: readonly SymptomObservation[];
+    illness: string;
+}) {
+    const dated = observations
+        .filter(obs => Boolean(obs.date))
+        .toSorted((a, b) => a.date.localeCompare(b.date));
+    const tempPoints = dated
+        .filter((obs): obs is SymptomObservation & { temperature: number } => obs.temperature !== undefined);
+    const intensityPoints = dated
+        .map(obs => {
+            const intensities = obs.symptoms
+                .map(s => s.intensity)
+                .filter((val): val is number => val !== undefined && val > 0);
+            return intensities.length > 0 ? {date: obs.date, value: Math.max(...intensities)} : null;
+        })
+        .filter((item): item is { date: string; value: number } => item !== null);
+
+    const useTemp = tempPoints.length >= 2;
+    const useIntensity = !useTemp && intensityPoints.length >= 2;
+    if (!useTemp && !useIntensity) return null;
+
+    const series = useTemp
+        ? tempPoints.map(p => ({date: p.date, value: p.temperature}))
+        : intensityPoints;
+    const minVal = useTemp ? Math.min(36, ...series.map(p => p.value)) : 0;
+    const maxVal = useTemp ? Math.max(40, ...series.map(p => p.value)) : 5;
+    const span = Math.max(0.5, maxVal - minVal);
+    const width = 260;
+    const height = 56;
+    const padX = 10;
+    const padY = 8;
+    const coords = series.map((point, index) => {
+        const x = padX + (index / (series.length - 1)) * (width - padX * 2);
+        const y = height - padY - ((point.value - minVal) / span) * (height - padY * 2);
+        return {...point, x: Number(x.toFixed(1)), y: Number(y.toFixed(1))};
+    });
+    const pathD = coords.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
+    const unit = useTemp ? '°C' : '/5';
+    const metricLabel = useTemp ? 'Temperatura' : 'Intensidad máxima';
+    const first = series[0]!;
+    const last = series[series.length - 1]!;
+    const summaryLabel = `Evolución de ${metricLabel.toLowerCase()} en ${illness}: ${first.value.toLocaleString('es-AR')}${unit} (${formatStudyDate(first.date)}) a ${last.value.toLocaleString('es-AR')}${unit} (${formatStudyDate(last.date)})`;
+
+    return (
+        <figure className="episode-sparkline">
+            <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summaryLabel}>
+                <title>{summaryLabel}</title>
+                <path className="episode-sparkline-line" d={pathD} fill="none"/>
+                {coords.map((pt, idx) => (
+                    <circle key={`${pt.date}-${idx}`} className="episode-sparkline-dot" cx={pt.x} cy={pt.y} r="3"/>
+                ))}
+            </svg>
+            <figcaption className="episode-sparkline-caption">
+                <span>{metricLabel}: {first.value.toLocaleString('es-AR')}{unit} → {last.value.toLocaleString('es-AR')}{unit}</span>
+                <span>{series.length} registros</span>
+            </figcaption>
+        </figure>
+    );
+}
+
 export function Episodes() {
+    const {consultationMode} = preferences.value;
     const [editing, setEditing] = useState<Episode | null>(null);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [observations, setObservations] = useState<FormObservation[]>(() => [createEmptyObservation()]);
     const [medications, setMedications] = useState<FormMedication[]>(() => [createEmptyMedication()]);
-    const [formOpen, setFormOpen] = useState(false);
+    const [formOpen, setFormOpen] = useState(() => newEpisodeRequested.peek());
     const [closed, setClosed] = useState(false);
     const [query, setQuery] = useState('');
     const [pendingDelete, setPendingDelete] = useState<Episode | null>(null);
     const [expandedEpisodes, setExpandedEpisodes] = useState<Set<string>>(new Set());
     const dialogRef = useRef<HTMLDialogElement>(null);
+
+    useEffect(() => {
+        newEpisodeRequested.value = false;
+    }, []);
 
     useFocusTrap(dialogRef, formOpen);
     useModalDialog(dialogRef, formOpen);
@@ -249,6 +317,9 @@ export function Episodes() {
 
         const validObservations = observations.filter((o: FormObservation) => o.date || o.text || o.temperature || o.symptoms.some((s: FormSymptomEntry) => s.name || s.intensity || s.description));
         const validMedications = medications.filter((m: FormMedication) => m.name || m.frequency || m.instructions);
+        const studyIds = data.getAll('studyId').map(String).filter(Boolean);
+        const appointmentIds = data.getAll('appointmentId').map(String).filter(Boolean);
+        const eventIds = data.getAll('eventId').map(String).filter(Boolean);
 
         const draft: EpisodeDraft = {
             illness,
@@ -256,6 +327,9 @@ export function Episodes() {
             medications: validMedications.length > 0 ? validMedications.map(toDomainMedication) : undefined,
             closed,
             endDate: String(data.get('endDate') ?? '') || undefined,
+            studyIds,
+            appointmentIds,
+            eventIds,
             id: editing?.id,
             revision: editing?.revision,
         };
@@ -277,6 +351,9 @@ export function Episodes() {
                     medications: draft.medications ?? [],
                     closed: draft.closed || Boolean(draft.endDate),
                     endDate: draft.endDate,
+                    studyIds: studyIds.length ? studyIds : undefined,
+                    appointmentIds: appointmentIds.length ? appointmentIds : undefined,
+                    eventIds: eventIds.length ? eventIds : undefined,
                     revision: '1',
                 };
                 episodes.value = [...episodes.value.filter((episode) => episode.id !== saved.id), saved];
@@ -443,8 +520,12 @@ export function Episodes() {
             const fields = [
                 episode.illness,
                 ...episode.observations.flatMap((observation) => [
-                    observation.date, observation.text, observation.temperature?.toString() ?? '',
-                    ...observation.symptoms.flatMap((symptom) => [symptom.name, symptom.description, symptom.intensity?.toString() ?? '']),
+                    observation.date, consultationMode ? '' : observation.text, observation.temperature?.toString() ?? '',
+                    ...observation.symptoms.flatMap((symptom) => [
+                        symptom.name,
+                        consultationMode ? '' : symptom.description,
+                        symptom.intensity?.toString() ?? '',
+                    ]),
                 ]),
                 ...episode.medications.flatMap((medication) => [medication.name, medication.frequency, medication.instructions]),
             ];
@@ -602,19 +683,21 @@ export function Episodes() {
                                     </div>
                                 )}
 
+                                <EpisodeEvolutionSparkline observations={episode.observations} illness={summary.illness}/>
+
                                 {episode.observations.length > 0 && (
                                     <div className="episode-observations">
                                         {episode.observations.toSorted((a, b) => a.date.localeCompare(b.date)).map((observation, index) => (
                                             <div className="episode-observation" key={`${observation.date}-${index}`}>
                                                 <time
                                                     dateTime={observation.date}>{formatStudyDate(observation.date)}</time>
-                                                <p>{observation.text || 'Sin notas'}</p>
+                                                {!consultationMode && <p>{observation.text || 'Sin notas'}</p>}
                                                 <div className="episode-symptoms">
                                                     {observation.temperature !== undefined && <span
                                                         className="episode-symptom">Temp. {observation.temperature.toLocaleString('es-AR')} °C</span>}
                                                     {observation.symptoms.map((symptom, symptomIndex) => <span
                                                         className="episode-symptom" key={symptomIndex}>
-                                                        {symptom.name}{symptom.intensity !== undefined ? ` ${symptom.intensity}/5` : ''}{symptom.description ? ` · ${symptom.description}` : ''}
+                                                        {symptom.name}{symptom.intensity !== undefined ? ` ${symptom.intensity}/5` : ''}{!consultationMode && symptom.description ? ` · ${symptom.description}` : ''}
                                                     </span>)}
                                                 </div>
                                             </div>
@@ -630,6 +713,59 @@ export function Episodes() {
                                             <svg className="icon"><use href="#i-pill"/></svg>
                                             {medication.name}{medication.frequency ? ` · ${medication.frequency}` : ''}
                                         </span>)}
+                                    </div>
+                                )}
+
+                                {Boolean(episode.studyIds?.length || episode.appointmentIds?.length || episode.eventIds?.length) && (
+                                    <div className="episode-links">
+                                        <h4>Registros clínicos vinculados</h4>
+                                        <div className="episode-links-list">
+                                            {episode.studyIds?.map(id => {
+                                                const st = visibleStudies.value.find(item => item.id === id);
+                                                return (
+                                                    <button
+                                                        key={`study-${id}`}
+                                                        type="button"
+                                                        className="episode-chip episode-link-chip"
+                                                        onClick={() => {
+                                                            view.value = 'cronologia';
+                                                        }}
+                                                    >
+                                                        Estudio: {st ? `${st.title} (${formatStudyDate(st.date)})` : 'No disponible'}
+                                                    </button>
+                                                );
+                                            })}
+                                            {episode.appointmentIds?.map(id => {
+                                                const ap = visibleAppointments.value.find(item => item.id === id);
+                                                return (
+                                                    <button
+                                                        key={`ap-${id}`}
+                                                        type="button"
+                                                        className="episode-chip episode-link-chip"
+                                                        onClick={() => {
+                                                            view.value = 'turnos';
+                                                        }}
+                                                    >
+                                                        Turno: {ap ? `${ap.professional || 'Consulta'} (${formatStudyDate(ap.date)})` : 'No disponible'}
+                                                    </button>
+                                                );
+                                            })}
+                                            {episode.eventIds?.map(id => {
+                                                const ev = visibleMedicalEvents.value.find(item => item.id === id);
+                                                return (
+                                                    <button
+                                                        key={`ev-${id}`}
+                                                        type="button"
+                                                        className="episode-chip episode-link-chip"
+                                                        onClick={() => {
+                                                            view.value = 'turnos';
+                                                        }}
+                                                    >
+                                                        {ev ? `${ev.kind === 'prescription' ? 'Receta' : 'Consulta'}: ${ev.doctor || 'Sin profesional'} (${formatStudyDate(ev.date)})` : 'Consulta: No disponible'}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -708,7 +844,7 @@ export function Episodes() {
                             <div key={obs._key} className="observation-block">
                                 <label>Fecha <input type="date" value={obs.date}
                                                     onInput={(e) => handleDateChange(obsIndex, e)}/></label>
-                                <label>Texto libre <textarea value={obs.text}
+                                <label className="consultation-private">Texto libre <textarea value={obs.text}
                                                              onInput={(e) => handleTextChange(obsIndex, e)}
                                                              placeholder="Síntomas, evolución, notas..."/></label>
                                 <label>Temperatura (°C) <input type="number" step="0.1" min="35" max="42"
@@ -728,7 +864,7 @@ export function Episodes() {
                                                    aria-label="Intensidad del síntoma"
                                                    value={symptom.intensity ?? ''}
                                                    onInput={(e) => handleSymptomIntensityChange(obsIndex, symIndex, e)}/>
-                                            <input type="text" placeholder="Descripción"
+                                            <input type="text" className="consultation-private" placeholder="Descripción"
                                                    aria-label="Descripción del síntoma"
                                                    value={symptom.description ?? ''}
                                                    onInput={(e) => handleSymptomDescChange(obsIndex, symIndex, e)}/>
@@ -784,6 +920,37 @@ export function Episodes() {
                         <button type="button" className="button secondary button-sm" onClick={addMedication}>+
                             Medicamento
                         </button>
+                    </fieldset>
+
+                    <fieldset>
+                        <legend>Vínculos clínicos (opcional)</legend>
+                        <EventRelatedPicker
+                            name="studyId"
+                            initialIds={editing?.studyIds}
+                            options={visibleStudies.value.map(st => ({
+                                id: st.id,
+                                label: `${st.title} · ${formatStudyDate(st.date)}`,
+                                keywords: `${st.doctor} ${st.portal} ${st.types.join(' ')}`,
+                            }))}
+                        />
+                        <EventRelatedPicker
+                            name="appointmentId"
+                            initialIds={editing?.appointmentIds}
+                            options={visibleAppointments.value.map(ap => ({
+                                id: ap.id,
+                                label: `${ap.professional || 'Turno médico'} · ${formatStudyDate(ap.date)}`,
+                                keywords: `${ap.specialty ?? ''} ${consultationMode ? '' : ap.reason ?? ''}`,
+                            }))}
+                        />
+                        <EventRelatedPicker
+                            name="eventId"
+                            initialIds={editing?.eventIds}
+                            options={visibleMedicalEvents.value.map(ev => ({
+                                id: ev.id,
+                                label: `${ev.kind === 'prescription' ? 'Receta' : 'Consulta'} · ${ev.doctor || 'Sin profesional'} · ${formatStudyDate(ev.date)}`,
+                                keywords: `${ev.specialty ?? ''} ${consultationMode ? '' : ev.notes}`,
+                            }))}
+                        />
                     </fieldset>
 
                     {formOpen && message && <p className="form-error" role="alert">{message}</p>}

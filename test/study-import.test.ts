@@ -96,7 +96,7 @@ it('restores an opted-in batch and retries an uncertain upload with the retained
     await act(() => {
         renamed.dispatchEvent(new Event('change', {bubbles: true}));
     });
-    await vi.waitFor(() => expect(root.textContent).toContain('El PDF coincide con un informe importado: histórico.'));
+    await vi.waitFor(() => expect(root.textContent).toContain('El archivo coincide con un informe importado: histórico.'));
     expect((button('Guardar selección') as HTMLButtonElement).disabled).toBe(true);
     await act(() => button('Borrar huellas de importación')?.click());
     await vi.waitFor(() => expect(root.textContent).toContain('1 estudio listo'));
@@ -324,7 +324,7 @@ it('hides a batch on disconnect and restores it only for the same account', asyn
     await act(async () => {
         notify(true);
     });
-    await vi.waitFor(() => expect(root.textContent).toContain('Arrastrá los PDF acá'));
+    await vi.waitFor(() => expect(root.textContent).toContain('Arrastrá tus PDF o imágenes acá'));
     expect(root.textContent).not.toContain('privado.pdf');
 });
 
@@ -332,7 +332,7 @@ it('allows removing an invalid PDF without removing the other rows', async () =>
     document.body.append(root);
     vi.spyOn(driveAuth, 'cachedAccountId').mockReturnValue('account');
     vi.spyOn(analysis, 'validateDocument').mockImplementation(async file => {
-        if (file instanceof File && file.name === 'invalido.pdf') throw new Error('invalid');
+        if (file instanceof File && file.name === 'invalido.pdf') throw new Error('Elegí un archivo PDF, JPEG o PNG válido.');
         return 'application/pdf';
     });
     vi.spyOn(analysis, 'analyzePdf').mockResolvedValue({date: '2020-01-01', types: ['Laboratorio']});
@@ -346,7 +346,7 @@ it('allows removing an invalid PDF without removing the other rows', async () =>
     await act(async () => {
         input.dispatchEvent(new Event('change', {bubbles: true}));
     });
-    await vi.waitFor(() => expect(root.textContent).toContain('No se pudo abrir el PDF.'));
+    await vi.waitFor(() => expect(root.textContent).toContain('Elegí un archivo PDF, JPEG o PNG válido.'));
     const remove = root.querySelector<HTMLButtonElement>('button[aria-label="Quitar invalido.pdf"]')!;
     await act(() => {
         remove.click();
@@ -354,4 +354,26 @@ it('allows removing an invalid PDF without removing the other rows', async () =>
     expect(root.textContent).not.toContain('invalido.pdf');
     expect(root.textContent).toContain('valido.pdf');
     expect(root.textContent).toContain('1 estudio listo para guardar');
+});
+
+it('takes JPEG and PNG through the same analysis and review flow', async () => {
+    document.body.append(root);
+    vi.spyOn(driveAuth, 'cachedAccountId').mockReturnValue('account');
+    const analyze = vi.spyOn(analysis, 'analyzePdf').mockResolvedValue({
+        date: '2020-01-01', types: ['Laboratorio'], portal: 'Institución de prueba',
+    });
+    const jpeg = new File([new Uint8Array([255, 216, 255, 224])], 'informe.jpg');
+    const png = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'informe.png');
+    await act(() => render(h(StudyImportDialog, {open: true, onClose: vi.fn(), studies: [], onSaved: vi.fn()}), root));
+    const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', {value: [jpeg, png]});
+    await act(() => {
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('2 estudios listos para guardar'));
+    expect(analyze.mock.calls.map(([file]) => [file.name, file.type])).toEqual([
+        ['informe.jpg', 'image/jpeg'], ['informe.png', 'image/png'],
+    ]);
+    await act(() => root.querySelector<HTMLButtonElement>('button[aria-label="Revisar informe.png"]')!.click());
+    expect(root.querySelector<HTMLInputElement>('input[name=portal]')?.value).toBe('Institución de prueba');
 });

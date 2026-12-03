@@ -20,6 +20,8 @@ const titles: Record<ViewMode, string> = {
     turnos: 'Turnos, consultas y recetas',
     episodios: 'Episodios',
     intake: 'Bandeja de entrada',
+    perfil: 'Ficha médica',
+    historia: 'Historia clínica',
 };
 
 export function LibraryIntro({onAddStudy, onImport, isSignedIn, isLocalDemo, typesReady, view}: LibraryIntroProps) {

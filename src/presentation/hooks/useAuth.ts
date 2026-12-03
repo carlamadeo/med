@@ -10,6 +10,8 @@ import {
     medicalEvents,
     episodes,
     appointments,
+    healthProfile,
+    newEpisodeRequested,
     pendingChanges,
     syncMessage,
     studiesReady,
@@ -76,6 +78,8 @@ export function useAuth({
                 medicalEvents.value = [];
                 episodes.value = [];
                 appointments.value = [];
+                healthProfile.value = null;
+                newEpisodeRequested.value = false;
                 closeAppointmentEditor();
                 pendingChanges.value = [];
                 syncMessage.value = '';

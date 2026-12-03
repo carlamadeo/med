@@ -7,7 +7,8 @@ import type {
     DoctorDraft,
     MedicalEventDraft,
     EpisodeDraft,
-    AppointmentDraft
+    AppointmentDraft,
+    HealthProfileDraft
 } from '@domain/models';
 import {DriveConflictError} from './drive-api';
 
@@ -58,13 +59,15 @@ export interface OutboxAdapter {
 
     restoreAppointment(id: string, revision: string): Promise<void>;
 
+    saveProfile?(draft: HealthProfileDraft): Promise<void>;
+
     lock(name: string, callback: () => Promise<void>): Promise<void>;
 }
 
 export interface OutboxEntry {
     id?: number;
     owner: string;
-    kind: 'save' | 'delete' | 'restore' | 'operation-save' | 'operation-delete' | 'operation-restore' | 'portal-save' | 'portal-delete' | 'portal-restore' | 'doctor-save' | 'doctor-delete' | 'doctor-restore' | 'event-save' | 'event-delete' | 'event-restore' | 'episode-save' | 'episode-delete' | 'episode-restore' | 'appointment-save' | 'appointment-delete' | 'appointment-restore';
+    kind: 'save' | 'delete' | 'restore' | 'operation-save' | 'operation-delete' | 'operation-restore' | 'portal-save' | 'portal-delete' | 'portal-restore' | 'doctor-save' | 'doctor-delete' | 'doctor-restore' | 'event-save' | 'event-delete' | 'event-restore' | 'episode-save' | 'episode-delete' | 'episode-restore' | 'appointment-save' | 'appointment-delete' | 'appointment-restore' | 'profile-save';
     status: 'pending' | 'conflict' | 'failed';
     studyId?: string;
     revision?: string;
@@ -74,6 +77,7 @@ export interface OutboxEntry {
     doctorDraft?: DoctorDraft;
     eventDraft?: MedicalEventDraft;
     episodeDraft?: EpisodeDraft;
+    profileDraft?: HealthProfileDraft;
     appointmentDraft?: Omit<AppointmentDraft, 'prescriptionFile' | 'newAttachments'>;
     appointmentAttachments?: Array<{
         id: string;
@@ -88,6 +92,7 @@ export interface OutboxEntry {
     portal?: Portal;
     doctorId?: string;
     episodeId?: string;
+    profileId?: string;
     attachment?: Blob;
     attachmentName?: string;
     attachmentType?: string;
@@ -129,8 +134,12 @@ export class Outbox {
             await tx.done;
             throw new Error('Hay un estudio pendiente vinculado a esta operación.');
         }
-        if (entry.studyId || entry.operationId || entry.portalId || entry.doctorId || entry.eventId || entry.episodeId || entry.appointmentId) {
-            if (existing.some((item) => (entry.studyId && item.studyId === entry.studyId) || (entry.operationId && item.operationId === entry.operationId) || (entry.portalId && item.portalId === entry.portalId) || (entry.doctorId && item.doctorId === entry.doctorId) || (entry.eventId && item.eventId === entry.eventId) || (entry.episodeId && item.episodeId === entry.episodeId) || (entry.appointmentId && item.appointmentId === entry.appointmentId))) {
+        if (entry.kind === 'profile-save' && existing.some((item) => item.kind === 'profile-save')) {
+            await tx.done;
+            throw new Error('Tu ficha médica ya tiene un cambio pendiente.');
+        }
+        if (entry.studyId || entry.operationId || entry.portalId || entry.doctorId || entry.eventId || entry.episodeId || entry.appointmentId || entry.profileId) {
+            if (existing.some((item) => (entry.studyId && item.studyId === entry.studyId) || (entry.operationId && item.operationId === entry.operationId) || (entry.portalId && item.portalId === entry.portalId) || (entry.doctorId && item.doctorId === entry.doctorId) || (entry.eventId && item.eventId === entry.eventId) || (entry.episodeId && item.episodeId === entry.episodeId) || (entry.appointmentId && item.appointmentId === entry.appointmentId) || (entry.profileId && item.profileId === entry.profileId))) {
                 await tx.done;
                 throw new Error('Este registro ya tiene un cambio pendiente.');
             }
@@ -192,6 +201,10 @@ export class Outbox {
 
     async enqueueEpisodeSave(owner: string, draft: EpisodeDraft): Promise<void> {
         await this.enqueue({owner, kind: 'episode-save', status: 'pending', episodeId: draft.id, episodeDraft: draft});
+    }
+
+    async enqueueProfileSave(owner: string, draft: HealthProfileDraft): Promise<void> {
+        await this.enqueue({owner, kind: 'profile-save', status: 'pending', profileId: draft.id, profileDraft: draft});
     }
 
     async enqueueAppointmentSave(owner: string, draft: AppointmentDraft): Promise<void> {
@@ -276,7 +289,7 @@ export class Outbox {
     }
 
     /** Replaces a reviewed conflict atomically, keeping the local payload and attachment. */
-    async retryConflict(owner: string, id: number, revision: string): Promise<void> {
+    async retryConflict(owner: string, id: number, revision: string, profileId?: string): Promise<void> {
         if (!owner || !revision) throw new Error('No se pudo verificar la revisión actual.');
         const tx = (await dbPromise).transaction('entries', 'readwrite');
         const entry = await tx.store.get(id);
@@ -307,6 +320,11 @@ export class Outbox {
         else if (entry.kind === 'appointment-save' && replacement.appointmentDraft?.id) replacement.appointmentDraft.revision = revision;
         else if (entry.kind === 'appointment-delete' && entry.appointmentId) replacement.revision = revision;
         else if (entry.kind === 'appointment-restore' && entry.appointmentId) replacement.revision = revision;
+        else if (entry.kind === 'profile-save' && replacement.profileDraft && (profileId || replacement.profileDraft.id)) {
+            const id = profileId ?? replacement.profileDraft.id;
+            replacement.profileId = id;
+            replacement.profileDraft = {...replacement.profileDraft, id, revision, createId: undefined};
+        }
         else {
             await tx.done;
             throw new Error('Este conflicto requiere revisión manual.');
@@ -527,6 +545,18 @@ export class Outbox {
                                 break;
                             }
                             await remote.restoreDoctor(entry.doctorId, entry.revision);
+                            break;
+                        }
+                        case 'profile-save': {
+                            if (!entry.profileDraft || !remote.saveProfile) {
+                                valid = false;
+                                break;
+                            }
+                            if (!entry.profileDraft.id && !entry.profileDraft.createId) {
+                                entry.profileDraft.createId = await remote.reserveId();
+                                await db.put('entries', entry);
+                            }
+                            await remote.saveProfile(entry.profileDraft);
                             break;
                         }
                         default:

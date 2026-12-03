@@ -32,20 +32,25 @@ import {driveAuth, drivePortalRepo} from '@data';
 import {Outbox} from '@data/outbox';
 import {normalize, viewerURL} from '@domain/utils';
 import type {Portal} from '@domain/models';
-import {isLocalDemo, portals, studies} from '../state/store';
+import {isLocalDemo, portals, studies, studiesReady} from '../state/store';
 import {enqueueOffline} from '../utils/enqueueOffline';
+import {preferences} from '../state/preferencesStore';
 import {useFocusTrap, useModalDialog} from '../utils/focusTrap';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
+import {CatalogRenameDialog} from './CatalogRenameDialog';
+import {renamePortalAndStudies} from '../utils/studyBatch';
 
 const outbox = new Outbox();
 
 export function Portals({onViewStudies}: { onViewStudies: (portal: string) => void }) {
+    const {consultationMode} = preferences.value;
     const [editing, setEditing] = useState<Portal | null>(null);
     const [formOpen, setFormOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [query, setQuery] = useState('');
     const [pendingDelete, setPendingDelete] = useState<Portal | null>(null);
+    const [renaming, setRenaming] = useState<Portal | null>(null);
     const dialogRef = useRef<HTMLDialogElement>(null);
 
     useFocusTrap(dialogRef, formOpen);
@@ -216,7 +221,7 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
     const normalizedQuery = normalize(query);
     const filtered = portals.value.filter((portal) => {
         if (!normalizedQuery) return true;
-        return [portal.displayName, portal.name, portal.url, portal.notes ?? ''].some((value) => normalize(value).includes(normalizedQuery));
+        return [portal.displayName, portal.name, portal.url, consultationMode ? '' : portal.notes ?? ''].some((value) => normalize(value).includes(normalizedQuery));
     });
 
     return (
@@ -262,7 +267,7 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                                     <span className="portal-logo" aria-hidden="true">{initial}</span>
                                     <div className="portal-card-title">
                                         <h3>{portal.displayName}</h3>
-                                        <p>{portal.notes || 'Sin notas'}</p>
+                                        {!consultationMode && <p>{portal.notes || 'Sin notas'}</p>}
                                     </div>
                                 </div>
                                 <div className="portal-card-meta">
@@ -283,6 +288,14 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                                     </button>
                                     <button className="button ghost button-sm" type="button"
                                             onClick={() => openEdit(portal)}>Editar
+                                    </button>
+                                    <button className="button ghost button-sm" type="button"
+                                            aria-label={`Renombrar / Unificar ${portal.displayName}`}
+                                            disabled={busy || (!studiesReady.value && !isLocalDemo.value)}
+                                            onClick={() => {
+                                                setMessage('');
+                                                setRenaming(portal);
+                                            }}>Renombrar / Unificar
                                     </button>
                                     <button className="button ghost button-sm portal-delete" type="button"
                                             disabled={busy} onClick={() => void remove(portal)}>Eliminar
@@ -337,7 +350,7 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                             <label><span className="field-label">Enlace <small
                                 aria-hidden="true">Opcional</small></span> <input id="portal-url" name="url" type="url"
                                                                                   defaultValue={editing?.url ?? ''}/></label>
-                            <label className="wide"><span className="field-label">Notas <small
+                            <label className="wide consultation-private"><span className="field-label">Notas <small
                                 aria-hidden="true">Opcional</small></span> <textarea name="notes"
                                                                                      defaultValue={editing?.notes ?? ''}/></label>
                         </div>
@@ -353,6 +366,17 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                 </form>
             </dialog>
 
+            {renaming && (
+                <CatalogRenameDialog source={renaming.displayName}
+                                     targets={portals.value.flatMap(item =>
+                                         item.id && item.id !== renaming.id ? [{id: item.id, name: item.displayName}] : [],
+                                     )}
+                                     onSave={(name, id) => {
+                                         const target = id ? portals.value.find(item => item.id === id) : undefined;
+                                         return renamePortalAndStudies(renaming, target?.name ?? name, target);
+                                     }}
+                                     onClose={() => setRenaming(null)} onSaved={setMessage}/>
+            )}
             <ConfirmActionDialog
                 open={Boolean(pendingDelete)}
                 title="Eliminar portal"

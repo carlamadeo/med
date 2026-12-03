@@ -68,6 +68,11 @@ describe('appointments', () => {
         expect(first).not.toContain('drive-qa-123');
     });
 
+    it.each([15, 60, 1440] as const)('sends a popup %i minutes before the appointment', minutes => {
+        const payload = buildGoogleCalendarEvent({...draft, id: 'appt', revision: '1', reminderMinutes: minutes}, 'id');
+        expect(payload.reminders).toEqual({useDefault: false, overrides: [{method: 'popup', minutes}]});
+    });
+
     it('builds descriptive Google Calendar event payloads with "Turno ..." summary and no notifications', async () => {
         const eventId = await googleCalendarEventId('appt-1');
         const payload = buildGoogleCalendarEvent(

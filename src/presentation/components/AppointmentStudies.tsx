@@ -1,6 +1,7 @@
 import {useState} from 'preact/hooks';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
 import {filterStudiesByQuery, formatStudyDate, hasStudyAttachment, reportUrl} from '@domain/library';
-import type {Study} from '@domain/models';
+import type {Appointment, Study} from '@domain/models';
 import {isLocalDemo, isSourceUnavailable, offline, pendingChanges, studies} from '../state/store';
 import {ConsultationPackageDialog, type ConsultationSource} from './ConsultationPackageDialog';
 
@@ -72,9 +73,16 @@ export function AppointmentStudyPicker({studyIds = [], disabled}: AppointmentStu
     );
 }
 
-export function PrepareAppointment({studyIds}: { studyIds?: readonly string[] }) {
+export function PrepareAppointment({
+                                       studyIds,
+                                       appointment,
+                                   }: {
+    studyIds?: readonly string[];
+    appointment?: Appointment;
+}) {
     const [preparing, setPreparing] = useState(false);
-    if (!studyIds?.length || isLocalDemo.value) return null;
+    const turnAttachments = appointment && !appointment.syncStatus ? appointmentAttachments(appointment) : [];
+    if ((!studyIds?.length && !turnAttachments.length) || isLocalDemo.value) return null;
 
     const sources: ConsultationSource[] = [];
     if (!offline.value) {
@@ -99,7 +107,7 @@ export function PrepareAppointment({studyIds}: { studyIds?: readonly string[] })
             }
         }
 
-        for (const id of studyIds) {
+        for (const id of studyIds ?? []) {
             const study = byId.get(id);
             if (!study || deletedStudies.has(id)) continue;
             addAttachment(study);
@@ -113,7 +121,17 @@ export function PrepareAppointment({studyIds}: { studyIds?: readonly string[] })
             }
         }
 
-        sources.push(...attachments.values(), ...viewers.values());
+        const turnSources: ConsultationSource[] = appointment && !appointment.syncStatus
+            ? turnAttachments.map(att => ({
+                key: `appointment-attachment:${appointment.id}:${att.id}`,
+                kind: 'appointment-attachment',
+                appointment,
+                attachment: att,
+                title: `${APPOINTMENT_ATTACHMENT_CATEGORIES[att.category]} · ${att.name}`,
+            }))
+            : [];
+
+        sources.push(...attachments.values(), ...turnSources, ...viewers.values());
     }
 
     return (

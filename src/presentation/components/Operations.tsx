@@ -402,7 +402,7 @@ export function Operations() {
                         </div>
 
                         <p className="operation-meta">{[operation.surgeon, operation.institution].filter(Boolean).join(' · ') || 'Sin profesional'}</p>
-                        {operation.notes && <p className="operation-notes">{operation.notes}</p>}
+                        {operation.notes && <p className="operation-notes consultation-private">{operation.notes}</p>}
 
                         <div className="operation-card-foot">
                             <button className="button secondary button-sm card-studies-action" type="button"
@@ -488,7 +488,7 @@ export function Operations() {
                         <label className="wide"><span className="field-label">Procedimiento <small>(obligatorio)</small></span>
                             <input id="operation-type" name="type" required
                                    defaultValue={editing?.type ?? ''}/></label>
-                        <label className="wide"><span className="field-label">Notas <small
+                        <label className="wide consultation-private"><span className="field-label">Notas <small
                             aria-hidden="true">Opcional</small></span> <textarea name="notes"
                                                                                  defaultValue={editing?.notes ?? ''}/></label>
                     </div>

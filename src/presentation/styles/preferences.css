@@ -1,0 +1,51 @@
+.preferences-dialog {
+    width: min(32rem, calc(100vw - 2rem));
+}
+
+.preferences-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-block: var(--space-4);
+}
+
+.preferences-fields .field {
+    display: grid;
+    gap: var(--space-1);
+    align-content: start;
+    min-width: 0;
+}
+
+.preferences-fields .field :is(input, select) {
+    width: 100%;
+    min-block-size: 2.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    padding-inline: var(--space-2);
+    font-size: 1rem;
+}
+
+.preferences-private-toggle {
+    grid-column: 1 / -1;
+    gap: var(--space-2);
+}
+
+.preferences-private-toggle small {
+    display: block;
+}
+
+.drive-session-notice {
+    margin-block: var(--space-3);
+}
+
+:root[data-consultation-mode='true'] .consultation-private {
+    display: none;
+}
+
+@media (max-width: 480px) {
+    .preferences-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

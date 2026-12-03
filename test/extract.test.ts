@@ -160,3 +160,10 @@ describe('signatureImages', () => {
         ]);
     });
 });
+
+it('suggests a unique known institution from report text without matching partial words', () => {
+    const names = ['Hospital Central', 'Clínica Norte', 'Central'];
+    expect(extractFields('HOSPITAL CENTRAL · Diagnóstico\nEstudio: Ecografía', names).portal).toBe('Hospital Central');
+    expect(extractFields('Consejo: dieta centralizada.', names).portal).toBeUndefined();
+    expect(extractFields('Hospital Central\nClínica Norte', names).portal).toBeUndefined();
+});

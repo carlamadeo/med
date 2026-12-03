@@ -2,11 +2,11 @@ import {useCallback, useRef} from 'preact/hooks';
 import type {Outbox, OutboxEntry} from '@data/outbox';
 import {
     driveAuth, driveStudyRepo, driveOperationRepo, drivePortalRepo, driveDoctorRepo,
-    driveMedicalEventRepo, driveEpisodeRepo, driveAppointmentRepo, googleCalendarRepo, DriveSessionError,
+    driveMedicalEventRepo, driveEpisodeRepo, driveAppointmentRepo, driveProfileRepo, googleCalendarRepo, DriveSessionError,
 } from '@data';
 import {
     pendingChanges, syncMessage, syncing, setStudies, operations, portals, doctors,
-    medicalEvents, episodes, appointments,
+    medicalEvents, episodes, appointments, healthProfile,
 } from '../state/store';
 
 export function useOutbox(
@@ -186,6 +186,11 @@ export function useOutbox(
                     await assertToken();
                     await syncCalendarSafely(() => googleCalendarRepo.syncAppointment(restored, token));
                 },
+                saveProfile: async (draft) => {
+                    await assertToken();
+                    await driveProfileRepo.save(draft);
+                    await assertToken();
+                },
                 lock: async (name, callback) => {
                     await navigator.locks.request(name, callback);
                 },
@@ -249,6 +254,7 @@ export function useOutbox(
             await navigator.locks.request(`mis-estudios-outbox:${owner}`, async () => {
                 if (await driveAuth.getAccessToken() !== token || await driveAuth.getAccountId() !== owner) throw new DriveSessionError();
                 let currentRevision: string | undefined;
+                let currentProfileId: string | undefined;
                 if (entry.studyId) {
                     const current = await driveStudyRepo.list({force: true});
                     if (await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
@@ -284,9 +290,18 @@ export function useOutbox(
                     if (await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
                     appointments.value = current;
                     currentRevision = current.find((item) => item.id === entry.appointmentId)?.revision;
+                } else if (entry.kind === 'profile-save') {
+                    const current = await driveProfileRepo.getProfile();
+                    if (await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
+                    healthProfile.value = current;
+                    currentRevision = current?.revision;
+                    if (entry.profileId && entry.profileId !== current?.id) {
+                        throw new Error('La ficha activa cambió en Drive. Revisá el cambio pendiente.');
+                    }
+                    currentProfileId = current?.id;
                 }
                 if (!currentRevision || currentRevision !== reviewedRevision) throw new Error('La versión de Drive cambió o ya no está disponible. Revisala nuevamente.');
-                await outbox.retryConflict(owner, entry.id!, currentRevision);
+                await outbox.retryConflict(owner, entry.id!, currentRevision, currentProfileId);
             });
             if (await driveAuth.getAccessToken() !== token) return;
             pendingChanges.value = await outbox.list(owner);

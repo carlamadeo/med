@@ -5,6 +5,11 @@ import type {Episode, EpisodeDraft} from '@domain/models';
 import {episodeEndDateError} from '@domain/episodes';
 import {isValidDate} from '@domain/utils';
 
+function cleanIdList(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    return [...new Set(value.filter((id): id is string => typeof id === 'string' && /^[\w-]+$/.test(id)))];
+}
+
 export class DriveEpisodeRepository {
     constructor(public client: DriveClient) {
     }
@@ -17,11 +22,17 @@ export class DriveEpisodeRepository {
         if (!Array.isArray(item.observations)) item.observations = [];
         if (!Array.isArray(item.medications)) item.medications = [];
         const endDate = isValidDate(item.endDate) ? item.endDate : undefined;
+        const studyIds = cleanIdList(item.studyIds);
+        const appointmentIds = cleanIdList(item.appointmentIds);
+        const eventIds = cleanIdList(item.eventIds);
         return {
             id: file.id,
             illness: item.illness,
             observations: item.observations,
             medications: item.medications,
+            ...(studyIds.length ? {studyIds} : {}),
+            ...(appointmentIds.length ? {appointmentIds} : {}),
+            ...(eventIds.length ? {eventIds} : {}),
             closed: item.closed === true || Boolean(endDate),
             endDate,
             revision: file.version
@@ -60,10 +71,16 @@ export class DriveEpisodeRepository {
         if (validationError) throw new Error(validationError);
         const token = await this.client.getAccessToken();
         const owner = await this.client.cacheOwner();
+        const studyIds = cleanIdList(draft.studyIds);
+        const appointmentIds = cleanIdList(draft.appointmentIds);
+        const eventIds = cleanIdList(draft.eventIds);
         const description = JSON.stringify({
             illness,
             observations: draft.observations ?? [],
             medications: draft.medications ?? [],
+            ...(studyIds.length ? {studyIds} : {}),
+            ...(appointmentIds.length ? {appointmentIds} : {}),
+            ...(eventIds.length ? {eventIds} : {}),
             ...(draft.closed || draft.endDate ? {closed: true} : {}),
             ...(draft.endDate ? {endDate: draft.endDate} : {}),
         });

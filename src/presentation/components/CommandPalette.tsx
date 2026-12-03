@@ -1,5 +1,5 @@
-import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import type {Study, ViewMode} from '@domain/models';
+import {useEffect, useRef, useState} from 'preact/hooks';
+import type {Appointment, Study, ViewMode} from '@domain/models';
 import {normalizeSearch, searchArchive} from '@domain/search';
 import {
     portals,
@@ -9,6 +9,11 @@ import {
     libraryPortal,
     setRecoveringStudyId,
     visibleAppointments,
+    visibleDoctors,
+    visibleEpisodes,
+    visibleHealthProfile,
+    visibleMedicalEvents,
+    visibleOperations,
     visibleStudies,
 } from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
@@ -17,6 +22,8 @@ interface CommandPaletteProps {
     open: boolean;
     onClose: () => void;
     onOpenStudy: (study: Study) => void;
+    onOpenAppointment: (appointment: Appointment) => void;
+    consultationMode?: boolean;
     onAddStudy: () => void;
     onNavigate: (view: ViewMode) => void;
 }
@@ -34,7 +41,7 @@ interface PaletteGroup {
     items: PaletteItem[];
 }
 
-export function CommandPalette({open, onClose, onOpenStudy, onAddStudy, onNavigate}: CommandPaletteProps) {
+export function CommandPalette({open, onClose, onOpenStudy, onOpenAppointment, consultationMode, onAddStudy, onNavigate}: CommandPaletteProps) {
     const [query, setQuery] = useState('');
     const [active, setActive] = useState(0);
     const dialogRef = useRef<HTMLDialogElement>(null);
@@ -63,16 +70,18 @@ export function CommandPalette({open, onClose, onOpenStudy, onAddStudy, onNaviga
         return () => dialog.removeEventListener('close', handleClose);
     }, [onClose]);
 
-    const results = useMemo(
-        () => searchArchive({
-            studies: visibleStudies.value,
-            portals: portals.value,
-            appointments: visibleAppointments.value,
-            query,
-            now: new Date(),
-        }),
-        [query, visibleStudies.value, portals.value, visibleAppointments.value],
-    );
+    const results = searchArchive({
+        studies: visibleStudies.value,
+        portals: portals.value,
+        appointments: visibleAppointments.value,
+        doctors: visibleDoctors.value,
+        episodes: visibleEpisodes.value,
+        operations: visibleOperations.value,
+        medicalEvents: visibleMedicalEvents.value,
+        medications: visibleHealthProfile.value?.regularMedications,
+        consultationMode,
+        query,
+    });
 
     const close = () => {
         if (dialogRef.current?.open) dialogRef.current.close();
@@ -109,6 +118,8 @@ export function CommandPalette({open, onClose, onOpenStudy, onAddStudy, onNaviga
         {id: 'action-operations', label: 'Ir a operaciones', icon: 'i-scissors', run: go('operaciones')},
         {id: 'action-turnos', label: 'Ir a turnos, consultas y recetas', icon: 'i-calendar', run: go('turnos')},
         {id: 'action-episodes', label: 'Ir a episodios', icon: 'i-activity', run: go('episodios')},
+        {id: 'action-historia', label: 'Ir a la historia clínica', icon: 'i-layers', run: go('historia')},
+        {id: 'action-perfil', label: 'Ir a la ficha médica', icon: 'i-clipboard', run: go('perfil')},
         {id: 'action-intake', label: 'Ir a bandeja de entrada', icon: 'i-scan', run: go('intake')},
         ...(query.trim() ? [{
             id: 'action-filter-library',
@@ -165,14 +176,32 @@ export function CommandPalette({open, onClose, onOpenStudy, onAddStudy, onNaviga
             label: result.title,
             hint: `${result.subtitle} · ${result.meta}`,
             icon: 'i-calendar',
-            run: go('turnos'),
+            run: () => {
+                if (result.appointment) onOpenAppointment(result.appointment);
+                close();
+            },
         }));
+
+    const relatedGroups = [
+        {kind: 'doctor', label: 'Médicos', icon: 'i-stethoscope'},
+        {kind: 'episode', label: 'Episodios', icon: 'i-activity'},
+        {kind: 'medication', label: 'Medicación', icon: 'i-pill'},
+        {kind: 'operation', label: 'Operaciones', icon: 'i-scissors'},
+        {kind: 'event', label: 'Consultas y recetas', icon: 'i-clipboard'},
+    ].map(group => ({
+        label: group.label,
+        items: results.filter(result => result.kind === group.kind).slice(0, 3).map(result => ({
+            id: result.key, label: result.title, hint: result.subtitle || result.meta, icon: group.icon,
+            run: go(result.view),
+        })),
+    }));
 
     const groups: PaletteGroup[] = [
         {label: 'Acciones', items: visibleActions},
         {label: 'Estudios', items: studyItems},
         {label: 'Portales', items: portalItems},
         {label: 'Turnos', items: appointmentItems},
+        ...relatedGroups,
     ].filter((group) => group.items.length > 0);
 
     let cursor = 0;
@@ -233,12 +262,12 @@ export function CommandPalette({open, onClose, onOpenStudy, onAddStudy, onNaviga
                     id="command-input"
                     type="text"
                     role="combobox"
-                    aria-label="Buscar estudios, portales y turnos"
+                    aria-label="Buscar en el archivo"
                     aria-expanded="true"
                     aria-controls="command-results"
                     aria-autocomplete="list"
                     aria-activedescendant={flat[active] ? `command-item-${flat[active]!.id}` : undefined}
-                    placeholder="Buscar estudios, portales, turnos…"
+                    placeholder="Nombre, estudio, turno o medicamento"
                     autocomplete="off"
                     value={query}
                     onInput={(event) => setQuery((event.target as HTMLInputElement).value)}

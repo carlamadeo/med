@@ -3,6 +3,23 @@ export interface PrintedCopies {
     image: boolean;
 }
 
+export interface Biomarker {
+    indicator: string;
+    value: number;
+    unit: string;
+    reference?: string;
+}
+
+export interface PreventiveCheck {
+    id: string;
+    name: string;
+    type?: string;
+    specialty?: string;
+    intervalMonths: number;
+}
+
+export type ReimbursementStatus = 'pending' | 'submitted' | 'paid';
+
 export interface Study {
     id: string;
     title: string;
@@ -24,6 +41,9 @@ export interface Study {
     operationId?: string;
     documentIds?: string[];
     intakeSourceId?: string;
+    sourceAppointmentId?: string;
+    sourceOrderId?: string;
+    biomarkers?: Biomarker[];
     syncStatus?: 'pending' | 'conflict' | 'failed';
     pendingAttachment?: boolean;
 }
@@ -50,6 +70,9 @@ export interface StudyDraft {
     operationId?: string;
     documentIds?: string[];
     intakeSourceId?: string;
+    sourceAppointmentId?: string;
+    sourceOrderId?: string;
+    biomarkers?: Biomarker[];
 }
 
 export interface MedicalEvent {
@@ -146,7 +169,10 @@ export type ViewMode =
     | 'operaciones'
     | 'episodios'
     | 'turnos'
-    | 'intake';
+    | 'intake'
+    | 'perfil'
+    | 'historia'
+    | 'laboratorio';
 
 export interface Filters {
     query: string;
@@ -157,6 +183,7 @@ export interface Filters {
     portal: string;
     onlyPdf: boolean;
     onlyViewer: boolean;
+    onlyPrinted?: boolean;
 }
 
 export interface SymptomObservation {
@@ -183,6 +210,9 @@ export interface Episode {
     illness: string;
     observations: SymptomObservation[];
     medications: Medication[];
+    studyIds?: string[];
+    appointmentIds?: string[];
+    eventIds?: string[];
     closed?: boolean;
     endDate?: string;
     revision: string;
@@ -193,11 +223,52 @@ export interface EpisodeDraft {
     illness: string;
     observations?: SymptomObservation[];
     medications?: Medication[];
+    studyIds?: string[];
+    appointmentIds?: string[];
+    eventIds?: string[];
     closed?: boolean;
     endDate?: string;
     id?: string;
     createId?: string;
     revision?: string;
+}
+
+export interface HealthProfile {
+    id: string;
+    fullName?: string;
+    birthDate?: string;
+    bloodType?: string;
+    allergies: string[];
+    chronicConditions: string[];
+    regularMedications: Medication[];
+    preventiveChecks?: PreventiveCheck[];
+    insuranceProvider?: string;
+    insurancePlan?: string;
+    insuranceMemberId?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    notes?: string;
+    revision: string;
+    syncStatus?: 'pending' | 'conflict' | 'failed';
+}
+
+export interface HealthProfileDraft {
+    id?: string;
+    createId?: string;
+    revision?: string;
+    fullName?: string;
+    birthDate?: string;
+    bloodType?: string;
+    allergies: string[];
+    chronicConditions: string[];
+    regularMedications: Medication[];
+    preventiveChecks?: PreventiveCheck[];
+    insuranceProvider?: string;
+    insurancePlan?: string;
+    insuranceMemberId?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    notes?: string;
 }
 
 export interface AppointmentDraft {
@@ -211,9 +282,11 @@ export interface AppointmentDraft {
     notes: string;
     status: 'scheduled' | 'completed' | 'cancelled' | 'absent';
     cost: number | null;
+    reimbursementStatus?: ReimbursementStatus;
+    reimbursedAmount?: number;
     coverage: 'all' | 'partial' | 'none' | null;
     reminderMinutes?: 15 | 60 | 1440 | null;
-    calendarReminders?: 'standard';
+    calendarReminders?: 'standard' | null;
     studyIds?: string[];
     prescriptionFile?: File;
     removePrescription?: boolean;

@@ -27,10 +27,15 @@
 import {useEffect, useRef, useState, useCallback} from 'preact/hooks';
 import {useSignal} from '@preact/signals';
 import {analyzePdf, validateDocument} from '@data/pdf-analysis';
+import {createPhotoPagesPdf} from '@data/photo-pages-pdf';
 import {driveAuth, driveOperationRepo, DriveSessionError} from '@data';
+import {portalNames} from '@domain/library';
+import type {ExtractedFields} from '@domain/extract';
 import {isValidDate, normalize} from '@domain/utils';
 import type {Operation, Study, StudyDraft} from '@domain/models';
-import {isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy} from '../state/store';
+import {isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy, studies, portals} from '../state/store';
+
+type SuggestionField = keyof ExtractedFields;
 
 const ANALYSIS_TIMEOUT_MS = 45_000;
 
@@ -72,7 +77,7 @@ export function useEditor({
     const analysisCtrl = useRef<AbortController | null>(null);
     const analysisTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     const reportFileRef = useRef<File | null>(null);
-    const suggested = useRef<Map<'date' | 'types' | 'doctor', string>>(new Map());
+    const suggested = useRef<Map<SuggestionField, string>>(new Map());
     const editorGeneration = useRef(0);
 
     const draft = useSignal({
@@ -121,7 +126,7 @@ export function useEditor({
     const [selectedReport, setSelectedReport] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [checkingReport, setCheckingReport] = useState(false);
-    const [candidates, setCandidates] = useState<Partial<Record<'date' | 'types' | 'doctor', string | string[]>>>({});
+    const [candidates, setCandidates] = useState<ExtractedFields>({});
     const [creatingOperation, setCreatingOperation] = useState(false);
     const [operationBusy, setOperationBusy] = useState(false);
     const [operationError, setOperationError] = useState('');
@@ -222,7 +227,7 @@ export function useEditor({
                 if (reportInputRef.current) reportInputRef.current.value = '';
                 formRef.current?.querySelector<HTMLInputElement>('[name=types]')?.setCustomValidity('');
                 setRemoveReport(false);
-                setStatus('Buscamos la fecha, los tipos y el médico en el informe.');
+                setStatus('Buscamos fecha, tipos, profesional e institución en el informe.');
                 setStatusState('');
                 suggested.current = new Map();
                 // Focus the appropriate field (sync, before next paint)
@@ -248,7 +253,7 @@ export function useEditor({
         };
         const markTouched = (event: Event) => {
             const name = (event.target as HTMLInputElement).name;
-            if (name === 'date' || name === 'types' || name === 'doctor') {
+            if (name === 'date' || name === 'types' || name === 'doctor' || name === 'portal') {
                 suggested.current.delete(name);
             }
         };
@@ -267,11 +272,11 @@ export function useEditor({
         };
     }, []);
 
-    const fieldValue = useCallback((name: 'date' | 'types' | 'doctor'): string | string[] => {
+    const fieldValue = useCallback((name: SuggestionField): string | string[] => {
         return draft.value[name];
     }, [draft]);
 
-    const setFieldValue = useCallback((name: 'date' | 'types' | 'doctor', value: string | string[]): void => {
+    const setFieldValue = useCallback((name: SuggestionField, value: string | string[]): void => {
         if (name === 'types') {
             for (const input of formRef.current?.querySelectorAll<HTMLInputElement>('[name="types"]') ?? []) input.checked = value.includes(input.value);
             setTypes(value as string[]);
@@ -279,7 +284,8 @@ export function useEditor({
             const input = formRef.current?.querySelector<HTMLInputElement>(`[name="${name}"]`);
             if (input) input.value = String(value);
             if (name === 'date') setDate(String(value));
-            else setDoctor(String(value));
+            else if (name === 'doctor') setDoctor(String(value));
+            else setPortal(String(value));
         }
     }, []);
 
@@ -365,7 +371,7 @@ export function useEditor({
                 if (!active()) return;
                 setStatus(`${event.stage === 'ocr' ? 'Analizando imagen' : 'Leyendo página'} ${event.page} de ${event.total}…`);
                 setProgress(Math.round(event.progress * 100));
-            });
+            }, portalNames(studies.value, portals.value));
             if (!active()) return;
 
             setCandidates(found);
@@ -394,6 +400,36 @@ export function useEditor({
     const handleFileDrop = useCallback(async (file: File) => {
         await processFile(file);
     }, [processFile]);
+
+    const handlePhotoPages = async (files: readonly File[]): Promise<boolean> => {
+        analysisCtrl.current?.abort();
+        if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
+        const controller = new AbortController();
+        analysisCtrl.current = controller;
+        const {signal} = controller;
+        const generation = editorGeneration.current;
+        const active = () => isEditorOpen.value && generation === editorGeneration.current &&
+            analysisCtrl.current === controller && !signal.aborted;
+        setCheckingReport(true);
+        setReading(false);
+        setProgress(null);
+        setStatusState('');
+        setStatus('Creando el PDF con tus fotos…');
+        try {
+            const file = await createPhotoPagesPdf(files, signal);
+            if (!active()) return false;
+            void processFile(file);
+            return true;
+        } catch (err) {
+            if (active()) {
+                setStatus(err instanceof Error ? err.message : 'No se pudo crear el PDF.');
+                setStatusState('error');
+            }
+            return false;
+        } finally {
+            if (active()) setCheckingReport(false);
+        }
+    };
 
     const handleTypeChange = useCallback(() => {
         const selected = [...(formRef.current?.querySelectorAll<HTMLInputElement>('[name="types"]:checked') ?? [])].map(input => input.value);
@@ -496,7 +532,7 @@ export function useEditor({
      * Registra en `suggested` Map para no sobrescribir si usuario edita manualmente luego.
      * Remueve la sugerencia de la UI (`candidates`).
      */
-    const applySuggestion = useCallback((name: 'date' | 'types' | 'doctor', value: string | string[]) => {
+    const applySuggestion = useCallback((name: SuggestionField, value: string | string[]) => {
         setFieldValue(name, value);
         suggested.current.set(name, JSON.stringify(value));
         setCandidates((current) => {
@@ -510,7 +546,7 @@ export function useEditor({
      * Descarta sugerencia sin aplicarla; solo la quita de la UI (`candidates`).
      * No modifica el valor del campo en el borrador.
      */
-    const discardSuggestion = useCallback((name: 'date' | 'types' | 'doctor') => {
+    const discardSuggestion = useCallback((name: SuggestionField) => {
         setCandidates((current) => {
             const next = {...current};
             delete next[name];
@@ -565,12 +601,14 @@ export function useEditor({
             printed: fields.printed,
             file: selectedReport ?? undefined,
             removeReport: fields.removeReport,
-            id: isLocalDemo.value ? currentStudy?.id : undefined,
+            id: isLocalDemo.value ? (currentStudy?.id || undefined) : undefined,
             driveFileId: currentStudy?.driveFileId || undefined,
             revision: currentStudy?.revision || undefined,
             operationId: fields.operationId,
             documentIds: fields.documentIds,
             intakeSourceId: currentStudy?.intakeSourceId,
+            sourceAppointmentId: currentStudy?.sourceAppointmentId,
+            sourceOrderId: currentStudy?.sourceOrderId,
         });
     }, [checkingReport, draft, onSave]);
 
@@ -612,6 +650,7 @@ export function useEditor({
         operationError,
         setOperationError,
         handleReportChange,
+        handlePhotoPages,
         handleFileDrop,
         handleTypeChange,
         createOperation,

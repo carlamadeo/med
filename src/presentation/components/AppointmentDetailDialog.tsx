@@ -1,8 +1,10 @@
 import {useEffect, useRef} from 'preact/hooks';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
+import {findOrderStudy} from '@domain/medical-orders';
 import {formatStudyDate} from '@domain/library';
 import type {Appointment} from '@domain/models';
-import {setEditingAppointment, setEditingConsultation, studies} from '../state/store';
+import {setEditingAppointment, setEditingConsultation, studies, visibleStudies} from '../state/store';
+import {preferences} from '../state/preferencesStore';
 import {useFocusTrap} from '../utils/focusTrap';
 import {AppointmentAttachmentDownload} from './AppointmentAttachmentDownload';
 
@@ -12,30 +14,41 @@ export const appointmentStatusLabels = {
 
 export const appointmentCoverageLabels = {all: 'Total', partial: 'Parcial', none: 'Sin cobertura'};
 
-interface Props {
-    appointment: Appointment;
-    returnFocus: HTMLButtonElement;
-    message: string;
-    onClose: () => void;
-    onDelete: (appointment: Appointment) => void;
+export interface OrderResultRequest {
+    sourceAppointmentId: string;
+    sourceOrderId: string;
+    doctor?: string;
+    specialty?: string;
+    orderName?: string;
 }
 
-export function AppointmentDetailDialog({appointment, returnFocus, message, onClose, onDelete}: Props) {
+interface Props {
+    appointment: Appointment;
+    returnFocusId: string;
+    message: string;
+    onClose: () => void;
+    onDelete?: (appointment: Appointment) => void;
+    onLoadOrderResult?: (order: OrderResultRequest) => void;
+}
+
+export function AppointmentDetailDialog({appointment, returnFocusId, message, onClose, onDelete, onLoadOrderResult}: Props) {
+    const {consultationMode} = preferences.value;
+    const notes = consultationMode ? '' : appointment.notes?.trim();
     const dialog = useRef<HTMLDialogElement>(null);
     const status = appointmentStatus(appointment, new Date());
     const files = appointmentAttachments(appointment);
     const linkedStudies = appointment.studyIds?.map(id => studies.value.find(study => study.id === id)?.title ?? 'Estudio no disponible');
     const editable = !appointment.syncStatus;
-    const hasConsultation = status === 'completed' || Boolean(appointment.notes?.trim() || files.length);
+    const hasConsultation = status === 'completed' || Boolean(notes || files.length);
 
     useEffect(() => {
         const element = dialog.current;
         element?.showModal();
         return () => {
             element?.close();
-            returnFocus.focus();
+            document.getElementById(returnFocusId)?.focus();
         };
-    }, [returnFocus]);
+    }, [returnFocusId]);
     useFocusTrap(dialog);
 
     return (
@@ -59,8 +72,8 @@ export function AppointmentDetailDialog({appointment, returnFocus, message, onCl
                 <div><dt>Estado</dt><dd>{appointmentStatusLabels[status]}</dd></div>
                 {appointment.specialty && <div><dt>Especialidad</dt><dd>{appointment.specialty}</dd></div>}
                 {appointment.location && <div><dt>Lugar</dt><dd>{appointment.location}</dd></div>}
-                {appointment.reason && <div><dt>Motivo</dt><dd>{appointment.reason}</dd></div>}
-                {appointment.cost !== null && <div><dt>Importe</dt><dd>${appointment.cost.toLocaleString('es-AR', {maximumFractionDigits: 2})}</dd></div>}
+                {!consultationMode && appointment.reason && <div><dt>Motivo</dt><dd>{appointment.reason}</dd></div>}
+                {!consultationMode && appointment.cost !== null && <div><dt>Importe</dt><dd>${appointment.cost.toLocaleString('es-AR', {maximumFractionDigits: 2})}</dd></div>}
                 {appointment.coverage && <div><dt>Cobertura</dt><dd>{appointmentCoverageLabels[appointment.coverage]}</dd></div>}
             </dl>
             {Boolean(linkedStudies?.length) && (
@@ -72,7 +85,7 @@ export function AppointmentDetailDialog({appointment, returnFocus, message, onCl
             {hasConsultation && (
                 <section className="appointment-detail-section" aria-labelledby="appointment-detail-consultation">
                     <h3 id="appointment-detail-consultation">Consulta</h3>
-                    {appointment.notes?.trim() && <p className="appointment-detail-notes">{appointment.notes}</p>}
+                    {notes && <p className="appointment-detail-notes">{appointment.notes}</p>}
                     {(['prescription', 'order'] as const).map(category => {
                         const group = files.filter(file => file.category === category);
                         if (!group.length) return null;
@@ -80,14 +93,48 @@ export function AppointmentDetailDialog({appointment, returnFocus, message, onCl
                         return (
                             <section key={category} aria-label={label} className="appointment-attachment-group">
                                 <h4>{label}</h4>
-                                {group.map(file => <AppointmentAttachmentDownload key={file.id} appointment={appointment} attachment={file}/>)}
+                                {group.map(file => {
+                                    const fulfilledStudy = category === 'order'
+                                        ? findOrderStudy(visibleStudies.value, appointment.id, file.id)
+                                        : undefined;
+                                    return (
+                                        <div key={file.id} className="appointment-order-row">
+                                            <AppointmentAttachmentDownload appointment={appointment} attachment={file}/>
+                                            {category === 'order' && (
+                                                fulfilledStudy ? (
+                                                    <span className="status-pill" data-tone="success">
+                                                        Resultado: {fulfilledStudy.title}
+                                                    </span>
+                                                ) : editable && onLoadOrderResult ? (
+                                                    <button
+                                                        type="button"
+                                                        className="button secondary button-sm"
+                                                        aria-label={`Cargar resultado de ${file.name}`}
+                                                        onClick={() => {
+                                                            onClose();
+                                                            onLoadOrderResult({
+                                                                sourceAppointmentId: appointment.id,
+                                                                sourceOrderId: file.id,
+                                                                doctor: appointment.professional,
+                                                                specialty: appointment.specialty,
+                                                                orderName: file.name,
+                                                            });
+                                                        }}
+                                                    >
+                                                        Cargar resultado
+                                                    </button>
+                                                ) : null
+                                            )}
+                                        </div>
+                                    );
+                                })}
                             </section>
                         );
                     })}
-                    {!appointment.notes?.trim() && !files.length && <p>Sin notas ni archivos adjuntos.</p>}
+                    {!notes && !files.length && <p>{consultationMode ? 'Sin archivos adjuntos.' : 'Sin notas ni archivos adjuntos.'}</p>}
                 </section>
             )}
-            {editable && (
+            {editable && onDelete && (
                 <div className="dialog-actions">
                     <button type="button" className="button ghost appointment-delete" onClick={() => onDelete(appointment)}>
                         Eliminar

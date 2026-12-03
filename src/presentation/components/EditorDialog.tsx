@@ -50,10 +50,11 @@ import {
     COMMON_SPECIALTIES, doctorNames, formatStudyDate, hasStudyAttachment, normalizeDoctorName,
     portalNames, specialtyNames, studyAttachmentName, studyTypeNames,
 } from '@domain/library';
-import {compareOptionLabels, todayLocal} from '@domain/utils';
+import {compareOptionLabels, normalize, todayLocal} from '@domain/utils';
 import {AutocompleteTextField} from './AutocompleteTextField';
 import {OperationContactFields} from './OperationContactFields';
 import {MultiSelectCombobox} from './MultiSelectCombobox';
+import {PhotoPagesPicker} from './PhotoPagesPicker';
 import {useEffect, useState} from 'preact/hooks';
 import {
     appointments,
@@ -106,7 +107,7 @@ export function EditorDialog({
                                  onReconnect,
                              }: EditorDialogProps) {
     const study = editingStudy.value;
-    const isEdit = !!study;
+    const isEdit = Boolean(study && (study.driveFileId || study.id));
     const currentReportName = study && hasStudyAttachment(study) && !study.pendingAttachment ? studyAttachmentName(study) : '';
     const relatedGroups = study ? study.types.map((type) => ({
         type,
@@ -115,6 +116,7 @@ export function EditorDialog({
     })).filter((group) => group.items.length > 0) : [];
 
     const [isDragging, setIsDragging] = useState(false);
+    const [docQuery, setDocQuery] = useState('');
 
     const {
         dialogRef,
@@ -146,12 +148,15 @@ export function EditorDialog({
         candidates,
         operationId,
         setOperationId,
+        documentIds,
+        setDocumentIds,
         creatingOperation,
         setCreatingOperation,
         operationBusy,
         operationError,
         setOperationError,
         handleReportChange,
+        handlePhotoPages,
         handleFileDrop,
         createOperation,
         handleClose,
@@ -195,7 +200,7 @@ export function EditorDialog({
     useFocusTrap(dialogRef, isEditorOpen.value);
 
     const applyAllSuggestions = () => {
-        for (const name of ['date', 'types', 'doctor'] as const) {
+        for (const name of ['date', 'types', 'doctor', 'portal'] as const) {
             const val = candidates[name];
             if (val) applySuggestion(name, val);
         }
@@ -220,7 +225,11 @@ export function EditorDialog({
                             <div>
                                 <p className="eyebrow">Biblioteca</p>
                                 <h2 id="editor-title">{isEdit ? 'Editar estudio' : 'Agregar estudio'}</h2>
-                                <p>Adjuntá un informe para recibir sugerencias o completá los datos a mano.</p>
+                                <p>
+                                    {study?.sourceAppointmentId
+                                        ? 'Cargando el resultado vinculado a una orden médica.'
+                                        : 'Adjuntá un informe para recibir sugerencias o completá los datos a mano.'}
+                                </p>
                             </div>
                             <button
                                 type="button"
@@ -296,6 +305,10 @@ export function EditorDialog({
                                 </label>
                             </div>
 
+                            {isEditorOpen.value && !sessionLost &&
+                                <PhotoPagesPicker key={study?.id ?? 'new'} disabled={checkingReport}
+                                                  onCreate={handlePhotoPages}/>}
+
                             {selectedReport && (
                                 <div id="selected-report" className="selected-report-card">
                                     <div className="report-preview-box">
@@ -327,9 +340,8 @@ export function EditorDialog({
                                     </button>
                                 </div>
                             )}
-                            <p id="detection" className="hint" role="status" data-state="">Buscamos la fecha, los tipos
-                                y el
-                                médico en el informe.</p>
+                            <p id="detection" className="hint" role="status" data-state="">Buscamos fecha, tipos,
+                                profesional e institución en el informe.</p>
                             {Object.keys(candidates).length > 0 && (
                                 <section id="extraction-suggestions" className="extraction-suggestions"
                                          aria-label="Sugerencias de lectura">
@@ -352,13 +364,14 @@ export function EditorDialog({
                                     </div>
                                     <p className="hint">Estas sugerencias no se guardan hasta que las aceptes.</p>
                                     <div className="suggestions-grid">
-                                        {(['date', 'types', 'doctor'] as const).map((name) => {
+                                        {(['date', 'types', 'doctor', 'portal'] as const).map((name) => {
                                             const value = candidates[name];
                                             if (!value) return null;
                                             const label = {
                                                 date: 'Fecha',
                                                 types: 'Tipos',
-                                                doctor: 'Médico'
+                                                doctor: 'Médico',
+                                                portal: 'Institución'
                                             }[name];
                                             return (
                                                 <div key={name} className="suggestion-chip">
@@ -494,6 +507,11 @@ export function EditorDialog({
                                     label="Médico o profesional"
                                     value={doctor}
                                     onChange={setDoctor}
+                                    onSelect={option => {
+                                        const key = normalizeDoctorName(option.value);
+                                        const registered = visibleDoctors.value.find(item => normalizeDoctorName(item.name) === key);
+                                        if (!specialty && registered?.specialty) setSpecialty(registered.specialty);
+                                    }}
                                     options={availableDoctors}
                                     placeholder="Ej. Dra. Ana Pérez"
                                     listId="doctor-options"
@@ -568,6 +586,63 @@ export function EditorDialog({
                                                     onClick={() => void createOperation()}>{operationBusy ? 'Guardando…' : 'Guardar operación'}</button>
                                         </div>
                                     </fieldset>}
+                            </details>
+
+                            <details className="editor-advanced">
+                                <summary>
+                                    Vincular documentos de otros estudios
+                                    {documentIds.length > 0 && ` (${documentIds.length})`}
+                                </summary>
+                                {(() => {
+                                    const linkableDocs = studies.value
+                                        .filter((item) => item.id !== study?.id && hasStudyAttachment(item) && !item.pendingAttachment)
+                                        .sort((a, b) => b.date.localeCompare(a.date));
+                                    const q = normalize(docQuery);
+                                    const filteredDocs = q
+                                        ? linkableDocs.filter((item) =>
+                                            normalize(`${item.title} ${item.reportName} ${item.doctor} ${item.portal} ${item.date}`).includes(q))
+                                        : linkableDocs;
+                                    if (linkableDocs.length === 0) {
+                                        return <p className="hint">Todavía no hay otros estudios con archivo adjunto para vincular.</p>;
+                                    }
+                                    return (
+                                        <div className="event-related-panel">
+                                            <input
+                                                type="search"
+                                                aria-label="Buscar documentos de otros estudios"
+                                                placeholder="Buscar por nombre, profesional o fecha…"
+                                                value={docQuery}
+                                                onInput={(e) => setDocQuery(e.currentTarget.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') e.preventDefault();
+                                                }}
+                                            />
+                                            {filteredDocs.length > 0 ? (
+                                                <div className="event-related-options">
+                                                    {filteredDocs.map((doc) => (
+                                                        <label key={doc.id}>
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={documentIds.includes(doc.id)}
+                                                                onChange={(e) => {
+                                                                    const checked = e.currentTarget.checked;
+                                                                    setDocumentIds((prev) =>
+                                                                        checked
+                                                                            ? (prev.includes(doc.id) ? prev : [...prev, doc.id])
+                                                                            : prev.filter((id) => id !== doc.id),
+                                                                    );
+                                                                }}
+                                                            />
+                                                            <span>{doc.title} · {formatStudyDate(doc.date)}</span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <p className="event-related-empty" role="status">Sin coincidencias</p>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
                             </details>
                         </div>
 
