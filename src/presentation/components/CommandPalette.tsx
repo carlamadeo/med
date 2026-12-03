@@ -57,10 +57,15 @@ export function CommandPalette({open, onClose, onOpenStudy, onOpenAppointment, c
             if (!dialog.open) dialog.showModal();
             setQuery('');
             setActive(0);
-            requestAnimationFrame(() => inputRef.current?.focus());
-        } else if (dialog.open) {
-            dialog.close();
+            const frame = requestAnimationFrame(() => {
+                if (dialog.open) inputRef.current?.focus();
+            });
+            return () => cancelAnimationFrame(frame);
         }
+        if (dialog.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+        }
+        if (dialog.open) dialog.close();
     }, [open]);
 
     useEffect(() => {
@@ -85,7 +90,11 @@ export function CommandPalette({open, onClose, onOpenStudy, onOpenAppointment, c
     });
 
     const close = () => {
-        if (dialogRef.current?.open) dialogRef.current.close();
+        const dialog = dialogRef.current;
+        if (dialog?.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+        }
+        if (dialog?.open) dialog.close();
         onClose();
     };
     const go = (view: ViewMode) => () => {

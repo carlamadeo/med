@@ -1362,6 +1362,7 @@ test('elige y guarda una especialidad al editar un estudio anterior', async ({pa
 
 test('filtra Biblioteca por fecha y adjunto y restaura los filtros al volver', async ({page}) => {
     await page.goto('/');
+    await expect(page.locator('#resumen')).toBeVisible();
     await navigateTo(page, 'cronologia');
     await page.getByText('Filtros avanzados', {exact: true}).click();
     await page.getByLabel('Desde', {exact: true}).fill('2026-11-01');
@@ -1398,6 +1399,7 @@ test('navega y agrega un estudio desde la barra inferior móvil', async ({page})
 
 test('guarda preferencias y usa la vista inicial elegida en una nueva carga', async ({page}) => {
     await page.goto('/');
+    await expect(page.locator('#resumen')).toBeVisible();
     const menu = page.getByRole('button', {name: 'Abrir menú'});
     if (await menu.isVisible()) await menu.click();
     await page.getByRole('button', {name: 'Preferencias', exact: true}).click();

@@ -71,6 +71,9 @@ export function trapFocus(container: HTMLElement): () => void {
         container.removeEventListener('focusin', handleFocusIn);
         // Restore focus to previously focused element
         previouslyFocused?.focus?.();
+        if (container.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+        }
     };
 }
 
