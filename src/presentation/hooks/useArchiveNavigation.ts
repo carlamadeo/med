@@ -10,7 +10,7 @@ import {
 
 const archiveViews: Record<ViewMode, true> = {
     resumen: true, cronologia: true, categoria: true, portales: true, medicos: true,
-    operaciones: true, episodios: true, turnos: true, intake: true, perfil: true, historia: true,
+    operaciones: true, episodios: true, turnos: true, intake: true, perfil: true, historia: true, laboratorio: true,
 };
 const sortOrders: Record<StudySortOrder, true> = {
     'date-desc': true, 'date-asc': true, title: true, 'title-desc': true,

@@ -22,6 +22,7 @@ const titles: Record<ViewMode, string> = {
     intake: 'Bandeja de entrada',
     perfil: 'Ficha médica',
     historia: 'Historia clínica',
+    laboratorio: 'Laboratorio',
 };
 
 export function LibraryIntro({onAddStudy, onImport, isSignedIn, isLocalDemo, typesReady, view}: LibraryIntroProps) {

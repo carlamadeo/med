@@ -50,6 +50,7 @@ const labels: Record<ViewMode, string> = {
     intake: 'Bandeja de entrada',
     perfil: 'Ficha médica',
     historia: 'Historia clínica',
+    laboratorio: 'Laboratorio',
 };
 
 export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAddStudy, children}: AppShellProps) {

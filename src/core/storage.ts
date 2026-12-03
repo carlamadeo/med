@@ -1,5 +1,5 @@
 import {openDB, type DBSchema, type IDBPDatabase} from 'idb';
-import type {PrintedCopies} from '@domain/models';
+import type {Biomarker, PrintedCopies} from '@domain/models';
 
 interface MisEstudiosDB extends DBSchema {
     studies: { key: string; value: StudyRecord; indexes: { 'by-date': string; 'by-type': string } };
@@ -32,6 +32,7 @@ interface StudyRecord {
     intakeSourceId?: string;
     sourceAppointmentId?: string;
     sourceOrderId?: string;
+    biomarkers?: Biomarker[];
     createdAt: number;
     updatedAt: number;
 }
