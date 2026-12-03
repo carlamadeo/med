@@ -3,6 +3,7 @@ import type {Appointment, Study, ViewMode} from '@domain/models';
 import {normalizeSearch, searchArchive} from '@domain/search';
 import {
     portals,
+    setBackupRestoreOpen,
     setExporting,
     resetLibraryFilters,
     libraryQuery,
@@ -106,6 +107,12 @@ export function CommandPalette({open, onClose, onOpenStudy, onOpenAppointment, c
             }
         },
         {
+            id: 'action-restore-backup', label: 'Restaurar backup (.zip)', icon: 'i-upload', run: () => {
+                setBackupRestoreOpen(true);
+                close();
+            }
+        },
+        {
             id: 'action-recover', label: 'Recuperar informe', icon: 'i-restore', run: () => {
                 setRecoveringStudyId('recovery');
                 close();
@@ -118,6 +125,7 @@ export function CommandPalette({open, onClose, onOpenStudy, onOpenAppointment, c
         {id: 'action-operations', label: 'Ir a operaciones', icon: 'i-scissors', run: go('operaciones')},
         {id: 'action-turnos', label: 'Ir a turnos, consultas y recetas', icon: 'i-calendar', run: go('turnos')},
         {id: 'action-episodes', label: 'Ir a episodios', icon: 'i-activity', run: go('episodios')},
+        {id: 'action-laboratorio', label: 'Ir a laboratorio', icon: 'i-trend', run: go('laboratorio')},
         {id: 'action-historia', label: 'Ir a la historia clínica', icon: 'i-layers', run: go('historia')},
         {id: 'action-perfil', label: 'Ir a la ficha médica', icon: 'i-clipboard', run: go('perfil')},
         {id: 'action-intake', label: 'Ir a bandeja de entrada', icon: 'i-scan', run: go('intake')},

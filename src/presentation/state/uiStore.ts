@@ -37,6 +37,7 @@ type AppointmentEditor =
 export const appointmentEditor = signal<AppointmentEditor | null>(null);
 export const newEpisodeRequested = signal(false);
 export const isFolderPickerOpen = signal(false);
+export const isBackupRestoreOpen = signal(false);
 
 export const offline = signal(!navigator.onLine);
 export const directoryWarning = signal(false);
@@ -130,4 +131,8 @@ export function closeAppointmentEditor(): void {
 
 export function setFolderPickerOpen(open: boolean): void {
     isFolderPickerOpen.value = open;
+}
+
+export function setBackupRestoreOpen(open: boolean): void {
+    isBackupRestoreOpen.value = open;
 }

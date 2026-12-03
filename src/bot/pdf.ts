@@ -10,7 +10,25 @@ const resolve = createRequire(import.meta.url).resolve;
 const pdfAssets = new URL('../../', import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs'));
 
 export async function readReport(file: File): Promise<ExtractedFields> {
-    if (await validateDocument(file) !== 'application/pdf') throw new Error('El adjunto tiene que ser un PDF.');
+    const type = await validateDocument(file);
+    if (type === 'image/jpeg' || type === 'image/png') {
+        const {createWorker} = await import('tesseract.js');
+        const langPath = join(dirname(resolve('@tesseract.js-data/spa')), '4.0.0');
+        const worker = await createWorker('spa', 1, {
+            langPath, cacheMethod: 'none', errorHandler: () => {
+                // Tesseract rejects the OCR job separately. Avoid throwing from its message handler.
+            }
+        });
+        try {
+            const {data} = await worker.recognize(Buffer.from(await file.arrayBuffer()));
+            return extractFields(data.text);
+        } catch {
+            return {};
+        } finally {
+            await worker.terminate();
+        }
+    }
+    if (type !== 'application/pdf') throw new Error('El adjunto tiene que ser un PDF o una imagen JPG/PNG.');
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const asset = (path: string) => fileURLToPath(new URL(path, pdfAssets));
     const loading = pdfjs.getDocument({

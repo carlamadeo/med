@@ -1,6 +1,7 @@
 import {useRef, useState} from 'preact/hooks';
 import {upcomingAppointment} from '@domain/summary';
 import {currentMedications} from '@domain/health-profile';
+import {preventiveStatus} from '@domain/health-tracking';
 import {pendingMedicalOrders} from '@domain/medical-orders';
 import {computeEpisodesAggregate, formatMonth} from '@domain/episodes-aggregate';
 import {formatStudyDate, sortStudies} from '@domain/library';
@@ -164,6 +165,10 @@ export function Resumen({
     const pendingOrders = pendingMedicalOrders(appointments, studies);
     const ordersPast30Days = pendingOrders.filter(order => order.urgency === '30-days').length;
     const ordersPast60Days = pendingOrders.filter(order => order.urgency === '60-days').length;
+    const preventiveAlerts = (visibleHealthProfile.value?.preventiveChecks ?? [])
+        .map(check => ({check, state: preventiveStatus(check, studies)}))
+        .filter(item => item.state.status === 'overdue' || item.state.status === 'upcoming');
+    const overduePreventives = preventiveAlerts.filter(item => item.state.status === 'overdue').length;
     const topActiveSymptoms = getTopSymptomsActive(episodes);
     const recentOp = getRecentOperation(operations);
     const appointmentsThisMonth = getAppointmentsThisMonth(appointments);
@@ -508,6 +513,19 @@ export function Resumen({
                                     </span>
                                 </button>
                             )}
+                            {preventiveAlerts.length > 0 && (
+                                <button type="button" className="insight-item insight-button"
+                                        onClick={() => navigateTo('perfil')}>
+                                    <svg className="icon insight-icon" aria-hidden="true">
+                                        <use href="#i-alert"/>
+                                    </svg>
+                                    <span>
+                                        {preventiveAlerts.length === 1
+                                            ? `Control preventivo ${overduePreventives ? 'vencido' : 'próximo'}: ${preventiveAlerts[0]!.check.name}`
+                                            : `${preventiveAlerts.length} controles preventivos ${overduePreventives ? 'vencidos o próximos' : 'próximos'}`}
+                                    </span>
+                                </button>
+                            )}
                             {appointmentsThisMonth > 0 && (
                                 <button type="button" className="insight-item insight-button"
                                         onClick={() => navigateTo('turnos')}>
@@ -535,7 +553,7 @@ export function Resumen({
                                     <span>Última operación: {recentOp.name} ({formatMonth(recentOp.date!.slice(0, 7))})</span>
                                 </button>
                             )}
-                            {activeEpisodes.length === 0 && currentMeds.length === 0 && appointmentsThisMonth === 0 && pendingOrders.length === 0 && (
+                            {activeEpisodes.length === 0 && currentMeds.length === 0 && appointmentsThisMonth === 0 && pendingOrders.length === 0 && preventiveAlerts.length === 0 && (
                                 <div className="insight-item">
                                     <svg className="icon insight-icon" aria-hidden="true">
                                         <use href="#i-check"/>

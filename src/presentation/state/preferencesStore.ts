@@ -21,6 +21,7 @@ export const INITIAL_VIEW_OPTIONS: ReadonlyArray<{value: ViewMode; label: string
     {value: 'historia', label: 'Historia clínica'},
     {value: 'turnos', label: 'Turnos y consultas'},
     {value: 'episodios', label: 'Episodios'},
+    {value: 'laboratorio', label: 'Laboratorio'},
     {value: 'perfil', label: 'Ficha médica'},
     {value: 'portales', label: 'Portales e instituciones'},
     {value: 'medicos', label: 'Médicos'},

@@ -263,3 +263,69 @@ it('separates upcoming/overdue appointments above descending consultation histor
     expect(historyCards[0]?.textContent).toContain('Dra. Reciente');
     expect(historyCards[1]?.textContent).toContain('Dr. Antiguo');
 });
+
+it('saves reimbursement tracking, shows annual expenses, and preserves it in consultation mode', async () => {
+    await mountPage();
+    act(() => $('#nav-turnos').click());
+    act(() => $('.appointments-head button').click());
+    const form = document.querySelector<HTMLFormElement>('#appointment-form')!;
+    (form.elements.namedItem('date') as HTMLInputElement).value = '2026-04-10';
+    (form.elements.namedItem('time') as HTMLInputElement).value = '10:00';
+    const professionalInput = form.elements.namedItem('professional') as HTMLInputElement;
+    await act(() => {
+        professionalInput.value = 'Dr. Gastos';
+        professionalInput.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    (form.elements.namedItem('cost') as HTMLInputElement).value = '10000';
+    const reimbursementSelect = form.elements.namedItem('reimbursementStatus') as HTMLSelectElement;
+    await act(() => {
+        reimbursementSelect.value = 'paid';
+        reimbursementSelect.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    const reimbursedInput = form.elements.namedItem('reimbursedAmount') as HTMLInputElement;
+    reimbursedInput.value = '6500';
+    await act(async () => {
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    });
+
+    await vi.waitFor(() => {
+        expect($('.appointments').textContent).toContain('Dr. Gastos');
+    });
+    expect($('.appointments').textContent).toContain('Reintegro: Cobrado ($6.500)');
+
+    // Complete the consultation so it counts toward annual expenses.
+    await act(() => $<HTMLButtonElement>('.appointment-register-btn').click());
+    const consultationForm = document.querySelector<HTMLFormElement>('#appointment-form')!;
+    await act(async () => {
+        consultationForm.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    });
+
+    await vi.waitFor(() => {
+        expect($('.appointments').textContent).toContain('Resumen anual de gastos médicos');
+    });
+    expect($('.annual-expenses').textContent).toContain('10.000');
+    expect($('.annual-expenses').textContent).toContain('6.500');
+    expect($('.annual-expenses').textContent).toContain('3.500');
+
+    await act(() => setPreferences({...preferences.value, consultationMode: true}));
+    act(() => $<HTMLButtonElement>('.appointment-card-detail').click());
+    const editBtn = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(b => b.textContent === 'Editar datos del turno')!;
+    act(() => editBtn.click());
+    const editForm = document.querySelector<HTMLFormElement>('#appointment-form')!;
+    const editProfessional = editForm.elements.namedItem('professional') as HTMLInputElement;
+    await act(() => {
+        editProfessional.value = 'Dr. Gastos Modo Consulta';
+        editProfessional.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await act(async () => {
+        editForm.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    });
+
+    await act(() => setPreferences({...preferences.value, consultationMode: false}));
+    await vi.waitFor(() => {
+        expect($('.appointments').textContent).toContain('Dr. Gastos Modo Consulta');
+    });
+    const saved = appointments.value.find(item => item.professional === 'Dr. Gastos Modo Consulta');
+    expect(saved?.reimbursementStatus).toBe('paid');
+    expect(saved?.reimbursedAmount).toBe(6500);
+});

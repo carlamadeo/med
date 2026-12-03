@@ -77,7 +77,7 @@ export function StudyBatchDialog({selected, onClose, onSaved}: StudyBatchDialogP
     }
 
     return (
-        <dialog ref={dialog} className="dialog" aria-labelledby="study-batch-title"
+        <dialog ref={dialog} className="dialog study-batch-dialog" aria-labelledby="study-batch-title"
                 onCancel={event => {
                     event.preventDefault();
                     if (!busy) onClose();
@@ -91,28 +91,37 @@ export function StudyBatchDialog({selected, onClose, onSaved}: StudyBatchDialogP
                         <h2 id="study-batch-title">Editar seleccionados</h2>
                         <p>Aplicá el mismo cambio a {items.length} {items.length === 1 ? 'estudio' : 'estudios'}.</p>
                     </div>
+                    <button className="icon-button" type="button" aria-label="Cerrar" disabled={busy} onClick={onClose}>
+                        <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
+                    </button>
                 </div>
                 <fieldset disabled={busy}>
                     <label className="field">Campo para editar
-                        <select value={field} onChange={event => {
-                            setField(event.currentTarget.value as Field);
-                            setValue('');
-                            setTypes([]);
-                        }}>
-                            {Object.entries(fields).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                        </select>
+                        <span className="select-control">
+                            <select value={field} onChange={event => {
+                                setField(event.currentTarget.value as Field);
+                                setValue('');
+                                setTypes([]);
+                            }}>
+                                {Object.entries(fields).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                            </select>
+                            <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                        </span>
                     </label>
                     {field === 'types' ? (
                         <MultiSelectCombobox options={studyTypeNames(catalogTypes, visibleStudies.value)} value={types}
                                              onChange={setTypes} label="Reemplazar tipos" allowCreate required/>
                     ) : field === 'operationId' ? (
                         <label className="field">Operación
-                            <select value={value} onChange={event => setValue(event.currentTarget.value)}>
-                                <option value="">Sin operación</option>
-                                {visibleOperations.value.filter(operation => !operation.syncStatus).map(operation =>
-                                    <option key={operation.id} value={operation.id}>{operation.name}</option>,
-                                )}
-                            </select>
+                            <span className="select-control">
+                                <select value={value} onChange={event => setValue(event.currentTarget.value)}>
+                                    <option value="">Sin operación</option>
+                                    {visibleOperations.value.filter(operation => !operation.syncStatus).map(operation =>
+                                        <option key={operation.id} value={operation.id}>{operation.name}</option>,
+                                    )}
+                                </select>
+                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                            </span>
                         </label>
                     ) : (
                         <AutocompleteTextField key={field} name="batch-value" label={fields[field]}

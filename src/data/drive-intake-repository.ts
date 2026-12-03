@@ -2,6 +2,9 @@ import {storage} from '@core/storage';
 import {CONFIG} from '@core/config';
 import type {DriveClient, DriveFileResponse} from './drive-api';
 import type {IntakeCandidate} from '@domain/repository';
+import {validateDocument} from './pdf-analysis';
+
+const INTAKE_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 
 export class DriveIntakeRepository {
     constructor(private client: DriveClient) {
@@ -22,7 +25,7 @@ export class DriveIntakeRepository {
         const owner = await this.client.cacheOwner();
         const candidates: IntakeCandidate[] = [];
         let pageToken = '';
-        const query = `'${folderId}' in parents and mimeType = 'application/pdf' and trashed = false`;
+        const query = `'${folderId}' in parents and (mimeType = 'application/pdf' or mimeType = 'image/jpeg' or mimeType = 'image/png') and trashed = false`;
         do {
             const response = await this.client.request(
                 this.client.url('https://www.googleapis.com/drive/v3/', 'files', {
@@ -35,7 +38,7 @@ export class DriveIntakeRepository {
             ).then((r) => r.json() as Promise<DriveFileResponse>);
 
             const files = (response.files ?? []).filter(file =>
-                file.mimeType === 'application/pdf' && file.appProperties?.misEstudios !== CONFIG.DRIVE_APP_PROPERTIES.STUDY,
+                INTAKE_MIMES.has(file.mimeType) && file.appProperties?.misEstudios !== CONFIG.DRIVE_APP_PROPERTIES.STUDY,
             );
             candidates.push(...files.map((f) => this.parseCandidate(f)));
             pageToken = response.nextPageToken ?? '';
@@ -52,12 +55,15 @@ export class DriveIntakeRepository {
         return candidates;
     }
 
-    async getPdfFile(fileId: string, name = 'informe.pdf'): Promise<File> {
+    async getPdfFile(fileId: string, name = 'informe.pdf', expectedMime = 'application/pdf'): Promise<File> {
         const response = await this.client.request(
             this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(fileId)}`, {alt: 'media'})
         );
         const blob = await response.blob();
-        return new File([blob], name, {type: 'application/pdf'});
+        const initialType = blob.type.split(';')[0] || expectedMime;
+        const raw = new File([blob], name, {type: INTAKE_MIMES.has(initialType) ? initialType : expectedMime});
+        const validated = await validateDocument(raw);
+        return raw.type === validated ? raw : new File([raw], raw.name, {type: validated});
     }
 }
 

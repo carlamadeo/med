@@ -415,3 +415,389 @@
 #episode-form > fieldset > .event-related + .event-related {
     margin-top: var(--space-2);
 }
+
+/* Controles preventivos */
+.preventive-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border);
+}
+
+.preventive-row:first-of-type {
+    border-top: 0;
+}
+
+.preventive-interval {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+.preventive-interval input {
+    width: 4.75rem;
+}
+
+.preventive-status {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+/* Biomarcadores y Laboratorio */
+.biomarker-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block: var(--space-2);
+}
+
+.biomarker-row input {
+    min-width: 0;
+}
+
+.study-detail-biomarkers {
+    display: grid;
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+}
+
+.laboratory {
+    display: grid;
+    gap: var(--space-6);
+    min-width: 0;
+}
+
+.laboratory-head,
+.annual-expenses-head,
+.laboratory-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.laboratory-head h2 {
+    font-size: clamp(1.625rem, 2.8vw, 2rem);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
+
+.laboratory-desc {
+    margin-top: var(--space-2);
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+}
+
+.laboratory-search {
+    position: relative;
+    display: block;
+    max-width: 24rem;
+}
+
+.laboratory-search .icon {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: var(--space-3);
+    width: 1rem;
+    height: 1rem;
+    color: var(--color-text-tertiary);
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.laboratory-search input {
+    width: 100%;
+    padding-inline-start: 2.25rem;
+}
+
+.laboratory-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.laboratory-card {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    overflow-wrap: anywhere;
+}
+
+.laboratory-card h3 {
+    font-size: var(--text-lg);
+}
+
+.laboratory-latest {
+    margin-top: var(--space-1);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+}
+
+.laboratory-points {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-2);
+    list-style: none;
+    font-size: var(--text-xs);
+}
+
+.laboratory-points li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.laboratory-empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: 2.5rem 1.5rem;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    text-align: center;
+}
+
+.laboratory-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--radius-lg);
+    background: var(--color-brand-light);
+    color: var(--color-brand);
+}
+
+/* Resumen anual de gastos */
+.annual-expenses {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+}
+
+.annual-expenses-year {
+    min-width: 6.5rem;
+}
+
+.annual-expenses-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--space-3);
+    margin: 0;
+}
+
+.annual-expenses-grid dt {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+}
+
+.annual-expenses-grid dd {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Visor integrado y vista dividida */
+.document-viewer-dialog {
+    width: min(64rem, calc(100vw - 1.5rem));
+    max-width: none;
+}
+
+.document-viewer-body {
+    margin-top: var(--space-3);
+    min-height: 16rem;
+}
+
+.doc-preview {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.doc-preview-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-hover);
+}
+
+.doc-preview-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.doc-preview-status,
+.doc-preview-loading {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.doc-preview-stage {
+    display: grid;
+    place-items: start center;
+    max-height: 60vh;
+    overflow: auto;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-2);
+}
+
+.doc-preview-image {
+    max-width: none;
+    height: auto;
+    border-radius: var(--radius-sm);
+    background: white;
+    transform-origin: center center;
+}
+
+.selected-report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.dialog.editor .editor-workspace {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.editor-split-toggle,
+.editor-split-preview,
+.import-split-toggle,
+.study-import-split-preview {
+    display: none;
+}
+
+@media (min-width: 960px) {
+    .editor-split-toggle,
+    .import-split-toggle {
+        display: inline-flex;
+    }
+
+    .dialog.editor[data-split='true'] {
+        width: min(76rem, calc(100vw - 2rem));
+        max-width: none;
+    }
+
+    .dialog.editor[data-split='true'] .editor-workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        gap: var(--space-4);
+        min-height: 0;
+    }
+
+    .dialog.editor[data-split='true'] .editor-split-preview {
+        display: block;
+        min-width: 0;
+        overflow-y: auto;
+        padding-top: var(--space-2);
+    }
+
+    .study-import-dialog[data-split='true'] {
+        width: min(76rem, calc(100vw - 2rem));
+    }
+
+    .study-import-review[data-split='true'] {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+        align-items: start;
+        justify-items: stretch;
+    }
+
+    .study-import-review[data-split='true'] .study-import-split-preview {
+        display: block;
+        min-width: 0;
+    }
+}
+
+.study-import-review-main {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    width: 100%;
+    min-width: 0;
+}
+
+/* Restaurar backup y Google Picker */
+.backup-restore-dialog {
+    width: min(34rem, calc(100vw - 2rem));
+}
+
+.backup-restore-picker {
+    display: grid;
+    gap: var(--space-2);
+    margin-block: var(--space-4);
+}
+
+.backup-restore-summary {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-hover);
+}
+
+.backup-restore-summary ul {
+    margin: 0;
+    padding-inline-start: var(--space-4);
+    font-size: var(--text-sm);
+}
+
+.folder-picker-google {
+    margin-block: var(--space-3);
+}
+
+.intake-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+}
+
+@media (max-width: 720px) {
+    .preventive-row,
+    .biomarker-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+

@@ -92,6 +92,23 @@ describe('health profile repository', () => {
         await expect(driveProfileRepo.save({...baseDraft, birthDate: '2026-13-45'})).rejects.toThrow('fecha de nacimiento');
     });
 
+    it('preserves preventiveChecks when an update omits them', async () => {
+        const created = await driveProfileRepo.save({
+            ...baseDraft,
+            preventiveChecks: [{id: 'chk-1', name: 'Control anual', type: 'Análisis', intervalMonths: 12}],
+        });
+        const updated = await driveProfileRepo.save({
+            id: created.id,
+            revision: created.revision,
+            fullName: 'Ana Actualizada',
+            allergies: created.allergies,
+            chronicConditions: created.chronicConditions,
+            regularMedications: created.regularMedications,
+        });
+        expect(updated.fullName).toBe('Ana Actualizada');
+        expect(updated.preventiveChecks).toEqual([{id: 'chk-1', name: 'Control anual', type: 'Análisis', intervalMonths: 12}]);
+    });
+
     it('queues a profile save offline and shows it as pending', async () => {
         const outbox = new Outbox();
         const owner = await driveAuth.getAccountId();
@@ -151,5 +168,45 @@ describe('HealthProfileView', () => {
         expect(dialog.textContent).toContain('Penicilina, Látex');
         expect(dialog.textContent).toContain('Paracetamol');
         expect(document.querySelector('body > .clinical-summary-print-output')?.textContent).toContain('Ana Prueba');
+    });
+
+    it('adds and persists preventive checks in the local demo', async () => {
+        studies.value = [{
+            id: 'st-lab',
+            driveFileId: 'st-lab',
+            title: 'Hemograma completo',
+            date: new Date().toISOString().slice(0, 10),
+            types: ['Análisis'],
+            doctor: 'Dra. Gómez',
+            specialty: 'Clínica Médica',
+            portal: '',
+            viewer: '',
+            reportName: '',
+            hasPdf: false,
+            driveModifiedTime: '',
+            revision: '1',
+        }];
+        await act(() => render(h(HealthProfileView, {}), root));
+        const addBtn = [...root.querySelectorAll('button')].find(b => b.textContent?.includes('+ Control preventivo'))!;
+        await act(() => addBtn.click());
+        const nameInput = root.querySelector<HTMLInputElement>('input[aria-label="Nombre del control preventivo"]')!;
+        const typeInput = root.querySelector<HTMLInputElement>('input[aria-label="Tipo de estudio del control"]')!;
+        const monthsInput = root.querySelector<HTMLInputElement>('input[aria-label="Frecuencia en meses"]')!;
+        await act(() => {
+            nameInput.value = 'Laboratorio anual';
+            nameInput.dispatchEvent(new Event('input', {bubbles: true}));
+            typeInput.value = 'Análisis';
+            typeInput.dispatchEvent(new Event('input', {bubbles: true}));
+            monthsInput.value = '12';
+            monthsInput.dispatchEvent(new Event('input', {bubbles: true}));
+        });
+        expect(root.textContent).toContain('Al día');
+        const form = root.querySelector<HTMLFormElement>('.health-profile-form')!;
+        await act(async () => {
+            form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        });
+        await vi.waitFor(() => expect(healthProfile.value?.preventiveChecks).toMatchObject([
+            {name: 'Laboratorio anual', type: 'Análisis', intervalMonths: 12},
+        ]));
     });
 });

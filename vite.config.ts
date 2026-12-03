@@ -9,6 +9,7 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 // Same contract as the original scripts/build.mjs and the README: the OAuth client id comes from GOOGLE_CLIENT_ID.
 const CLIENT_ID_PATTERN = /^\d+-[\w-]+\.apps\.googleusercontent\.com$/;
 const clientId = (process.env.GOOGLE_CLIENT_ID ?? process.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
+const apiKey = (process.env.GOOGLE_API_KEY ?? process.env.VITE_GOOGLE_API_KEY ?? '').trim();
 
 /** Publishing without a valid client id would ship an app that can never connect to Drive. */
 function requireClientIdOnCI(): Plugin {
@@ -58,7 +59,7 @@ function offlineShell(): Plugin {
             const publicAssets = ['types.json', 'icon.svg', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
             const assets = ['index.html', ...publicAssets, ...Object.keys(bundle).filter(name => name.startsWith('assets/'))].sort();
             const template = readFileSync(resolve(__dirname, 'src/core/service-worker.template'), 'utf8');
-            const hash = createHash('sha256').update(JSON.stringify(assets)).update(template).update(clientId);
+            const hash = createHash('sha256').update(JSON.stringify(assets)).update(template).update(clientId).update(apiKey);
             for (const path of ['index.html', 'package-lock.json', ...publicAssets.map(name => `public/${name}`)]) {
                 hash.update(readFileSync(resolve(__dirname, path)));
             }
@@ -73,8 +74,8 @@ export default defineConfig({
     // Relative URLs, like the original build, so the app can be hosted from any sub-path (GitHub Pages).
     base: './',
     plugins: [requireClientIdOnCI(), dropGoogleScriptWithoutClientId(), devStyleNonce(), offlineShell()],
-    // Also expose GOOGLE_CLIENT_ID (not just VITE_*) to import.meta.env.
-    envPrefix: ['VITE_', 'GOOGLE_CLIENT_ID'],
+    // Also expose GOOGLE_CLIENT_ID and GOOGLE_API_KEY (not just VITE_*) to import.meta.env.
+    envPrefix: ['VITE_', 'GOOGLE_CLIENT_ID', 'GOOGLE_API_KEY'],
     resolve: {
         alias: {
             '@': resolve(__dirname, 'src'),

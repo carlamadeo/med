@@ -5,6 +5,7 @@ import {formatStudyDate, hasStudyAttachment, reportUrl, studyAttachmentName} fro
 import type {Study} from '@domain/models';
 import {isLocalDemo, isSourceUnavailable, markSourceUnavailable, offline, operations, studies, visibleAppointments} from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
+import {DocumentViewerDialog} from './DocumentViewerDialog';
 
 interface StudyDetailDialogProps {
     study: Study;
@@ -20,6 +21,7 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
     const activeRef = useRef(true);
     const [downloading, setDownloading] = useState(false);
     const [downloadError, setDownloadError] = useState('');
+    const [viewerOpen, setViewerOpen] = useState(false);
     const hasAttachment = hasStudyAttachment(study);
     const attachmentAvailable = Boolean(hasAttachment && study.driveFileId && !isSourceUnavailable(study.driveFileId));
     const viewerAvailable = study.viewer && !isSourceUnavailable(study.viewer);
@@ -102,6 +104,7 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
     useFocusTrap(dialog);
 
     return (
+        <>
         <dialog ref={dialog} className="dialog study-detail-dialog" aria-labelledby="study-detail-title"
                 onCancel={event => {
                     event.preventDefault();
@@ -167,6 +170,19 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
                         : study.viewer ? 'Visor no disponible' : 'Sin enlace al visor'}</li>
                 </ul>
             </section>
+            {study.biomarkers && study.biomarkers.length > 0 && (
+                <section className="study-detail-section" aria-labelledby="study-detail-biomarkers">
+                    <h3 id="study-detail-biomarkers">Resultados de laboratorio</h3>
+                    <ul className="study-detail-biomarkers">
+                        {study.biomarkers.map((item, index) => (
+                            <li key={`${item.indicator}-${index}`}>
+                                <strong>{item.indicator}:</strong> {item.value.toLocaleString('es-AR', {maximumFractionDigits: 4})}{item.unit ? ` ${item.unit}` : ''}
+                                {item.reference ? ` (Ref: ${item.reference})` : ''}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
             {documentIds.length > 0 && (
                 <section className="study-detail-section" aria-labelledby="study-detail-related">
                     <h3 id="study-detail-related">Estudios relacionados</h3>
@@ -210,6 +226,15 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
                 </button>
                 {canDownload && (
                     <button className="button secondary" type="button" disabled={downloading}
+                            onClick={() => setViewerOpen(true)}>
+                        <svg className="icon" aria-hidden="true">
+                            <use href="#i-eye"/>
+                        </svg>
+                        Ver documento
+                    </button>
+                )}
+                {canDownload && (
+                    <button className="button secondary" type="button" disabled={downloading}
                             onClick={() => void handleDownload()}>
                         <svg className="icon" aria-hidden="true">
                             <use href="#i-download"/>
@@ -237,5 +262,10 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
                 </button>
             </div>
         </dialog>
+        {viewerOpen && <DocumentViewerDialog study={study} onClose={() => setViewerOpen(false)} onPrint={onPrint ? item => {
+            close();
+            onPrint(item);
+        } : undefined}/>}
+        </>
     );
 }

@@ -52,6 +52,7 @@ import {
 } from '@domain/library';
 import {compareOptionLabels, normalize, todayLocal} from '@domain/utils';
 import {AutocompleteTextField} from './AutocompleteTextField';
+import {DocumentPreviewPane} from './DocumentPreviewPane';
 import {OperationContactFields} from './OperationContactFields';
 import {MultiSelectCombobox} from './MultiSelectCombobox';
 import {PhotoPagesPicker} from './PhotoPagesPicker';
@@ -117,6 +118,7 @@ export function EditorDialog({
 
     const [isDragging, setIsDragging] = useState(false);
     const [docQuery, setDocQuery] = useState('');
+    const [splitView, setSplitView] = useState(false);
 
     const {
         dialogRef,
@@ -150,6 +152,8 @@ export function EditorDialog({
         setOperationId,
         documentIds,
         setDocumentIds,
+        biomarkers,
+        setBiomarkers,
         creatingOperation,
         setCreatingOperation,
         operationBusy,
@@ -199,6 +203,10 @@ export function EditorDialog({
 
     useFocusTrap(dialogRef, isEditorOpen.value);
 
+    useEffect(() => {
+        if (!selectedReport || !isEditorOpen.value) setSplitView(false);
+    }, [selectedReport, isEditorOpen.value]);
+
     const applyAllSuggestions = () => {
         for (const name of ['date', 'types', 'doctor', 'portal'] as const) {
             const val = candidates[name];
@@ -213,11 +221,13 @@ export function EditorDialog({
             className="dialog editor"
             aria-labelledby={sessionLost ? 'editor-session-title' : 'editor-title'}
             data-busy={busy ? 'true' : 'false'}
+            data-split={splitView && Boolean(selectedReport) ? 'true' : 'false'}
             onCancel={(event) => {
                 if (busy || operationBusy) event.preventDefault();
             }}
         >
             <form ref={formRef} id="editor-form" onSubmit={handleSubmit}>
+                <div className="editor-workspace">
                 <div className="editor-content">
                     <fieldset hidden={sessionLost} disabled={busy || operationBusy || sessionLost}
                               style={{border: 0, padding: 0, margin: 0}}>
@@ -329,15 +339,25 @@ export function EditorDialog({
                                             {checkingReport ? 'Validando archivo' : 'Listo para revisar · todavía sin guardar'}
                                         </p>
                                     </div>
-                                    <button
-                                        type="button"
-                                        className="button quiet"
-                                        data-remove-selected-report
-                                        onClick={resetForm}
-                                        aria-label="Quitar archivo seleccionado"
-                                    >
-                                        Quitar archivo seleccionado
-                                    </button>
+                                    <div className="selected-report-actions">
+                                        <button
+                                            type="button"
+                                            className="button secondary button-sm editor-split-toggle"
+                                            aria-pressed={splitView}
+                                            onClick={() => setSplitView(prev => !prev)}
+                                        >
+                                            {splitView ? 'Ocultar documento' : 'Ver documento al lado'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="button quiet"
+                                            data-remove-selected-report
+                                            onClick={resetForm}
+                                            aria-label="Quitar archivo seleccionado"
+                                        >
+                                            Quitar archivo seleccionado
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                             <p id="detection" className="hint" role="status" data-state="">Buscamos fecha, tipos,
@@ -597,12 +617,24 @@ export function EditorDialog({
                                     const linkableDocs = studies.value
                                         .filter((item) => item.id !== study?.id && hasStudyAttachment(item) && !item.pendingAttachment)
                                         .sort((a, b) => b.date.localeCompare(a.date));
+                                    const availableDocIds = new Set(linkableDocs.map((item) => item.id));
+                                    const missingDocs = documentIds
+                                        .filter((id) => !availableDocIds.has(id))
+                                        .map((id) => ({
+                                            id,
+                                            title: 'Documento asociado no disponible',
+                                            reportName: '',
+                                            doctor: '',
+                                            portal: '',
+                                            date: '',
+                                        }));
+                                    const allDocs = [...linkableDocs, ...missingDocs];
                                     const q = normalize(docQuery);
                                     const filteredDocs = q
-                                        ? linkableDocs.filter((item) =>
+                                        ? allDocs.filter((item) =>
                                             normalize(`${item.title} ${item.reportName} ${item.doctor} ${item.portal} ${item.date}`).includes(q))
-                                        : linkableDocs;
-                                    if (linkableDocs.length === 0) {
+                                        : allDocs;
+                                    if (allDocs.length === 0) {
                                         return <p className="hint">Todavía no hay otros estudios con archivo adjunto para vincular.</p>;
                                     }
                                     return (
@@ -633,7 +665,7 @@ export function EditorDialog({
                                                                     );
                                                                 }}
                                                             />
-                                                            <span>{doc.title} · {formatStudyDate(doc.date)}</span>
+                                                            <span>{doc.date ? `${doc.title} · ${formatStudyDate(doc.date)}` : doc.title}</span>
                                                         </label>
                                                     ))}
                                                 </div>
@@ -643,6 +675,80 @@ export function EditorDialog({
                                         </div>
                                     );
                                 })()}
+                            </details>
+
+                            <details className="editor-advanced" open={biomarkers.length > 0 || undefined}>
+                                <summary>
+                                    Resultados de laboratorio (biomarcadores)
+                                    {biomarkers.length > 0 && ` (${biomarkers.length})`}
+                                </summary>
+                                <p className="hint">Cargá valores numéricos clave para ver su evolución en Laboratorio.</p>
+                                <datalist id="editor-biomarker-indicators">
+                                    {[...new Set(studies.value.flatMap(item => (item.biomarkers ?? []).map(b => b.indicator.trim())).filter(Boolean))]
+                                        .sort(compareOptionLabels)
+                                        .map(name => <option key={name} value={name}/>)}
+                                </datalist>
+                                {biomarkers.map((row, index) => (
+                                    <div key={index} className="biomarker-row">
+                                        <input
+                                            type="text"
+                                            list="editor-biomarker-indicators"
+                                            placeholder="Indicador (ej: Glucemia)"
+                                            aria-label="Indicador del biomarcador"
+                                            value={row.indicator}
+                                            onInput={event => {
+                                                const next = event.currentTarget.value;
+                                                setBiomarkers(prev => prev.map((item, i) => i === index ? {...item, indicator: next} : item));
+                                            }}
+                                        />
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            placeholder="Valor"
+                                            aria-label="Valor del biomarcador"
+                                            value={Number.isFinite(row.value) ? row.value : ''}
+                                            onInput={event => {
+                                                const parsed = Number(event.currentTarget.value);
+                                                setBiomarkers(prev => prev.map((item, i) => i === index ? {...item, value: Number.isFinite(parsed) ? parsed : Number.NaN} : item));
+                                            }}
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder="Unidad (ej: mg/dL)"
+                                            aria-label="Unidad del biomarcador"
+                                            value={row.unit}
+                                            onInput={event => {
+                                                const next = event.currentTarget.value;
+                                                setBiomarkers(prev => prev.map((item, i) => i === index ? {...item, unit: next} : item));
+                                            }}
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder="Referencia (opcional)"
+                                            aria-label="Referencia del biomarcador"
+                                            value={row.reference ?? ''}
+                                            onInput={event => {
+                                                const next = event.currentTarget.value;
+                                                setBiomarkers(prev => prev.map((item, i) => i === index ? {...item, reference: next || undefined} : item));
+                                            }}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="icon-button episode-row-remove"
+                                            aria-label={`Quitar indicador ${row.indicator || index + 1}`}
+                                            onClick={() => setBiomarkers(prev => prev.filter((_, i) => i !== index))}
+                                        >
+                                            <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
+                                        </button>
+                                    </div>
+                                ))}
+                                <button
+                                    type="button"
+                                    className="button secondary button-sm"
+                                    onClick={() => setBiomarkers(prev => [...prev, {indicator: '', value: Number.NaN, unit: ''}])}
+                                >
+                                    + Indicador
+                                </button>
                             </details>
                         </div>
 
@@ -669,6 +775,12 @@ export function EditorDialog({
                             </section>
                         )}
                     </fieldset>
+                </div>
+                {splitView && selectedReport && (
+                    <aside className="editor-split-preview" aria-label="Vista previa del informe">
+                        <DocumentPreviewPane file={selectedReport} title={selectedReport.name}/>
+                    </aside>
+                )}
                 </div>
                 {sessionLost && <h2 id="editor-session-title">Sesión desconectada</h2>}
                 <p className="form-error" id="form-error" role="alert" hidden={!error}>{error}</p>

@@ -65,6 +65,7 @@ import {
 } from '../components';
 import {handleDriveError} from '../utils/driveErrorHandler';
 import {StudyImportDialog} from '../components/StudyImportDialog';
+import {BackupRestoreDialog} from '../components/BackupRestoreDialog';
 import {AppointmentDetailDialog} from '../components/AppointmentDetailDialog';
 import {StudyDetailDialog} from '../components/StudyDetailDialog';
 import {StudyPrintDialog} from '../components/StudyPrintDialog';
@@ -622,6 +623,10 @@ export function LibraryPage() {
                 error={exportError.value}
                 sessionLost={sessionLost}
             />
+            <BackupRestoreDialog onRestored={async () => {
+                invalidateStudies();
+                await Promise.all([loadStudies(true), loadDirectories()]);
+            }}/>
             <RecoveryDialog
                 onReconnect={() => void connectDrive()}
                 error={recoveryError.value}

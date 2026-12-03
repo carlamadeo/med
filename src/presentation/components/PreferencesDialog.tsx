@@ -92,23 +92,32 @@ export function PreferencesDialog({open, onClose}: PreferencesDialogProps) {
                 <div className="preferences-fields">
                     <label className="field">
                         <span>Tema</span>
-                        <select name="theme" defaultValue={settings.theme}>
-                            <option value="system">Automático</option>
-                            <option value="light">Claro</option>
-                            <option value="dark">Oscuro</option>
-                        </select>
+                        <span className="select-control">
+                            <select name="theme" defaultValue={settings.theme}>
+                                <option value="system">Automático</option>
+                                <option value="light">Claro</option>
+                                <option value="dark">Oscuro</option>
+                            </select>
+                            <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                        </span>
                     </label>
                     <label className="field">
                         <span>Vista inicial</span>
-                        <select name="initialView" defaultValue={settings.initialView}>
-                            {INITIAL_VIEW_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                        </select>
+                        <span className="select-control">
+                            <select name="initialView" defaultValue={settings.initialView}>
+                                {INITIAL_VIEW_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                            </select>
+                            <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                        </span>
                     </label>
                     <label className="field">
                         <span>Estudios por página</span>
-                        <select name="pageSize" defaultValue={settings.pageSize}>
-                            {PAGE_SIZE_OPTIONS.map(size => <option key={size} value={size}>{size}</option>)}
-                        </select>
+                        <span className="select-control">
+                            <select name="pageSize" defaultValue={settings.pageSize}>
+                                {PAGE_SIZE_OPTIONS.map(size => <option key={size} value={size}>{size}</option>)}
+                            </select>
+                            <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                        </span>
                     </label>
                     <label className="field">
                         <span>Zona horaria de los nuevos turnos</span>

@@ -5,7 +5,7 @@ import {isEditorOpen, setEditingStudy, studies, view} from '@presentation/state/
 import {mountPage, reloadLibrary} from './page';
 
 const views = [
-    'resumen', 'cronologia', 'portales', 'medicos', 'operaciones', 'turnos', 'episodios', 'historia', 'perfil', 'intake',
+    'resumen', 'cronologia', 'laboratorio', 'portales', 'medicos', 'operaciones', 'turnos', 'episodios', 'historia', 'perfil', 'intake',
 ] as const;
 
 async function seriousViolations() {

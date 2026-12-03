@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'preact/hooks';
 import {clearIntakeReservation, listIntakeReservationSources, readIntakeReservation} from '@data/intake-reservations';
 import {normalize} from '@domain/utils';
 import {driveAuth, driveIntakeRepo, driveStudyRepo} from '@data';
+import {isGooglePickerConfigured, pickDriveDocuments} from '@data/google-picker';
 import {
     intakeCandidates,
     intakeLoading,
@@ -179,7 +180,7 @@ export function IntakeCandidates({onOpenEditor}: IntakeCandidatesProps) {
                     return;
                 }
             }
-            const file = await driveIntakeRepo.getPdfFile(candidate.id, candidate.name);
+            const file = await driveIntakeRepo.getPdfFile(candidate.id, candidate.name, candidate.mimeType);
             if (!await isCurrent()) return;
 
             onOpenEditor({
@@ -214,7 +215,47 @@ export function IntakeCandidates({onOpenEditor}: IntakeCandidatesProps) {
         updateCandidateStatus(candidate.id, 'new');
     };
 
-    if (!folderId) {
+    const pickerAvailable = isGooglePickerConfigured() && driveAuth.isSignedIn() && navigator.onLine;
+
+    const handlePickDocuments = async () => {
+        const currentGeneration = generation.current;
+        setIntakeError(null);
+        try {
+            const token = await driveAuth.getAccessToken();
+            const picked = await pickDriveDocuments(token);
+            if (!picked.length || currentGeneration !== generation.current) return;
+            if (await driveAuth.getAccessToken() !== token) return;
+            const added: IntakeCandidate[] = picked.map(doc => ({
+                id: doc.id,
+                name: doc.name,
+                mimeType: doc.mimeType,
+                modifiedTime: new Date().toISOString(),
+                size: doc.sizeBytes,
+                status: 'new',
+            }));
+            const existingIds = new Set(intakeCandidates.value.map(item => item.id));
+            setIntakeCandidates([
+                ...added.filter(item => !existingIds.has(item.id)),
+                ...intakeCandidates.value,
+            ]);
+            if (added.length === 1) {
+                const only = added[0]!;
+                const file = await driveIntakeRepo.getPdfFile(only.id, only.name, only.mimeType);
+                if (currentGeneration !== generation.current || await driveAuth.getAccessToken() !== token) return;
+                onOpenEditor({
+                    _candidateId: only.id,
+                    _candidateName: only.name,
+                    file,
+                });
+            }
+        } catch (err) {
+            if (currentGeneration === generation.current) {
+                setIntakeError(err instanceof Error ? err.message : 'No se pudieron seleccionar archivos de Google Drive.');
+            }
+        }
+    };
+
+    if (!folderId && intakeCandidates.value.length === 0) {
         return (
             <section className="intake" aria-labelledby="intake-title">
                 <div className="intake-head">
@@ -228,15 +269,26 @@ export function IntakeCandidates({onOpenEditor}: IntakeCandidatesProps) {
                     <span className="intake-empty-icon"><svg className="icon" aria-hidden="true"><use
                         href="#i-scan"/></svg></span>
                     <h3>Bandeja de entrada no configurada</h3>
-                    <p>Configurá una carpeta aprobada en Drive para revisar documentos candidatos antes de
+                    <p>Configurá una carpeta aprobada en Drive o elegí documentos puntuales para revisar antes de
                         incorporarlos.</p>
-                    <button
-                        type="button"
-                        className="button secondary"
-                        onClick={() => setFolderPickerOpen(true)}
-                    >
-                        Configurar carpeta
-                    </button>
+                    <div className="intake-empty-actions">
+                        <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => setFolderPickerOpen(true)}
+                        >
+                            Configurar carpeta
+                        </button>
+                        {pickerAvailable && (
+                            <button
+                                type="button"
+                                className="button primary"
+                                onClick={() => void handlePickDocuments()}
+                            >
+                                Elegir archivos de Drive
+                            </button>
+                        )}
+                    </div>
                 </div>
             </section>
         );
@@ -252,13 +304,21 @@ export function IntakeCandidates({onOpenEditor}: IntakeCandidatesProps) {
                 </div>
                 <div className="intake-head-actions">
                     <span className="count-badge">{candidates.length}</span>
-                    <button type="button" className="button secondary" disabled={loading}
-                            onClick={() => setRefreshVersion(version => version + 1)}>
-                        <svg className="icon">
-                            <use href="#i-refresh"/>
-                        </svg>
-                        {loading ? 'Actualizando…' : 'Actualizar'}
-                    </button>
+                    {pickerAvailable && (
+                        <button type="button" className="button secondary" disabled={loading || editorOpen}
+                                onClick={() => void handlePickDocuments()}>
+                            Elegir archivos de Drive
+                        </button>
+                    )}
+                    {folderId && (
+                        <button type="button" className="button secondary" disabled={loading}
+                                onClick={() => setRefreshVersion(version => version + 1)}>
+                            <svg className="icon">
+                                <use href="#i-refresh"/>
+                            </svg>
+                            {loading ? 'Actualizando…' : 'Actualizar'}
+                        </button>
+                    )}
                 </div>
             </div>
 

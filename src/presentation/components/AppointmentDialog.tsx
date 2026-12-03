@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
+import {cleanReimbursementStatus, reimbursementLabels} from '@domain/health-tracking';
 import {findDoctorByName} from '@domain/doctors';
 import {COMMON_SPECIALTIES, specialtyNames} from '@domain/library';
 import type {Appointment, AppointmentAttachmentInput, AppointmentDraft} from '@domain/models';
@@ -63,6 +64,7 @@ function AppointmentForm({
     const [professional, setProfessional] = useState(appointment?.professional ?? '');
     const [specialty, setSpecialty] = useState(appointment?.specialty ?? '');
     const [location, setLocation] = useState(appointment?.location ?? '');
+    const [reimbursementStatus, setReimbursementStatus] = useState(appointment?.reimbursementStatus ?? '');
     const [newAttachments, setNewAttachments] = useState<AppointmentAttachmentInput[]>([]);
     const savedAttachments = appointmentAttachments(appointment);
 
@@ -306,8 +308,52 @@ function AppointmentForm({
                                 <svg className="icon" aria-hidden="true">
                                     <use href="#i-chevron-down"/>
                                 </svg>
-                            </span>
+                            </span >
                         </label>
+                        {!consultationMode && (
+                            <>
+                                <label className="field">
+                                    <span className="field-label">
+                                        Reintegro <small aria-hidden="true">Opcional</small>
+                                    </span>
+                                    <span className="select-control">
+                                        <select
+                                            id="appointment-reimbursement-status"
+                                            name="reimbursementStatus"
+                                            value={reimbursementStatus}
+                                            onChange={(event) => setReimbursementStatus(event.currentTarget.value)}
+                                            disabled={busy}
+                                        >
+                                            <option value="">Sin trámite</option>
+                                            {(['pending', 'submitted', 'paid'] as const).map(statusKey => (
+                                                <option key={statusKey} value={statusKey}>
+                                                    {reimbursementLabels[statusKey]}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <svg className="icon" aria-hidden="true">
+                                            <use href="#i-chevron-down"/>
+                                        </svg>
+                                    </span>
+                                </label>
+                                {reimbursementStatus === 'paid' && (
+                                    <label className="field">
+                                        <span className="field-label">Importe reintegrado</span>
+                                        <input
+                                            id="appointment-reimbursed-amount"
+                                            name="reimbursedAmount"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            required
+                                            placeholder="0,00"
+                                            defaultValue={appointment?.reimbursedAmount ?? ''}
+                                            disabled={busy}
+                                        />
+                                    </label>
+                                )}
+                            </>
+                        )}
                         {!consultationMode && <label className="field wide">
                             <span className="field-label">
                                 Motivo de la consulta <small aria-hidden="true">Opcional</small>
@@ -370,14 +416,17 @@ function AppointmentForm({
                 <>
                     <label className="field">
                         <span>Recordatorio de Google Calendar</span>
-                        <select id="appointment-reminder" name="reminder" disabled={busy}
-                                defaultValue={appointment?.reminderMinutes ?? appointment?.calendarReminders ?? ''}>
-                            <option value="">Sin recordatorio</option>
-                            <option value="15">15 minutos antes</option>
-                            <option value="60">1 hora antes</option>
-                            <option value="1440">24 horas antes</option>
-                            <option value="standard">Estándar (7 días y 1 día antes a las 11:00)</option>
-                        </select>
+                        <span className="select-control">
+                            <select id="appointment-reminder" name="reminder" disabled={busy}
+                                    defaultValue={appointment?.reminderMinutes ?? appointment?.calendarReminders ?? ''}>
+                                <option value="">Sin recordatorio</option>
+                                <option value="15">15 minutos antes</option>
+                                <option value="60">1 hora antes</option>
+                                <option value="1440">24 horas antes</option>
+                                <option value="standard">Estándar (7 días y 1 día antes a las 11:00)</option>
+                            </select>
+                            <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                        </span>
                     </label>
                     <AppointmentStudyPicker studyIds={appointment?.studyIds} disabled={busy}/>
                     {!isLocalDemo.value && (
@@ -495,6 +544,14 @@ export function AppointmentDialog() {
             notes: String(data.get('notes') ?? appointment?.notes ?? ''),
             status: (data.get('status') as Appointment['status']) ?? 'scheduled',
             cost: data.has('cost') ? parseCost(data.get('cost')) : appointment?.cost ?? null,
+            reimbursementStatus: data.has('reimbursementStatus')
+                ? cleanReimbursementStatus(data.get('reimbursementStatus'))
+                : appointment?.reimbursementStatus,
+            reimbursedAmount: data.has('reimbursementStatus')
+                ? (cleanReimbursementStatus(data.get('reimbursementStatus')) === 'paid'
+                    ? (parseCost(data.get('reimbursedAmount')) ?? undefined)
+                    : undefined)
+                : appointment?.reimbursedAmount,
             reminderMinutes: reminder === null ? appointment?.reminderMinutes :
                 reminderMinutes === 15 || reminderMinutes === 60 || reminderMinutes === 1440 ? reminderMinutes : null,
             calendarReminders: reminder === null ? appointment?.calendarReminders :

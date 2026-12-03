@@ -54,3 +54,22 @@ export async function renderPdfForPrint(file: File, signal: AbortSignal): Promis
         await destroy();
     }
 }
+
+export async function renderDocumentPages(file: File, signal: AbortSignal): Promise<string[]> {
+    signal.throwIfAborted();
+    if (file.type !== 'application/pdf') {
+        return [URL.createObjectURL(file)];
+    }
+    const blobs = await renderPdfForPrint(file, signal);
+    const urls: string[] = [];
+    try {
+        for (const blob of blobs) {
+            signal.throwIfAborted();
+            urls.push(URL.createObjectURL(blob));
+        }
+        return urls;
+    } catch (error) {
+        urls.forEach(url => URL.revokeObjectURL(url));
+        throw error;
+    }
+}

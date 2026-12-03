@@ -4,8 +4,11 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {CALENDAR_SCOPE, DRIVE_SCOPE, DriveClient, DriveSessionError} from '@data/drive-api';
 import {DriveAppointmentRepository} from '@data/drive-appointment-repository';
+import {DriveEpisodeRepository} from '@data/drive-episode-repository';
 import {DriveStudyRepository} from '@data/drive-study-repository';
 import {GoogleCalendarRepository} from '@data/google-calendar';
+import {upcomingAppointment} from '@domain/summary';
+import {normalize} from '@domain/utils';
 import {appointmentDraft, CalendarSyncPending, type DocumentRef, type Draft} from './conversation';
 import {readJson, writeJson} from './private-state';
 
@@ -180,6 +183,42 @@ export async function googleServices(directory: string, download: (document: Doc
             } catch (error) {
                 throw new CalendarSyncPending('Falló la sincronización con Calendar.', {cause: error});
             }
+        },
+        async nextAppointment() {
+            const driveClient = await drive();
+            const list = await new DriveAppointmentRepository(driveClient, false).list();
+            return upcomingAppointment(list);
+        },
+        async searchStudies(query: string) {
+            const needle = normalize(query);
+            if (!needle) return [];
+            const driveClient = await drive();
+            const {studies} = await new DriveStudyRepository(driveClient, false).listForLibrary({force: true});
+            return studies
+                .filter(study =>
+                    [study.title, study.doctor, study.portal, study.specialty ?? '', study.date, ...study.types]
+                        .some(value => normalize(value).includes(needle)),
+                )
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .slice(0, 5);
+        },
+        async addEpisodeNote(note: string, date: string) {
+            const driveClient = await drive();
+            const repo = new DriveEpisodeRepository(driveClient, false);
+            const list = await repo.list();
+            const active = list
+                .filter(ep => !ep.closed && !ep.endDate)
+                .sort((a, b) => {
+                    const aDate = a.observations.map(o => o.date).sort().at(-1) ?? '';
+                    const bDate = b.observations.map(o => o.date).sort().at(-1) ?? '';
+                    return bDate.localeCompare(aDate);
+                })[0];
+            if (!active) return null;
+            await repo.save({
+                ...active,
+                observations: [...active.observations, {date, text: note, symptoms: []}],
+            });
+            return {illness: active.illness || 'Episodio en curso'};
         },
     };
 }

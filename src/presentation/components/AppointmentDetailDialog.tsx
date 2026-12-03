@@ -1,5 +1,6 @@
 import {useEffect, useRef} from 'preact/hooks';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
+import {reimbursementLabels} from '@domain/health-tracking';
 import {findOrderStudy} from '@domain/medical-orders';
 import {formatStudyDate} from '@domain/library';
 import type {Appointment} from '@domain/models';
@@ -75,6 +76,17 @@ export function AppointmentDetailDialog({appointment, returnFocusId, message, on
                 {!consultationMode && appointment.reason && <div><dt>Motivo</dt><dd>{appointment.reason}</dd></div>}
                 {!consultationMode && appointment.cost !== null && <div><dt>Importe</dt><dd>${appointment.cost.toLocaleString('es-AR', {maximumFractionDigits: 2})}</dd></div>}
                 {appointment.coverage && <div><dt>Cobertura</dt><dd>{appointmentCoverageLabels[appointment.coverage]}</dd></div>}
+                {!consultationMode && appointment.reimbursementStatus && (
+                    <div>
+                        <dt>Reintegro</dt>
+                        <dd>
+                            {reimbursementLabels[appointment.reimbursementStatus]}
+                            {appointment.reimbursementStatus === 'paid' && appointment.reimbursedAmount !== undefined
+                                ? ` · $${appointment.reimbursedAmount.toLocaleString('es-AR', {maximumFractionDigits: 2})}`
+                                : ''}
+                        </dd>
+                    </div>
+                )}
             </dl>
             {Boolean(linkedStudies?.length) && (
                 <section className="appointment-detail-section" aria-labelledby="appointment-detail-studies">

@@ -14,6 +14,7 @@ import {normalize} from '@domain/utils';
 import type {Study, StudyDraft} from '@domain/models';
 import {AutocompleteTextField} from './AutocompleteTextField';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
+import {DocumentPreviewPane} from './DocumentPreviewPane';
 import {MultiSelectCombobox} from './MultiSelectCombobox';
 import {portals, visibleDoctors} from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
@@ -44,6 +45,7 @@ export function StudyImportDialog({open, onClose, studies, availableTypes = [], 
     const [confirmation, setConfirmation] = useState<'close' | 'discard' | null>(null);
     const [rows, setRows] = useState<Row[]>([]);
     const [expandedKey, setExpandedKey] = useState<string | null>(null);
+    const [splitKey, setSplitKey] = useState<string | null>(null);
     const [institution, setInstitution] = useState('');
     const [bulkOpen, setBulkOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -95,6 +97,7 @@ export function StudyImportDialog({open, onClose, studies, availableTypes = [], 
         setStorageError('');
         update(() => []);
         setExpandedKey(null);
+        setSplitKey(null);
         setInstitution('');
         setBulkOpen(false);
         setDragging(false);
@@ -433,6 +436,7 @@ export function StudyImportDialog({open, onClose, studies, availableTypes = [], 
 
     return <>
         <dialog ref={dialog} className="dialog study-import-dialog" aria-labelledby="import-title"
+                data-split={Boolean(splitKey && rows.some(row => row.key === splitKey && row.key === expandedKey))}
                 onCancel={event => {
                     event.preventDefault();
                     close();
@@ -619,7 +623,9 @@ export function StudyImportDialog({open, onClose, studies, availableTypes = [], 
                                                     onClick={() => preview(row.file)}>Abrir archivo</button>}
                                     </div>
                                 </div>
-                                {expanded && <div className="study-import-review" id={`import-fields-${row.key}`}>
+                                {expanded && <div className="study-import-review" id={`import-fields-${row.key}`}
+                                                  data-split={splitKey === row.key}>
+                                    <div className="study-import-review-main">
                                     <fieldset className="form-grid-2" disabled={editingBlocked}>
                                         <legend className="sr-only">Datos de {row.file.name}</legend>
                                         <label>Nombre <input required value={row.draft.title}
@@ -668,13 +674,26 @@ export function StudyImportDialog({open, onClose, studies, availableTypes = [], 
                                                onChange={event => patch(row.key, {duplicateConfirmed: event.currentTarget.checked ? match.id : ''})}/>
                                         Es otro estudio, distinto de {match.title}.
                                     </label>}
-                                    <button type="button" className="button secondary"
-                                            onClick={() => preview(row.file)}>
-                                        <svg className="icon" aria-hidden="true">
-                                            <use href="#i-external"/>
-                                        </svg>
-                                        Abrir archivo
-                                    </button>
+                                    <div className="study-import-tools">
+                                        <button type="button" className="button secondary"
+                                                onClick={() => preview(row.file)}>
+                                            <svg className="icon" aria-hidden="true">
+                                                <use href="#i-external"/>
+                                            </svg>
+                                            Abrir archivo
+                                        </button>
+                                        <button type="button" className="button ghost import-split-toggle"
+                                                aria-pressed={splitKey === row.key}
+                                                onClick={() => setSplitKey(current => current === row.key ? null : row.key)}>
+                                            {splitKey === row.key ? 'Ocultar vista dividida' : 'Vista dividida'}
+                                        </button>
+                                    </div>
+                                    </div>
+                                    {splitKey === row.key && (
+                                        <aside className="study-import-split-preview" aria-label={`Vista previa de ${row.file.name}`}>
+                                            <DocumentPreviewPane file={row.file} title={row.file.name}/>
+                                        </aside>
+                                    )}
                                 </div>}
                             </section>;
                         })}

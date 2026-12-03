@@ -1,9 +1,9 @@
 import {DEFAULT_APPOINTMENT_TIME_ZONE, appointmentInstant} from '@domain/appointments';
 import type {ExtractedFields} from '@domain/extract';
-import type {AppointmentDraft, StudyDraft} from '@domain/models';
+import type {Appointment, AppointmentDraft, Study, StudyDraft} from '@domain/models';
 import {isValidDate, normalize, viewerURL} from '@domain/utils';
 
-export type DocumentRef = { id: string; name: string };
+export type DocumentRef = { id: string; name: string; mimeType?: string };
 const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 type StudyFields = Pick<StudyDraft, 'title' | 'date' | 'types' | 'doctor' | 'portal' | 'viewer'>;
 type AppointmentFields = Pick<AppointmentDraft, 'date' | 'time' | 'professional' | 'specialty' | 'location'>;
@@ -42,6 +42,12 @@ interface Services {
     save(draft: Draft): Promise<string>;
 
     today(): string;
+
+    nextAppointment?(): Promise<Appointment | null>;
+
+    searchStudies?(query: string): Promise<Study[]>;
+
+    addEpisodeNote?(note: string, date: string): Promise<{ illness: string } | null>;
 }
 
 function dateIn(text: string, today: string, allowRelative: boolean): string {
@@ -183,10 +189,10 @@ function missing(draft: Draft, today: string): string | undefined {
     }
     if (draft.fields.date > today) return 'La fecha del estudio no puede ser futura.';
     if (!draft.fields.title || !draft.fields.types.length) return 'Completá el nombre y el tipo del estudio.';
-    if (!draft.fields.viewer && !draft.document) return 'Agregá un PDF o un enlace al visor.';
+    if (!draft.fields.viewer && !draft.document) return 'Agregá un PDF, una foto o un enlace al visor.';
 }
 
-const HELP = 'Mandame un PDF, el enlace al visor, o escribí un turno. Para un turno, incluí fecha y hora. Podés retomar la ficha con /pendiente.';
+const HELP = 'Mandame un PDF o una foto del estudio, el enlace al visor, o escribí un turno. Comandos: /proximo, /buscar <texto>, /episodio <nota>, /pendiente.';
 
 export function createConversation(state: BotState, services: Services) {
     function button(draft: Draft, text: string, action: string): Button {
@@ -265,6 +271,49 @@ export function createConversation(state: BotState, services: Services) {
 
         if (text === '/start' || text === '/ayuda') return services.send(HELP);
         if (text === '/pendiente') return draft ? preview(draft) : services.send('No hay ninguna ficha pendiente.');
+        if (text === '/proximo') {
+            if (!services.nextAppointment) return services.send('Este comando no está disponible en esta sesión.');
+            try {
+                const next = await services.nextAppointment();
+                if (!next) return services.send('No hay turnos próximos agendados.');
+                const parts = [
+                    `Próximo turno: ${displayDate(next.date)} a las ${next.time}`,
+                    next.professional ? `Profesional: ${next.professional}` : '',
+                    next.specialty ? `Especialidad: ${next.specialty}` : '',
+                    next.location ? `Lugar: ${next.location}` : '',
+                ].filter(Boolean);
+                return services.send(parts.join('\n'));
+            } catch {
+                return services.send('No pude consultar tus próximos turnos en Drive.');
+            }
+        }
+        if (text === '/buscar' || text.startsWith('/buscar ')) {
+            if (!services.searchStudies) return services.send('La búsqueda no está disponible en esta sesión.');
+            const query = text.slice('/buscar'.length).trim();
+            if (!query) return services.send('Escribí qué buscás, por ejemplo: /buscar ecografía');
+            try {
+                const found = await services.searchStudies(query);
+                if (!found.length) return services.send(`No encontré estudios para «${query}».`);
+                const lines = found.map(item =>
+                    `• ${item.title} (${displayDate(item.date)})${item.doctor ? ` · ${item.doctor}` : ''}`,
+                );
+                return services.send(['Estudios encontrados:', ...lines].join('\n'));
+            } catch {
+                return services.send('No pude buscar en tu biblioteca de Drive.');
+            }
+        }
+        if (text === '/episodio' || text.startsWith('/episodio ')) {
+            if (!services.addEpisodeNote) return services.send('El registro de episodios no está disponible en esta sesión.');
+            const note = text.slice('/episodio'.length).trim();
+            if (!note) return services.send('Escribí la observación luego del comando, por ejemplo: /episodio fiebre 38.2');
+            try {
+                const updated = await services.addEpisodeNote(note, services.today());
+                if (!updated) return services.send('No tenés ningún episodio activo en curso.');
+                return services.send(`Observación agregada al episodio «${updated.illness}» (${displayDate(services.today())}).`);
+            } catch {
+                return services.send('No pude actualizar el episodio en Drive.');
+            }
+        }
         if (draft?.recordId) return preview(draft);
         const links = linksIn(text);
         if (draft) {
@@ -294,14 +343,14 @@ export function createConversation(state: BotState, services: Services) {
                 try {
                     hints = await services.analyze(input.document);
                 } catch {
-                    return services.send('No pude descargar o validar el PDF. Reenviá el archivo como documento o mandame el enlace al visor.');
+                    return services.send('No pude descargar o validar el archivo. Reenviá un PDF o una foto JPG/PNG, o mandame el enlace al visor.');
                 }
             }
             const types = hints.types ?? [];
             state.draft = {
                 ...base, kind: 'study', document: input.document,
                 fields: {
-                    title: types.join(' y ') || input.document?.name.replace(/\.pdf$/i, '') || '',
+                    title: types.join(' y ') || input.document?.name.replace(/\.(?:pdf|jpe?g|png)$/i, '') || '',
                     date: hints.date ?? '',
                     types,
                     doctor: hints.doctor ?? '',

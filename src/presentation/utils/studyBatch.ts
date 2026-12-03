@@ -78,6 +78,7 @@ async function applyStudyChanges(
                 operationId: study.operationId, documentIds: study.documentIds,
                 intakeSourceId: study.intakeSourceId,
                 sourceAppointmentId: study.sourceAppointmentId, sourceOrderId: study.sourceOrderId,
+                biomarkers: study.biomarkers,
                 ...changes,
             };
             const [error] = validateStudyDraft(draft);

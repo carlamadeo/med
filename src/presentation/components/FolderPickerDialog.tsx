@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {CONFIG} from '@core/config';
 import {driveAuth, driveClient} from '@data';
+import {isGooglePickerConfigured, pickDriveFolder} from '@data/google-picker';
 import {approvedFolderId, isFolderPickerOpen, setApprovedFolderId, setFolderPickerOpen} from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
 
@@ -122,6 +123,31 @@ export function FolderPickerDialog() {
 
     const handleOpen = () => setOpen(true);
 
+    const handlePickWithGoogle = async () => {
+        if (!driveAuth.isSignedIn()) return;
+        setLoading(true);
+        setError(null);
+        try {
+            const token = await driveAuth.getAccessToken();
+            const owner = driveAuth.cachedAccountId() ?? await driveAuth.getAccountId();
+            const picked = await pickDriveFolder(token);
+            if (!picked) return;
+            if (await driveAuth.getAccessToken() !== token) {
+                setError('Volvé a conectar Google Drive para continuar.');
+                return;
+            }
+            localStorage.setItem(`${STORAGE_KEY}:${owner}`, picked.id);
+            setApprovedFolderId(picked.id);
+            setOpen(false);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo abrir el selector de Google Drive.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const pickerAvailable = isGooglePickerConfigured() && navigator.onLine;
+
     return (
         <>
             <button
@@ -159,6 +185,16 @@ export function FolderPickerDialog() {
                 </div>
 
                 {error && <p className="form-error" role="alert">{error}</p>}
+
+                {pickerAvailable && (
+                    <div className="folder-picker-google">
+                        <button type="button" className="button secondary" disabled={loading}
+                                onClick={() => void handlePickWithGoogle()}>
+                            <svg className="icon" aria-hidden="true"><use href="#i-drive"/></svg>
+                            Elegir carpeta desde Google Drive
+                        </button>
+                    </div>
+                )}
 
                 {loading ? (
                     <div className="folder-picker-loading" role="status">Cargando carpetas…</div>

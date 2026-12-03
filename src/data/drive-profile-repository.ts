@@ -161,6 +161,25 @@ export class DriveProfileRepository {
         }
         const token = await this.client.getAccessToken();
         const owner = await this.client.cacheOwner();
+        let existingFile: DriveFileResponse | null = null;
+        let existingProfile: HealthProfile | null = null;
+        if (draft.id) {
+            const fetched = await this.client
+                .request(
+                    this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(draft.id)}`, {fields: ENTRY_FIELDS}),
+                    {},
+                    token,
+                )
+                .then((r) => r.json() as Promise<DriveFileResponse>);
+            existingFile = fetched;
+            existingProfile = this.parse(fetched);
+            if (!draft.revision || existingProfile.revision !== draft.revision) {
+                throw new DriveConflictError('perfil');
+            }
+        }
+        const preventiveChecks = draft.preventiveChecks === undefined
+            ? existingProfile?.preventiveChecks
+            : cleanPreventiveChecks(draft.preventiveChecks);
         const payload = {
             ...(cleanOptionalText(draft.fullName, 120) ? {fullName: cleanOptionalText(draft.fullName, 120)} : {}),
             ...(draft.birthDate && isValidDate(draft.birthDate) ? {birthDate: draft.birthDate} : {}),
@@ -168,7 +187,7 @@ export class DriveProfileRepository {
             allergies: cleanStringList(draft.allergies),
             chronicConditions: cleanStringList(draft.chronicConditions),
             regularMedications: cleanMedications(draft.regularMedications),
-            ...(draft.preventiveChecks && {preventiveChecks: cleanPreventiveChecks(draft.preventiveChecks)}),
+            ...(preventiveChecks ? {preventiveChecks} : {}),
             ...(cleanOptionalText(draft.insuranceProvider, 120) ? {insuranceProvider: cleanOptionalText(draft.insuranceProvider, 120)} : {}),
             ...(cleanOptionalText(draft.insurancePlan, 120) ? {insurancePlan: cleanOptionalText(draft.insurancePlan, 120)} : {}),
             ...(cleanOptionalText(draft.insuranceMemberId, 80) ? {insuranceMemberId: cleanOptionalText(draft.insuranceMemberId, 80)} : {}),
@@ -179,17 +198,7 @@ export class DriveProfileRepository {
         const description = JSON.stringify(payload);
 
         let file: DriveFileResponse;
-        if (draft.id) {
-            const existing = await this.client
-                .request(
-                    this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(draft.id)}`, {fields: ENTRY_FIELDS}),
-                    {},
-                    token,
-                )
-                .then((r) => r.json() as Promise<DriveFileResponse>);
-            if (!draft.revision || this.parse(existing).revision !== draft.revision) {
-                throw new DriveConflictError('perfil');
-            }
+        if (draft.id && existingFile) {
             await this.client.assertSession(token);
             file = await this.client
                 .request(

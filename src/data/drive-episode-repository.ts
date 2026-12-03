@@ -11,7 +11,7 @@ function cleanIdList(value: unknown): string[] {
 }
 
 export class DriveEpisodeRepository {
-    constructor(public client: DriveClient) {
+    constructor(public client: DriveClient, private cacheWrites = true) {
     }
 
     private parse(file: DriveFileResponse): Episode {
@@ -41,8 +41,8 @@ export class DriveEpisodeRepository {
 
     async list(): Promise<Episode[]> {
         const token = await this.client.getAccessToken();
-        const owner = await this.client.cacheOwner();
-        if (!navigator.onLine) {
+        const owner = this.cacheWrites ? await this.client.cacheOwner() : undefined;
+        if (!navigator.onLine && owner !== undefined) {
             const cached = await storage.readSessionDirectory<Episode>(owner, 'episodesCache');
             if (cached) {
                 await this.client.assertSession(token);
@@ -51,8 +51,10 @@ export class DriveEpisodeRepository {
         }
         const items = (await this.client.listFiles('episodio-v1', ENTRY_FIELDS, token)).map((file) => this.parse(file));
         await this.client.assertSession(token);
-        await storage.writeSessionDirectory(owner, 'episodesCache', items);
-        await this.client.assertSession(token);
+        if (owner !== undefined) {
+            await storage.writeSessionDirectory(owner, 'episodesCache', items);
+            await this.client.assertSession(token);
+        }
         return items;
     }
 
@@ -70,7 +72,7 @@ export class DriveEpisodeRepository {
         const validationError = episodeEndDateError(draft.endDate, draft.observations ?? []);
         if (validationError) throw new Error(validationError);
         const token = await this.client.getAccessToken();
-        const owner = await this.client.cacheOwner();
+        const owner = this.cacheWrites ? await this.client.cacheOwner() : undefined;
         const studyIds = cleanIdList(draft.studyIds);
         const appointmentIds = cleanIdList(draft.appointmentIds);
         const eventIds = cleanIdList(draft.eventIds);
@@ -111,16 +113,20 @@ export class DriveEpisodeRepository {
         }
         const saved = this.parse(file);
         await this.client.assertSession(token);
-        await storage.updateSessionDirectory<Episode>(owner, 'episodesCache', (cached) => cached ? [...cached.filter((item) => item.id !== saved.id), saved] : null);
+        if (owner !== undefined) {
+            await storage.updateSessionDirectory<Episode>(owner, 'episodesCache', (cached) => cached ? [...cached.filter((item) => item.id !== saved.id), saved] : null);
+        }
         return saved;
     }
 
     async delete(id: string, revision: string): Promise<void> {
         const token = await this.client.getAccessToken();
-        const owner = await this.client.cacheOwner();
+        const owner = this.cacheWrites ? await this.client.cacheOwner() : undefined;
         if (await this.client.isAlreadyTrashed(id, 'episodio-v1')) {
             await this.client.assertSession(token);
-            await storage.updateSessionDirectory<Episode>(owner, 'episodesCache', (cached) => cached ? cached.filter((item) => item.id !== id) : null);
+            if (owner !== undefined) {
+                await storage.updateSessionDirectory<Episode>(owner, 'episodesCache', (cached) => cached ? cached.filter((item) => item.id !== id) : null);
+            }
             return;
         }
         if (!revision || (await this.get(id)).revision !== revision) throw new DriveConflictError('episodio');
@@ -130,7 +136,9 @@ export class DriveEpisodeRepository {
             appProperties: {misEstudios: 'episodio-v1', deletedAt: new Date().toISOString()}
         }), token);
         await this.client.assertSession(token);
-        await storage.updateSessionDirectory<Episode>(owner, 'episodesCache', (cached) => cached ? cached.filter((item) => item.id !== id) : null);
+        if (owner !== undefined) {
+            await storage.updateSessionDirectory<Episode>(owner, 'episodesCache', (cached) => cached ? cached.filter((item) => item.id !== id) : null);
+        }
     }
 
     async listDeleted(): Promise<Array<{
@@ -142,7 +150,7 @@ export class DriveEpisodeRepository {
         recoverable: boolean
     }>> {
         const token = await this.client.getAccessToken();
-        const owner = await this.client.cacheOwner();
+        const owner = this.cacheWrites ? await this.client.cacheOwner() : undefined;
         const result: Array<{
             id: string;
             title: string;
@@ -151,7 +159,7 @@ export class DriveEpisodeRepository {
             revision: string;
             recoverable: boolean
         }> = [];
-        if (!navigator.onLine) {
+        if (!navigator.onLine && owner !== undefined) {
             const cached = await storage.readSessionDirectory<typeof result[number]>(owner, 'deletedEpisodesCache');
             if (!cached) throw new Error('Conectate para consultar los episodios eliminados antes de recuperarlos sin conexión.');
             return cached.map(item => {
@@ -182,7 +190,9 @@ export class DriveEpisodeRepository {
             pageToken = response.nextPageToken ?? '';
         } while (pageToken);
         await this.client.assertSession(token);
-        await storage.writeSessionDirectory(owner, 'deletedEpisodesCache', result);
+        if (owner !== undefined) {
+            await storage.writeSessionDirectory(owner, 'deletedEpisodesCache', result);
+        }
         return result;
     }
 

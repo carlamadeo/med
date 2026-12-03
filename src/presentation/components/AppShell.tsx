@@ -7,6 +7,7 @@ import {
     pendingChanges,
     portals,
     setExporting,
+    setBackupRestoreOpen,
     setRecoveringStudyId,
     doctorDirectory,
     view,
@@ -35,7 +36,7 @@ interface NavItem {
     activeViews?: ViewMode[];
     count?: number;
     tone?: 'warning' | 'danger';
-    action?: 'export' | 'preferences';
+    action?: 'export' | 'restore-backup' | 'preferences';
 }
 
 const labels: Record<ViewMode, string> = {
@@ -129,6 +130,7 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAd
                     tone: 'warning'
                 },
                 {label: 'Episodios', icon: 'i-activity', view: 'episodios'},
+                {label: 'Laboratorio', icon: 'i-trend', view: 'laboratorio'},
                 {label: 'Historia clínica', icon: 'i-layers', view: 'historia'},
                 {label: 'Ficha médica', icon: 'i-clipboard', view: 'perfil'},
             ],
@@ -138,6 +140,7 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAd
             items: [
                 {label: 'Bandeja de entrada', icon: 'i-scan', view: 'intake'},
                 {label: 'Exportar historia', icon: 'i-download', action: 'export'},
+                {label: 'Restaurar backup', icon: 'i-upload', action: 'restore-backup'},
                 {label: 'Preferencias', icon: 'i-filter', action: 'preferences'},
             ],
         },
@@ -147,6 +150,10 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAd
         setOpen(false);
         if (item.action === 'export') {
             setExporting(true);
+            return;
+        }
+        if (item.action === 'restore-backup') {
+            setBackupRestoreOpen(true);
             return;
         }
         if (item.action === 'preferences') setPreferencesOpen(true);

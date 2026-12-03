@@ -25,6 +25,7 @@ import {LibraryAdvancedFilters} from './LibraryAdvancedFilters';
 import {LibraryTabs} from './LibraryTabs';
 import {HealthProfileView} from './HealthProfileView';
 import {ClinicalTimeline} from './ClinicalTimeline';
+import {LaboratoryView} from './LaboratoryView';
 import type {OrderResultRequest} from './AppointmentDetailDialog';
 import type {Study, StudyDraft} from '@domain/models';
 
@@ -86,6 +87,9 @@ export function StudyListContainer({
             {view.value === 'perfil' && <HealthProfileView/>}
             {view.value === 'historia' && (
                 <ClinicalTimeline onEditStudy={onEdit} onDeleteStudy={onDelete} onPrintStudy={onPrint}/>
+            )}
+            {view.value === 'laboratorio' && (
+                <LaboratoryView onEditStudy={onEdit} onDeleteStudy={onDelete} onPrintStudy={onPrint}/>
             )}
             {view.value === 'portales' && <Portals onViewStudies={portal => {
                 resetLibraryFilters();

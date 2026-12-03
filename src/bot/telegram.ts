@@ -1,6 +1,13 @@
 import type {Button, DocumentRef, Incoming} from './conversation';
 import {validateDocument} from '@data/pdf-analysis';
 
+interface PhotoSize {
+    file_id: string;
+    file_size?: number;
+    width: number;
+    height: number;
+}
+
 interface Message {
     from?: { id: number };
     chat: { id: number; type: string };
@@ -9,6 +16,7 @@ interface Message {
     entities?: Entity[];
     caption_entities?: Entity[];
     document?: { file_id: string; file_name?: string; mime_type?: string; file_size?: number };
+    photo?: PhotoSize[];
 }
 
 interface Entity {
@@ -40,11 +48,21 @@ export function incoming(update: Update): Incoming | undefined {
     const entities = [...(message.entities ?? []), ...(message.caption_entities ?? [])];
     const links = entities.filter(entity => entity.type === 'text_link' && entity.url).map(entity => entity.url);
     const text = [message.text ?? message.caption ?? '', ...links].join('\n').trim();
+    const largestPhoto = message.photo?.length
+        ? message.photo.reduce((best, current) =>
+            (current.file_size ?? current.width * current.height) >= (best.file_size ?? best.width * best.height)
+                ? current
+                : best)
+        : undefined;
+    const document: DocumentRef | undefined = message.document
+        ? {id: message.document.file_id, name: message.document.file_name ?? 'Informe.pdf', mimeType: message.document.mime_type}
+        : largestPhoto
+            ? {id: largestPhoto.file_id, name: 'Foto.jpg', mimeType: 'image/jpeg'}
+            : undefined;
     return {
-        id: update.update_id, text,
-        ...(message.document ? {
-            document: {id: message.document.file_id, name: message.document.file_name ?? 'Informe.pdf'},
-        } : {}),
+        id: update.update_id,
+        text,
+        ...(document ? {document} : {}),
     };
 }
 
@@ -73,12 +91,12 @@ export function telegramClient(token: string) {
         },
         async download(ref: DocumentRef): Promise<File> {
             const info = await api<{ file_path?: string; file_size?: number }>('getFile', {file_id: ref.id});
-            if (!info.file_path || (info.file_size ?? 0) > MAX_BYTES) throw new Error('El PDF supera el límite de Telegram.');
+            if (!info.file_path || (info.file_size ?? 0) > MAX_BYTES) throw new Error('El archivo supera el límite de Telegram.');
             const path = info.file_path.split('/').map(encodeURIComponent).join('/');
             const response = await fetch(`https://api.telegram.org/file/bot${token}/${path}`, {
                 redirect: 'error', signal: AbortSignal.timeout(45_000),
             });
-            if (!response.ok || !response.body) throw new Error('Telegram no devolvió el PDF.');
+            if (!response.ok || !response.body) throw new Error('Telegram no devolvió el archivo.');
             const reader = response.body.getReader();
             const chunks: Uint8Array<ArrayBuffer>[] = [];
             let size = 0;
@@ -87,16 +105,19 @@ export function telegramClient(token: string) {
                     const result = await reader.read();
                     if (result.done) break;
                     size += result.value.length;
-                    if (size > MAX_BYTES) throw new Error('El PDF supera el límite de Telegram.');
+                    if (size > MAX_BYTES) throw new Error('El archivo supera el límite de Telegram.');
                     chunks.push(Uint8Array.from(result.value));
                 }
             } finally {
                 await reader.cancel().catch(() => {
                 });
             }
-            const file = new File(chunks, ref.name, {type: 'application/pdf'});
-            if (await validateDocument(file) !== 'application/pdf') throw new Error('El adjunto tiene que ser un PDF.');
-            return file;
+            const raw = new File(chunks, ref.name, {type: ref.mimeType || 'application/pdf'});
+            const verifiedType = await validateDocument(raw);
+            if (!['application/pdf', 'image/jpeg', 'image/png'].includes(verifiedType)) {
+                throw new Error('El adjunto tiene que ser un PDF o una imagen JPG/PNG.');
+            }
+            return raw.type === verifiedType ? raw : new File(chunks, ref.name, {type: verifiedType});
         },
     };
 }

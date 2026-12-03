@@ -2,9 +2,11 @@ import {useState} from 'preact/hooks';
 import {driveAuth, driveProfileRepo, DriveConflictError} from '@data';
 import {Outbox} from '@data/outbox';
 import {ageFromBirthDate, BLOOD_TYPES, parseLineList} from '@domain/health-profile';
-import type {HealthProfile, HealthProfileDraft, Medication} from '@domain/models';
+import {cleanPreventiveChecks, preventiveStatus} from '@domain/health-tracking';
+import {COMMON_SPECIALTIES, formatStudyDate, studyTypeNames} from '@domain/library';
+import type {HealthProfile, HealthProfileDraft, Medication, PreventiveCheck} from '@domain/models';
 import {isValidDate, todayLocal} from '@domain/utils';
-import {healthProfile, isLocalDemo, visibleHealthProfile} from '../state/store';
+import {healthProfile, isLocalDemo, visibleHealthProfile, visibleStudies} from '../state/store';
 import {enqueueOffline} from '../utils/enqueueOffline';
 import {ClinicalSummaryDialog} from './ClinicalSummaryDialog';
 
@@ -16,10 +18,42 @@ interface MedicationRow extends Medication {
     _key: string;
 }
 
+interface PreventiveRow {
+    id: string;
+    name: string;
+    type: string;
+    specialty: string;
+    intervalMonths: string;
+}
+
 function medicationRows(medications: readonly Medication[]): MedicationRow[] {
     const rows = medications.map(item => ({...item, _key: `profile-med-${++nextMedicationKey}`}));
     return rows.length ? rows : [{_key: `profile-med-${++nextMedicationKey}`, name: ''}];
 }
+
+function preventiveRows(checks: readonly PreventiveCheck[] | undefined): PreventiveRow[] {
+    return (checks ?? []).map(item => ({
+        id: item.id,
+        name: item.name,
+        type: item.type ?? '',
+        specialty: item.specialty ?? '',
+        intervalMonths: String(item.intervalMonths),
+    }));
+}
+
+const preventiveLabels = {
+    current: 'Al día',
+    upcoming: 'Próximo',
+    overdue: 'Vencido',
+    unrecorded: 'Sin registros',
+} as const;
+
+const preventiveTones = {
+    current: 'success',
+    upcoming: 'warning',
+    overdue: 'danger',
+    unrecorded: 'neutral',
+} as const;
 
 function ProfileForm({profile, message, setMessage}: {
     profile: HealthProfile | null;
@@ -27,11 +61,14 @@ function ProfileForm({profile, message, setMessage}: {
     setMessage: (message: string) => void;
 }) {
     const [medications, setMedications] = useState(() => medicationRows(profile?.regularMedications ?? []));
+    const [preventives, setPreventives] = useState(() => preventiveRows(profile?.preventiveChecks));
     const [birthDate, setBirthDate] = useState(profile?.birthDate ?? '');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const locked = Boolean(profile?.syncStatus);
     const age = ageFromBirthDate(isValidDate(birthDate) ? birthDate : undefined);
+    const currentStudies = visibleStudies.value;
+    const knownTypes = studyTypeNames([], currentStudies);
 
     function updateMedication(index: number, field: keyof Medication, value: string) {
         setMedications(current => current.map((item, i) => i === index ? {...item, [field]: value} : item));
@@ -44,6 +81,24 @@ function ProfileForm({profile, message, setMessage}: {
         });
     }
 
+    function updatePreventive(index: number, field: keyof PreventiveRow, value: string) {
+        setPreventives(current => current.map((item, i) => i === index ? {...item, [field]: value} : item));
+    }
+
+    function addPreventive() {
+        setPreventives(current => [...current, {
+            id: `check-${Date.now()}-${current.length + 1}`,
+            name: '',
+            type: '',
+            specialty: '',
+            intervalMonths: '12',
+        }]);
+    }
+
+    function removePreventive(index: number) {
+        setPreventives(current => current.filter((_, i) => i !== index));
+    }
+
     async function save(form: HTMLFormElement) {
         const data = new FormData(form);
         const text = (name: string) => String(data.get(name) ?? '').trim();
@@ -51,6 +106,29 @@ function ProfileForm({profile, message, setMessage}: {
             setError('Ingresá una fecha de nacimiento válida que no sea futura.');
             return;
         }
+        const activePreventives = preventives.filter(row => row.name.trim() || row.type.trim() || row.specialty.trim());
+        for (const row of activePreventives) {
+            const months = Number(row.intervalMonths);
+            if (!row.name.trim()) {
+                setError('Indicá un nombre para cada control preventivo.');
+                return;
+            }
+            if (!row.type.trim() && !row.specialty.trim()) {
+                setError(`Indicá el tipo de estudio o la especialidad para «${row.name.trim()}».`);
+                return;
+            }
+            if (!Number.isInteger(months) || months < 1 || months > 120) {
+                setError(`La frecuencia de «${row.name.trim()}» debe ser entre 1 y 120 meses.`);
+                return;
+            }
+        }
+        const cleanedPreventives = cleanPreventiveChecks(activePreventives.map(row => ({
+            id: row.id,
+            name: row.name.trim(),
+            type: row.type.trim() || undefined,
+            specialty: row.specialty.trim() || undefined,
+            intervalMonths: Number(row.intervalMonths),
+        })));
         const stored = healthProfile.value;
         const draft: HealthProfileDraft = {
             id: stored?.id,
@@ -67,6 +145,7 @@ function ProfileForm({profile, message, setMessage}: {
                     frequency: frequency?.trim() || undefined,
                     instructions: instructions?.trim() || undefined,
                 })),
+            preventiveChecks: cleanedPreventives,
             insuranceProvider: text('insuranceProvider') || undefined,
             insurancePlan: text('insurancePlan') || undefined,
             insuranceMemberId: text('insuranceMemberId') || undefined,
@@ -86,6 +165,7 @@ function ProfileForm({profile, message, setMessage}: {
                     allergies: draft.allergies,
                     chronicConditions: draft.chronicConditions,
                     regularMedications: draft.regularMedications,
+                    preventiveChecks: cleanedPreventives,
                     revision: '1',
                 };
                 setMessage('Ficha guardada en esta sesión de prueba.');
@@ -201,6 +281,72 @@ function ProfileForm({profile, message, setMessage}: {
                 <button type="button" className="button secondary button-sm"
                         onClick={() => setMedications(current => [...current, ...medicationRows([]).slice(0, 1)])}>
                     + Medicamento
+                </button>
+            </fieldset>
+
+            <fieldset disabled={busy || locked}>
+                <legend>Controles preventivos periódicos</legend>
+                <p className="hint">Configurá chequeos periódicos para calcular si están al día según tus estudios.</p>
+                <datalist id="preventive-type-options">
+                    {knownTypes.map(type => <option key={type} value={type}/>)}
+                </datalist>
+                <datalist id="preventive-specialty-options">
+                    {COMMON_SPECIALTIES.map(specialty => <option key={specialty} value={specialty}/>)}
+                </datalist>
+                {preventives.map((check, index) => {
+                    const months = Number(check.intervalMonths);
+                    const previewState = check.name.trim() && (check.type.trim() || check.specialty.trim()) && Number.isInteger(months) && months >= 1
+                        ? preventiveStatus({
+                            id: check.id,
+                            name: check.name.trim(),
+                            type: check.type.trim() || undefined,
+                            specialty: check.specialty.trim() || undefined,
+                            intervalMonths: months,
+                        }, currentStudies)
+                        : null;
+                    return (
+                        <div key={check.id} className="preventive-row">
+                            <input type="text" placeholder="Nombre (ej: Control anual)"
+                                   aria-label="Nombre del control preventivo"
+                                   value={check.name}
+                                   onInput={event => updatePreventive(index, 'name', event.currentTarget.value)}/>
+                            <input type="text" list="preventive-type-options" placeholder="Tipo de estudio (opcional)"
+                                   aria-label="Tipo de estudio del control"
+                                   value={check.type}
+                                   onInput={event => updatePreventive(index, 'type', event.currentTarget.value)}/>
+                            <input type="text" list="preventive-specialty-options" placeholder="Especialidad (opcional)"
+                                   aria-label="Especialidad del control"
+                                   value={check.specialty}
+                                   onInput={event => updatePreventive(index, 'specialty', event.currentTarget.value)}/>
+                            <label className="preventive-interval">
+                                <span className="sr-only">Frecuencia en meses</span>
+                                <input type="number" min="1" max="120" step="1" aria-label="Frecuencia en meses"
+                                       value={check.intervalMonths}
+                                       onInput={event => updatePreventive(index, 'intervalMonths', event.currentTarget.value)}/>
+                                <span>meses</span>
+                            </label>
+                            {previewState && (
+                                <div className="preventive-status">
+                                    <span className="status-pill" data-tone={preventiveTones[previewState.status]}>
+                                        {preventiveLabels[previewState.status]}
+                                    </span>
+                                    {previewState.lastDate && previewState.dueDate && (
+                                        <small className="hint">
+                                            Último: {formatStudyDate(previewState.lastDate)} · Próximo: {formatStudyDate(previewState.dueDate)}
+                                        </small>
+                                    )}
+                                </div>
+                            )}
+                            <button type="button" className="icon-button episode-row-remove"
+                                    aria-label={`Quitar control ${check.name || index + 1}`}
+                                    onClick={() => removePreventive(index)}>
+                                <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
+                            </button>
+                        </div>
+                    );
+                })}
+                <button type="button" className="button secondary button-sm" onClick={addPreventive}>
+                    + Control preventivo
                 </button>
             </fieldset>
 

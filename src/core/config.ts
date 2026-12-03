@@ -1,6 +1,7 @@
 export const CONFIG = {
     // `GOOGLE_CLIENT_ID` is what the README and the Pages workflow set; `VITE_GOOGLE_CLIENT_ID` also works locally.
     GOOGLE_CLIENT_ID: String(import.meta.env.GOOGLE_CLIENT_ID ?? import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim(),
+    GOOGLE_API_KEY: String(import.meta.env.GOOGLE_API_KEY ?? import.meta.env.VITE_GOOGLE_API_KEY ?? '').trim(),
     DRIVE_FOLDER_NAME: 'mis-estudios',
     DRIVE_APP_PROPERTIES: {
         STUDY: 'estudio-v1',

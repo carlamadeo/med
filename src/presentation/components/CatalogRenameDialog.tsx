@@ -36,7 +36,7 @@ export function CatalogRenameDialog({source, targets, onSave, onClose, onSaved}:
     }
 
     return (
-        <dialog ref={dialog} className="dialog" aria-labelledby="catalog-rename-title"
+        <dialog ref={dialog} className="dialog catalog-rename-dialog" aria-labelledby="catalog-rename-title"
                 onCancel={event => {
                     event.preventDefault();
                     if (!busy) onClose();
@@ -50,14 +50,20 @@ export function CatalogRenameDialog({source, targets, onSave, onClose, onSaved}:
                         <h2 id="catalog-rename-title">Renombrar / Unificar</h2>
                         <p>{source}</p>
                     </div>
+                    <button className="icon-button" type="button" aria-label="Cerrar" disabled={busy} onClick={onClose}>
+                        <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
+                    </button>
                 </div>
                 <fieldset disabled={busy}>
                     {targets.length > 0 && (
                         <label className="field">Unificar con
-                            <select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>
-                                <option value="">Renombrar con un nombre nuevo</option>
-                                {targets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                            </select>
+                            <span className="select-control">
+                                <select value={targetId} onChange={event => setTargetId(event.currentTarget.value)}>
+                                    <option value="">Renombrar con un nombre nuevo</option>
+                                    {targets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                                </select>
+                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                            </span>
                         </label>
                     )}
                     {target ? (

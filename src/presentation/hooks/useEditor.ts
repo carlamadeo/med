@@ -29,10 +29,11 @@ import {useSignal} from '@preact/signals';
 import {analyzePdf, validateDocument} from '@data/pdf-analysis';
 import {createPhotoPagesPdf} from '@data/photo-pages-pdf';
 import {driveAuth, driveOperationRepo, DriveSessionError} from '@data';
+import {cleanBiomarkers} from '@domain/health-tracking';
 import {portalNames} from '@domain/library';
 import type {ExtractedFields} from '@domain/extract';
 import {isValidDate, normalize} from '@domain/utils';
-import type {Operation, Study, StudyDraft} from '@domain/models';
+import type {Biomarker, Operation, Study, StudyDraft} from '@domain/models';
 import {isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy, studies, portals} from '../state/store';
 
 type SuggestionField = keyof ExtractedFields;
@@ -85,6 +86,7 @@ export function useEditor({
         specialty: study?.specialty ?? '',
         portal: study?.portal ?? '', viewer: study?.viewer ?? '', types: study?.types ?? [],
         removeReport: false, operationId: study?.operationId ?? '', documentIds: study?.documentIds ?? [],
+        biomarkers: study?.biomarkers ?? [],
         printed: study?.printed ?? {report: false, image: false},
     });
     const {
@@ -98,6 +100,7 @@ export function useEditor({
         removeReport,
         operationId,
         documentIds,
+        biomarkers,
         printed
     } = draft.value;
     const setField = <K extends keyof typeof draft.value>(key: K) => (value: (typeof draft.value)[K]) => {
@@ -119,6 +122,12 @@ export function useEditor({
         draft.value = {
             ...draft.value,
             documentIds: typeof value === 'function' ? value(draft.value.documentIds) : value
+        };
+    };
+    const setBiomarkers = (value: Biomarker[] | ((current: Biomarker[]) => Biomarker[])) => {
+        draft.value = {
+            ...draft.value,
+            biomarkers: typeof value === 'function' ? value(draft.value.biomarkers) : value
         };
     };
     const [reading, setReading] = useState(false);
@@ -209,6 +218,7 @@ export function useEditor({
                 setOperationError('');
                 setOperationId(current?.operationId ?? '');
                 setDocumentIds(current?.documentIds ?? []);
+                setBiomarkers(current?.biomarkers ?? []);
                 draft.value = {...draft.value, printed: current?.printed ?? {report: false, image: false}};
                 setTitle(current?.title ?? '');
                 setDate(current?.date ?? '');
@@ -606,6 +616,7 @@ export function useEditor({
             revision: currentStudy?.revision || undefined,
             operationId: fields.operationId,
             documentIds: fields.documentIds,
+            biomarkers: cleanBiomarkers(fields.biomarkers),
             intakeSourceId: currentStudy?.intakeSourceId,
             sourceAppointmentId: currentStudy?.sourceAppointmentId,
             sourceOrderId: currentStudy?.sourceOrderId,
@@ -644,6 +655,8 @@ export function useEditor({
         setOperationId,
         documentIds,
         setDocumentIds,
+        biomarkers,
+        setBiomarkers,
         creatingOperation,
         setCreatingOperation,
         operationBusy,

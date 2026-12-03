@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'preact/hooks';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
+import {annualExpenses, reimbursementLabels} from '@domain/health-tracking';
 import {pendingMedicalOrders} from '@domain/medical-orders';
 import {formatStudyDate} from '@domain/library';
 import {normalize} from '@domain/utils';
@@ -30,6 +31,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
     const [hoveredNotes, setHoveredNotes] = useState<string | null>(null);
     const [pinnedNotes, setPinnedNotes] = useState<string | null>(null);
     const [detail, setDetail] = useState<string | null>(null);
+    const [expenseYear, setExpenseYear] = useState(() => String(new Date().getFullYear()));
     const selectedAppointment = detail && visibleAppointments.value.find(item => item.id === detail);
     useEffect(() => {
         if (detail && !selectedAppointment) setDetail(null);
@@ -100,6 +102,17 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                 order.appointment.date,
             ].some(val => normalize(val ?? '').includes(normalizedQuery));
         });
+
+    const expenseYears = [...new Set(
+        visibleAppointments.value
+            .filter(item => item.status === 'completed' && ((item.cost ?? 0) > 0 || item.reimbursementStatus))
+            .map(item => item.date.slice(0, 4))
+            .filter(year => /^\d{4}$/.test(year)),
+    )].sort().reverse();
+    const activeExpenseYear = expenseYears.includes(expenseYear) ? expenseYear : (expenseYears[0] ?? expenseYear);
+    const expenses = !consultationMode && expenseYears.length > 0
+        ? annualExpenses(visibleAppointments.value, activeExpenseYear)
+        : null;
 
     function renderAppointmentCard(item: Appointment) {
         const status = appointmentStatus(item, now);
@@ -178,7 +191,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                     </p>
                     {item.location && <p className="appointment-location">{item.location}</p>}
                     {!consultationMode && item.reason && <p className="appointment-notes">Motivo: {item.reason}</p>}
-                    {((!consultationMode && item.cost !== null) || item.coverage) && (
+                    {((!consultationMode && (item.cost !== null || item.reimbursementStatus)) || item.coverage) && (
                         <div className="appointment-tags">
                             {!consultationMode && item.cost !== null && (
                                 <span className="tag">
@@ -188,6 +201,14 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                             {item.coverage && (
                                 <span className="tag">
                                     Cobertura: {appointmentCoverageLabels[item.coverage]}
+                                </span>
+                            )}
+                            {!consultationMode && item.reimbursementStatus && (
+                                <span className="tag">
+                                    Reintegro: {reimbursementLabels[item.reimbursementStatus]}
+                                    {item.reimbursementStatus === 'paid' && item.reimbursedAmount !== undefined
+                                        ? ` ($${item.reimbursedAmount.toLocaleString('es-AR', {maximumFractionDigits: 2})})`
+                                        : ''}
                                 </span>
                             )}
                         </div>
@@ -269,6 +290,40 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                 <p className="appointment-message" role="status">
                     {message}
                 </p>
+            )}
+
+            {expenses && (
+                <section className="annual-expenses" aria-labelledby="annual-expenses-title">
+                    <div className="annual-expenses-head">
+                        <h3 id="annual-expenses-title">Resumen anual de gastos médicos</h3>
+                        {expenseYears.length > 1 && (
+                            <label className="annual-expenses-year">
+                                <span className="sr-only">Año de gastos médicos</span>
+                                <span className="select-control">
+                                    <select value={activeExpenseYear}
+                                            onChange={event => setExpenseYear(event.currentTarget.value)}>
+                                        {expenseYears.map(year => <option key={year} value={year}>{year}</option>)}
+                                    </select>
+                                    <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                                </span>
+                            </label>
+                        )}
+                    </div>
+                    <dl className="annual-expenses-grid">
+                        <div>
+                            <dt>Gastado ({activeExpenseYear})</dt>
+                            <dd>${expenses.spent.toLocaleString('es-AR', {maximumFractionDigits: 2})}</dd>
+                        </div>
+                        <div>
+                            <dt>Reintegrado</dt>
+                            <dd>${expenses.reimbursed.toLocaleString('es-AR', {maximumFractionDigits: 2})}</dd>
+                        </div>
+                        <div>
+                            <dt>Neto</dt>
+                            <dd>${expenses.net.toLocaleString('es-AR', {maximumFractionDigits: 2})}</dd>
+                        </div>
+                    </dl>
+                </section>
             )}
 
             {pendingOrders.length > 0 && (

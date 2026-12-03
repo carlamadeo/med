@@ -21,19 +21,22 @@
     .doctor-dialog :is(input, textarea),
     .event-form-grid :is(input, select, textarea),
     .episode-dialog :is(input, select, textarea),
-    .linked-filters :is(input, select) {
+    .linked-filters :is(input, select),
+    .study-batch-dialog :is(input, select),
+    .catalog-rename-dialog :is(input, select),
+    .health-profile-form :is(input, select, textarea) {
         font-size: 1rem;
     }
 }
 
-.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline)) > .intro {
+.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline, .laboratory)) > .intro {
     position: relative;
     padding-block: 0;
     min-height: 0;
     margin: 0;
 }
 
-.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline)) > .intro > div {
+.wrap:has(#library:not([hidden]) :is(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline, .laboratory)) > .intro > div {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -52,14 +55,14 @@
     margin-inline: auto;
 }
 
-#library:not([hidden]):has(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline) {
+#library:not([hidden]):has(.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .health-profile, .clinical-timeline, .laboratory) {
     padding: var(--space-6) 0 var(--space-10);
     border: 0;
     background: transparent;
     box-shadow: none;
 }
 
-.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake {
+.portals, .operations, .operation-detail, .events, .episodes, .appointments, .intake, .laboratory {
     gap: var(--space-6);
 }
 
