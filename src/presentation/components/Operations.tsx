@@ -395,7 +395,24 @@ export function Operations() {
                                 {year && <small>{year}</small>}
                             </div>
                             <div className="operation-title">
-                                <h3>{operation.name}</h3>
+                                <h3>
+                                    <button
+                                        className="card-title-action card-studies-action"
+                                        type="button"
+                                        aria-label={`${countLabel} · Ver estudios de ${operation.name}`}
+                                        disabled={Boolean(operation.syncStatus)}
+                                        onClick={() => {
+                                            resetLibraryFilters();
+                                            libraryOperation.value = {id: operation.id, name: operation.name};
+                                            view.value = 'cronologia';
+                                        }}
+                                    >
+                                        <span>{operation.name}</span>
+                                        {!operation.syncStatus && (
+                                            <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+                                        )}
+                                    </button>
+                                </h3>
                                 {normalize(procedure) !== normalize(operation.name) && <p>{procedure}</p>}
                             </div>
                             {syncLabel && <span className="status-pill" data-tone={syncTone}>{syncLabel}</span>}
@@ -405,17 +422,7 @@ export function Operations() {
                         {operation.notes && <p className="operation-notes consultation-private">{operation.notes}</p>}
 
                         <div className="operation-card-foot">
-                            <button className="button secondary button-sm card-studies-action" type="button"
-                                    aria-label={`${countLabel} · Ver estudios de ${operation.name}`}
-                                    disabled={Boolean(operation.syncStatus)}
-                                    onClick={() => {
-                                        resetLibraryFilters();
-                                        libraryOperation.value = {id: operation.id, name: operation.name};
-                                        view.value = 'cronologia';
-                                    }}>
-                                {countLabel}
-                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-                            </button>
+                            <span className="operation-study-count">{countLabel}</span>
                             <div className="operation-actions">
                                 <button className="button ghost button-sm" type="button"
                                         ref={returningTo.current === operation.id ? manageButtonRef : undefined}

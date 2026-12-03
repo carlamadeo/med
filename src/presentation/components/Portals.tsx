@@ -266,8 +266,18 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                                 <div className="portal-card-head">
                                     <span className="portal-logo" aria-hidden="true">{initial}</span>
                                     <div className="portal-card-title">
-                                        <h3>{portal.displayName}</h3>
-                                        {!consultationMode && <p>{portal.notes || 'Sin notas'}</p>}
+                                        <h3>
+                                            <button
+                                                className="card-title-action card-studies-action"
+                                                type="button"
+                                                aria-label={`Ver estudios de ${portal.displayName}`}
+                                                onClick={() => onViewStudies(portal.name)}
+                                            >
+                                                <span>{portal.displayName}</span>
+                                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+                                            </button>
+                                        </h3>
+                                        {!consultationMode && portal.notes && <p>{portal.notes}</p>}
                                     </div>
                                 </div>
                                 <div className="portal-card-meta">
@@ -282,23 +292,17 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                                     )}
                                 </div>
                                 <div className="portal-card-actions">
-                                    <button className="button secondary button-sm card-studies-action" type="button"
-                                            aria-label={`Ver estudios de ${portal.displayName}`}
-                                            onClick={() => onViewStudies(portal.name)}>Ver estudios
+                                    <button className="button ghost icon-button" type="button"
+                                            aria-label={`Editar ${portal.displayName}`}
+                                            title="Editar portal"
+                                            onClick={() => openEdit(portal)}>
+                                        <svg className="icon" aria-hidden="true"><use href="#i-edit"/></svg>
                                     </button>
-                                    <button className="button ghost button-sm" type="button"
-                                            onClick={() => openEdit(portal)}>Editar
-                                    </button>
-                                    <button className="button ghost button-sm" type="button"
-                                            aria-label={`Renombrar / Unificar ${portal.displayName}`}
-                                            disabled={busy || (!studiesReady.value && !isLocalDemo.value)}
-                                            onClick={() => {
-                                                setMessage('');
-                                                setRenaming(portal);
-                                            }}>Renombrar / Unificar
-                                    </button>
-                                    <button className="button ghost button-sm portal-delete" type="button"
-                                            disabled={busy} onClick={() => void remove(portal)}>Eliminar
+                                    <button className="button ghost icon-button portal-delete" type="button"
+                                            aria-label={`Eliminar ${portal.displayName}`}
+                                            title="Eliminar portal"
+                                            disabled={busy} onClick={() => void remove(portal)}>
+                                        <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                                     </button>
                                 </div>
                             </li>
@@ -353,6 +357,27 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                             <label className="wide consultation-private"><span className="field-label">Notas <small
                                 aria-hidden="true">Opcional</small></span> <textarea name="notes"
                                                                                      defaultValue={editing?.notes ?? ''}/></label>
+                            {editing && (
+                                <div className="catalog-rename-section wide">
+                                    <p>
+                                        ¿Querés cambiar el nombre en todos sus estudios o unificarlo con otro portal?
+                                    </p>
+                                    <button
+                                        className="button secondary button-sm"
+                                        type="button"
+                                        aria-label={`Renombrar / Unificar ${editing.displayName}`}
+                                        disabled={busy || (!studiesReady.value && !isLocalDemo.value)}
+                                        onClick={() => {
+                                            const targetPortal = editing;
+                                            setMessage('');
+                                            close();
+                                            setRenaming(targetPortal);
+                                        }}
+                                    >
+                                        Renombrar / Unificar
+                                    </button>
+                                </div>
+                            )}
                         </div>
                         {formOpen && message && <p className="form-error" role="alert">{message}</p>}
                         <div className="dialog-actions">

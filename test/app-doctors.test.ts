@@ -365,3 +365,67 @@ it('queues a doctor offline and syncs to Drive after reconnecting', async () => 
     await vi.waitFor(async () => expect(await queue.list('account-one')).toHaveLength(0));
     expect(fakeDriveFile('generated-1')?.appProperties.misEstudios).toBe('medico-v1');
 });
+
+it('opens doctor studies from the title and moves rename/unify inside the edit dialog', async () => {
+    await mountPage();
+    await vi.waitFor(() => expect(directoriesReady.value).toBe(true));
+
+    await act(() => {
+        doctors.value = [
+            {
+                id: 'doc-1',
+                name: 'Dra. Ana Pérez',
+                specialty: 'Cardiología',
+                addresses: [],
+                revision: '1',
+            },
+        ];
+        setStudies([
+            {
+                id: 's1',
+                driveFileId: 's1',
+                title: 'Ecocardiograma',
+                date: '2026-01-10',
+                portal: '',
+                doctor: 'Dra. Ana Pérez',
+                specialty: 'Cardiología',
+                viewer: '',
+                reportName: '',
+                hasPdf: false,
+                driveModifiedTime: '',
+                revision: '1',
+                types: ['Otro'],
+            },
+        ]);
+    });
+
+    await act(() => $<HTMLButtonElement>('#nav-medicos').click());
+    const card = [...document.querySelectorAll('#doctors-list .portal-card')].find((li) =>
+        li.textContent?.includes('Dra. Ana Pérez'),
+    )!;
+    const cardActionLabels = [...card.querySelectorAll('.portal-card-actions button')].map((b) =>
+        b.getAttribute('aria-label'),
+    );
+    expect(cardActionLabels).toEqual(['Editar Dra. Ana Pérez', 'Eliminar ficha de Dra. Ana Pérez']);
+
+    // Clicking the doctor title navigates to their studies
+    await act(() => $<HTMLButtonElement>('button[aria-label="Ver estudios de Dra. Ana Pérez"]', card).click());
+    expect($('.active-filter-pill').textContent).toContain('Dra. Ana Pérez');
+    expect([...document.querySelectorAll('.study-title')].map((el) => el.textContent)).toEqual(['Ecocardiograma']);
+
+    // Go back to Doctors, open Editar, and open Renombrar / Unificar from the edit dialog
+    await act(() => $<HTMLButtonElement>('#nav-medicos').click());
+    const cardAgain = [...document.querySelectorAll('#doctors-list .portal-card')].find((li) =>
+        li.textContent?.includes('Dra. Ana Pérez'),
+    )!;
+    await act(() => $<HTMLButtonElement>('button[aria-label="Editar Dra. Ana Pérez"]', cardAgain).click());
+    expect($<HTMLDialogElement>('#doctor-dialog').open).toBe(true);
+
+    const renameBtn = $<HTMLButtonElement>(
+        '#doctor-dialog button[aria-label="Renombrar / Unificar Dra. Ana Pérez"]',
+    );
+    expect(renameBtn).toBeDefined();
+    await act(() => renameBtn.click());
+    expect($<HTMLDialogElement>('#doctor-dialog').open).toBe(false);
+    expect(document.querySelector<HTMLDialogElement>('.catalog-rename-dialog')?.open).toBe(true);
+});

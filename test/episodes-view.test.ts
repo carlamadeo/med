@@ -2,7 +2,16 @@ import {h, render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
 import {Episodes} from '@presentation/components/Episodes';
-import {episodes, studies} from '@presentation/state/store';
+import {
+    appointments,
+    episodes,
+    libraryQuery,
+    medicalEvents,
+    pendingAppointmentDetailId,
+    pendingAppointmentsQuery,
+    studies,
+    view,
+} from '@presentation/state/store';
 
 const root = document.createElement('div');
 afterEach(() => {
@@ -10,6 +19,12 @@ afterEach(() => {
     root.remove();
     episodes.value = [];
     studies.value = [];
+    appointments.value = [];
+    medicalEvents.value = [];
+    libraryQuery.value = '';
+    pendingAppointmentDetailId.value = null;
+    pendingAppointmentsQuery.value = null;
+    view.value = 'resumen';
     vi.useRealTimers();
 });
 
@@ -113,10 +128,11 @@ it('expands episode detail when clicking expand button', async () => {
 
     const expandButton = root.querySelector<HTMLButtonElement>('button[aria-label="Ver detalle completo"]')!;
     await act(() => expandButton.click());
-    // In expanded view, observation text is shown
+    // In expanded view, observation text and icon actions are shown without duplicated duration block
     expect(root.textContent).toContain('Fiebre alta');
-    expect(root.textContent).toContain('Editar');
-    expect(root.textContent).toContain('Eliminar');
+    expect(root.querySelector('button[aria-label="Editar"]')).not.toBeNull();
+    expect(root.querySelector('button[aria-label="Eliminar"]')).not.toBeNull();
+    expect(root.querySelector('.episode-duration')).toBeNull();
     expect(root.textContent).toContain('1 día');
     expect(root.textContent).not.toContain('1 días');
 });
@@ -126,13 +142,23 @@ it('draws an accessible temperature evolution and lists linked clinical records'
         id: 'st-1', title: 'Radiografía de tórax', date: '2024-01-02', types: [], doctor: '', portal: '', viewer: '',
         reportName: '', hasPdf: false, driveFileId: 'st-1', driveModifiedTime: '', revision: '1',
     }];
+    appointments.value = [{
+        id: 'ap-1', professional: 'Dra. López', specialty: 'Clínica médica', date: '2024-01-02', time: '10:00',
+        timeZone: 'America/Argentina/Buenos_Aires', status: 'completed', cost: null, coverage: null,
+        notes: '', studyIds: [], attachments: [], revision: '1',
+    }];
+    medicalEvents.value = [{
+        id: 'ev-1', kind: 'consultation', date: '2024-01-03', doctor: 'Dr. Gómez', specialty: 'Neumonología',
+        notes: '', studyIds: [], documentIds: [], revision: '1',
+    }];
     episodes.value = [{
         id: '1',
         illness: 'Bronquitis',
         revision: '1',
         medications: [],
         studyIds: ['st-1'],
-        appointmentIds: ['missing'],
+        appointmentIds: ['ap-1', 'missing'],
+        eventIds: ['ev-1'],
         observations: [
             {date: '2024-01-01', text: '', symptoms: [], temperature: 39},
             {date: '2024-01-03', text: '', symptoms: [], temperature: 37.2},
@@ -147,5 +173,22 @@ it('draws an accessible temperature evolution and lists linked clinical records'
     expect(chart.querySelectorAll('circle')).toHaveLength(2);
     const links = root.querySelector('.episode-links')!.textContent;
     expect(links).toContain('Estudio: Radiografía de tórax');
+    expect(links).toContain('Turno: Dra. López');
     expect(links).toContain('Turno: No disponible');
+    expect(links).toContain('Consulta: Dr. Gómez');
+
+    const linkButtons = [...root.querySelectorAll<HTMLButtonElement>('.episode-link-chip')];
+    expect(linkButtons[2]!.disabled).toBe(true);
+
+    await act(() => linkButtons[0]!.click());
+    expect(view.value).toBe('cronologia');
+    expect(libraryQuery.value).toBe('Radiografía de tórax');
+
+    await act(() => linkButtons[1]!.click());
+    expect(view.value).toBe('turnos');
+    expect(pendingAppointmentDetailId.value).toBe('ap-1');
+
+    await act(() => linkButtons[3]!.click());
+    expect(view.value).toBe('turnos');
+    expect(pendingAppointmentsQuery.value).toBe('Dr. Gómez');
 });

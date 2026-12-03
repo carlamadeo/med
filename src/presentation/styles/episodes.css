@@ -107,8 +107,7 @@
 
 .summary-empty,
 .episodes-summary .no-data,
-.episode-summary-meta,
-.episode-duration {
+.episode-summary-meta {
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
 }

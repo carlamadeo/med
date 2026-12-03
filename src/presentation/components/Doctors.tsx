@@ -308,7 +308,17 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                         </svg>
                     </span>
                     <div className="portal-card-title">
-                        <h4>{docName}</h4>
+                        <h4>
+                            <button
+                                className="card-title-action card-studies-action"
+                                type="button"
+                                aria-label={`Ver estudios de ${docName}`}
+                                onClick={() => onViewStudies(docName)}
+                            >
+                                <span>{docName}</span>
+                                <svg className="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+                            </button>
+                        </h4>
                         <p>
                             {studyCount} {studyCount === 1 ? 'estudio' : 'estudios'}
                         </p>
@@ -333,43 +343,25 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                 )}
                 <div className="portal-card-actions">
                     <button
-                        className="button secondary button-sm card-studies-action"
-                        type="button"
-                        aria-label={`Ver estudios de ${docName}`}
-                        onClick={() => onViewStudies(docName)}
-                    >
-                        Ver estudios
-                    </button>
-                    <button
-                        className="button ghost button-sm"
+                        className="button ghost icon-button"
                         type="button"
                         aria-label={`Editar ${docName}`}
+                        title="Editar médico"
                         disabled={busy || Boolean(doctor?.syncStatus)}
                         onClick={() => openEdit(entry)}
                     >
-                        Editar
-                    </button>
-                    <button
-                        className="button ghost button-sm"
-                        type="button"
-                        aria-label={`Renombrar / Unificar ${docName}`}
-                        disabled={busy || Boolean(doctor?.syncStatus) || (!studiesReady.value && !isLocalDemo.value)}
-                        onClick={() => {
-                            setMessage('');
-                            setRenaming(entry);
-                        }}
-                    >
-                        Renombrar / Unificar
+                        <svg className="icon" aria-hidden="true"><use href="#i-edit"/></svg>
                     </button>
                     {doctor && (
                         <button
-                            className="button ghost button-sm portal-delete"
+                            className="button ghost icon-button portal-delete"
                             type="button"
                             aria-label={`Eliminar ficha de ${docName}`}
+                            title="Eliminar ficha"
                             disabled={busy || Boolean(doctor.syncStatus)}
                             onClick={() => setPendingDelete(entry)}
                         >
-                            Eliminar
+                            <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                         </button>
                     )}
                 </div>
@@ -585,6 +577,31 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                                         Agregar dirección
                                     </button>
                                 </fieldset>
+                                {editing && (
+                                    <div className="catalog-rename-section wide">
+                                        <p>
+                                            ¿Querés cambiar el nombre en todos sus estudios o unificarlo con otro médico?
+                                        </p>
+                                        <button
+                                            className="button secondary button-sm"
+                                            type="button"
+                                            aria-label={`Renombrar / Unificar ${editing.name}`}
+                                            disabled={
+                                                busy ||
+                                                Boolean(editing.doctor?.syncStatus) ||
+                                                (!studiesReady.value && !isLocalDemo.value)
+                                            }
+                                            onClick={() => {
+                                                const targetEntry = editing;
+                                                setMessage('');
+                                                close();
+                                                setRenaming(targetEntry);
+                                            }}
+                                        >
+                                            Renombrar / Unificar
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                             {message && (
                                 <p className="form-error" role="alert">

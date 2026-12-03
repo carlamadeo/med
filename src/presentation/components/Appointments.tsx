@@ -5,7 +5,14 @@ import {pendingMedicalOrders} from '@domain/medical-orders';
 import {formatStudyDate} from '@domain/library';
 import {normalize} from '@domain/utils';
 import type {Appointment} from '@domain/models';
-import {setEditingAppointment, setEditingConsultation, visibleAppointments, visibleStudies} from '../state/store';
+import {
+    pendingAppointmentDetailId,
+    pendingAppointmentsQuery,
+    setEditingAppointment,
+    setEditingConsultation,
+    visibleAppointments,
+    visibleStudies,
+} from '../state/store';
 import {preferences} from '../state/preferencesStore';
 import {deleteAppointment as removeAppointment} from '../utils/appointmentEditor';
 import {PrepareAppointment} from './AppointmentStudies';
@@ -28,11 +35,21 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
     const [message, setMessage] = useState('');
     const [query, setQuery] = useState('');
     const [pendingDelete, setPendingDelete] = useState<Appointment | null>(null);
-    const [hoveredNotes, setHoveredNotes] = useState<string | null>(null);
-    const [pinnedNotes, setPinnedNotes] = useState<string | null>(null);
     const [detail, setDetail] = useState<string | null>(null);
     const [expenseYear, setExpenseYear] = useState(() => String(new Date().getFullYear()));
     const selectedAppointment = detail && visibleAppointments.value.find(item => item.id === detail);
+    const pendingDetailId = pendingAppointmentDetailId.value;
+    const pendingQuery = pendingAppointmentsQuery.value;
+    useEffect(() => {
+        if (pendingDetailId) {
+            setDetail(pendingDetailId);
+            pendingAppointmentDetailId.value = null;
+        }
+        if (pendingQuery !== null) {
+            setQuery(pendingQuery);
+            pendingAppointmentsQuery.value = null;
+        }
+    }, [pendingDetailId, pendingQuery]);
     useEffect(() => {
         if (detail && !selectedAppointment) setDetail(null);
     }, [detail, selectedAppointment]);
@@ -140,23 +157,8 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                         ? 'No se puede sincronizar'
                         : '';
         const professional = item.professional || 'Turno médico';
-        const hasNotes = !consultationMode && Boolean(item.notes?.trim());
-        const showNotes = hasNotes && (pinnedNotes ?? hoveredNotes) === item.id;
-        const notesId = `appointment-notes-${item.id}`;
         return (
-            <li key={item.id} className="appointment-card"
-                onPointerEnter={event => {
-                    if (event.pointerType === 'mouse' && matchMedia('(hover: hover)').matches) {
-                        setHoveredNotes(hasNotes ? item.id : null);
-                    }
-                }}
-                onPointerLeave={() => setHoveredNotes(previous => previous === item.id ? null : previous)}
-                onKeyDown={event => {
-                    if (event.key !== 'Escape' || !showNotes) return;
-                    setHoveredNotes(null);
-                    setPinnedNotes(null);
-                    event.currentTarget.querySelector<HTMLButtonElement>('.appointment-notes-toggle')?.focus();
-                }}>
+            <li key={item.id} className="appointment-card">
                 <div className="appointment-date" aria-label={`${day ?? ''} de ${monthLabel}`}>
                     <span>{monthLabel || '—'}</span>
                     <strong>{day ?? '—'}</strong>
@@ -172,8 +174,6 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                                 aria-haspopup="dialog"
                                 onClick={() => {
                                     setMessage('');
-                                    setHoveredNotes(null);
-                                    setPinnedNotes(null);
                                     setDetail(item.id);
                                 }}
                             >
@@ -223,16 +223,6 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                     )}
                 </div>
                 <div className="appointment-actions">
-                    {hasNotes && (
-                        <button type="button" className="button ghost button-sm appointment-notes-toggle"
-                                aria-controls={notesId} aria-expanded={showNotes}
-                                onClick={() => {
-                                    setPinnedNotes(pinnedNotes === item.id ? null : item.id);
-                                    setHoveredNotes(null);
-                                }}>
-                            {pinnedNotes === item.id ? 'Ocultar notas' : 'Ver notas'}
-                        </button>
-                    )}
                     {status === 'overdue' && !item.syncStatus && (
                         <button type="button" className="button secondary button-sm appointment-register-btn"
                                 onClick={() => setEditingConsultation(item)}>
@@ -241,10 +231,6 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                     )}
                     <PrepareAppointment appointment={item} studyIds={item.studyIds}/>
                 </div>
-                {hasNotes && (
-                    <section id={notesId} className="appointment-notes-preview" hidden={!showNotes}
-                             aria-label="Notas de la consulta" tabIndex={0}>{item.notes}</section>
-                )}
             </li>
         );
     }

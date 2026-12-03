@@ -35,6 +35,8 @@ type AppointmentEditor =
     | { mode: 'consultation'; appointment: Appointment };
 
 export const appointmentEditor = signal<AppointmentEditor | null>(null);
+export const pendingAppointmentDetailId = signal<string | null>(null);
+export const pendingAppointmentsQuery = signal<string | null>(null);
 export const newEpisodeRequested = signal(false);
 export const isFolderPickerOpen = signal(false);
 export const isBackupRestoreOpen = signal(false);

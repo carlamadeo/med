@@ -1251,24 +1251,10 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await expect(card).toContainText('Importe: $1.250');
     await expect(card).toContainText('Cobertura: Parcial');
     await expect(card).not.toContainText('Ecografía abdominal completa');
-    const notesPanel = card.getByRole('region', {name: 'Notas de la consulta'});
-    await expect(notesPanel).toBeHidden();
-    if (isMobile) await card.getByRole('button', {name: 'Ver notas'}).click();
-    else await card.hover();
-    await expect(notesPanel).toBeVisible();
-    expect(await notesPanel.textContent()).toBe(notes);
-    await expect(notesPanel).toHaveCSS('white-space', 'pre-wrap');
-    if (isMobile) await card.getByRole('button', {name: 'Ocultar notas'}).click();
-    else await page.getByRole('heading', {name: 'Turnos, consultas y recetas', level: 2}).hover();
-    await expect(notesPanel).toBeHidden();
-    if (!isMobile) {
-        const notesButton = card.getByRole('button', {name: 'Ver notas'});
-        await notesButton.focus();
-        await notesButton.press('Enter');
-        await expect(notesPanel).toBeVisible();
-        await card.getByRole('button', {name: 'Ocultar notas'}).press('Escape');
-        await expect(notesPanel).toBeHidden();
-    }
+    await expect(card.getByRole('button', {name: 'Ver notas'})).toHaveCount(0);
+    await expect(card.getByRole('region', {name: 'Notas de la consulta'})).toHaveCount(0);
+    if (!isMobile) await card.hover();
+    await expect(card.getByRole('region', {name: 'Notas de la consulta'})).toHaveCount(0);
 
     await view.focus();
     await view.press('Enter');

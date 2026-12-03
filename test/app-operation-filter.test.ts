@@ -34,8 +34,9 @@ it('opens only the studies linked to the selected operation', async () => {
         view.value = 'operaciones';
     });
     await act(() => {
+        expect($('.operation-card .operation-study-count').textContent?.trim()).toBe('1 estudio');
         const linkedStudies = $('.operation-card button[aria-label="1 estudio · Ver estudios de Operación QA"]');
-        expect(linkedStudies.textContent?.trim()).toBe('1 estudio');
+        expect(linkedStudies.textContent?.trim()).toBe('Operación QA');
         linkedStudies.click();
     });
     expect($('#library-title').textContent).toContain('Estudios guardados');

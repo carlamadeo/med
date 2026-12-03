@@ -45,8 +45,25 @@ it('opens the selected portal studies and allows clearing the filter', async () 
         categoryTypes.value = ['Mamografía'];
         view.value = 'portales';
     });
+    const portalCard = $('.portal-card');
+    expect(portalCard.textContent).not.toContain('Sin notas');
+    expect([...portalCard.querySelectorAll('.portal-card-actions button')].map(b => b.getAttribute('aria-label'))).toEqual([
+        'Editar Portal Norte',
+        'Eliminar Portal Norte',
+    ]);
     await act(() => {
-        [...document.querySelectorAll('button')].find(button => button.textContent?.includes('Ver estudios'))!.click();
+        portalCard.querySelector<HTMLButtonElement>('button[aria-label="Editar Portal Norte"]')!.click();
+    });
+    expect($<HTMLDialogElement>('#portal-dialog').open).toBe(true);
+    const renameBtn = $<HTMLButtonElement>('#portal-dialog button[aria-label="Renombrar / Unificar Portal Norte"]');
+    await act(() => renameBtn.click());
+    expect($<HTMLDialogElement>('#portal-dialog').open).toBe(false);
+    const renameDialog = document.querySelector<HTMLDialogElement>('.catalog-rename-dialog')!;
+    expect(renameDialog.open).toBe(true);
+    await act(() => renameDialog.querySelector<HTMLButtonElement>('button[aria-label="Cerrar"]')!.click());
+
+    await act(() => {
+        portalCard.querySelector<HTMLButtonElement>('button[aria-label="Ver estudios de Portal Norte"]')!.click();
     });
     await vi.waitFor(() => expect($('#library-title').textContent).toContain('Estudios guardados'));
     expect(document.body.textContent).toContain('Estudio del portal');

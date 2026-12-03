@@ -279,6 +279,10 @@ export function MedicalEvents({query}: { query: string }) {
                             : event.syncStatus === 'pending' ? 'Pendiente de sincronización' : '';
                     const syncTone = event.syncStatus === 'conflict' || event.syncStatus === 'failed' ? 'danger' : 'warning';
                     const label = event.kind === 'consultation' ? 'Consulta' : 'Receta';
+                    const footerParts = [
+                        studyIds.length > 0 ? `${studyIds.length} ${studyIds.length === 1 ? 'estudio' : 'estudios'}` : '',
+                        documentIds.length > 0 ? `${documentIds.length} ${documentIds.length === 1 ? 'documento' : 'documentos'}` : '',
+                    ].filter(Boolean);
                     return <li className="event-card" key={event.id}>
                         <div className="event-top">
                             <span className="event-kind"
@@ -320,15 +324,20 @@ export function MedicalEvents({query}: { query: string }) {
                         )}
 
                         <div className="event-foot">
-                            <span
-                                className="count-badge">{studyIds.length} estudios · {documentIds.length} documentos</span>
+                            {footerParts.length > 0 && (
+                                <span className="count-badge">{footerParts.join(' · ')}</span>
+                            )}
                             <div className="event-actions">
-                                <button className="button ghost button-sm" type="button"
-                                        disabled={Boolean(event.syncStatus)} onClick={() => openEdit(event)}>Editar
+                                <button className="button ghost icon-button" type="button"
+                                        aria-label="Editar" title="Editar consulta o receta"
+                                        disabled={Boolean(event.syncStatus)} onClick={() => openEdit(event)}>
+                                    <svg className="icon" aria-hidden="true"><use href="#i-edit"/></svg>
                                 </button>
-                                <button className="button ghost button-sm event-delete" type="button"
+                                <button className="button ghost icon-button event-delete" type="button"
+                                        aria-label="Eliminar" title="Eliminar consulta o receta"
                                         disabled={Boolean(event.syncStatus)}
-                                        onClick={() => void deleteEvent(event)}>Eliminar
+                                        onClick={() => void deleteEvent(event)}>
+                                    <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                                 </button>
                             </div>
                         </div>

@@ -7,7 +7,20 @@ import {episodeSummary} from '@domain/episode-summary';
 import {compareOptionLabels, normalize, todayLocal} from '@domain/utils';
 import {formatStudyDate} from '@domain/library';
 import type {Episode, EpisodeDraft, SymptomObservation, Medication} from '@domain/models';
-import {episodes, isLocalDemo, newEpisodeRequested, view, visibleAppointments, visibleEpisodes, visibleMedicalEvents, visibleStudies} from '../state/store';
+import {
+    episodes,
+    isLocalDemo,
+    libraryQuery,
+    newEpisodeRequested,
+    pendingAppointmentDetailId,
+    pendingAppointmentsQuery,
+    resetLibraryFilters,
+    view,
+    visibleAppointments,
+    visibleEpisodes,
+    visibleMedicalEvents,
+    visibleStudies,
+} from '../state/store';
 import {preferences} from '../state/preferencesStore';
 import {useFocusTrap, useModalDialog} from '../utils/focusTrap';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
@@ -670,18 +683,7 @@ export function Episodes() {
                             <div className="episode-detail">
                                 <div className="episode-stats">
                                     <span>{summary.observationCount} {summary.observationCount === 1 ? 'observación' : 'observaciones'}</span>
-                                    {summary.medicationCount > 0 &&
-                                        <span>{summary.medicationCount} {summary.medicationCount === 1 ? 'medicamento' : 'medicamentos'}</span>}
                                 </div>
-
-                                {summary.duration !== null && (
-                                    <div className="episode-duration">
-                                        Duración: {summary.duration} {summary.duration === 1 ? 'día' : 'días'}
-                                        {summary.startDate && summary.endDate && (
-                                            <> ({formatStudyDate(summary.startDate)} – {formatStudyDate(summary.endDate)})</>
-                                        )}
-                                    </div>
-                                )}
 
                                 <EpisodeEvolutionSparkline observations={episode.observations} illness={summary.illness}/>
 
@@ -727,7 +729,11 @@ export function Episodes() {
                                                         key={`study-${id}`}
                                                         type="button"
                                                         className="episode-chip episode-link-chip"
+                                                        disabled={!st}
                                                         onClick={() => {
+                                                            if (!st) return;
+                                                            resetLibraryFilters();
+                                                            if (st.title) libraryQuery.value = st.title;
                                                             view.value = 'cronologia';
                                                         }}
                                                     >
@@ -742,7 +748,10 @@ export function Episodes() {
                                                         key={`ap-${id}`}
                                                         type="button"
                                                         className="episode-chip episode-link-chip"
+                                                        disabled={!ap}
                                                         onClick={() => {
+                                                            if (!ap) return;
+                                                            pendingAppointmentDetailId.value = ap.id;
                                                             view.value = 'turnos';
                                                         }}
                                                     >
@@ -757,7 +766,10 @@ export function Episodes() {
                                                         key={`ev-${id}`}
                                                         type="button"
                                                         className="episode-chip episode-link-chip"
+                                                        disabled={!ev}
                                                         onClick={() => {
+                                                            if (!ev) return;
+                                                            pendingAppointmentsQuery.value = ev.doctor || ev.date;
                                                             view.value = 'turnos';
                                                         }}
                                                     >
@@ -773,12 +785,16 @@ export function Episodes() {
 
                         <div className="episode-foot">
                             <div className="episode-actions">
-                                <button className="button ghost button-sm" type="button"
-                                        disabled={Boolean(episode.syncStatus)} onClick={() => startEdit(episode)}>Editar
+                                <button className="button ghost icon-button" type="button"
+                                        aria-label="Editar" title="Editar episodio"
+                                        disabled={Boolean(episode.syncStatus)} onClick={() => startEdit(episode)}>
+                                    <svg className="icon" aria-hidden="true"><use href="#i-edit"/></svg>
                                 </button>
-                                <button className="button ghost button-sm episode-delete" type="button"
+                                <button className="button ghost icon-button episode-delete" type="button"
+                                        aria-label="Eliminar" title="Eliminar episodio"
                                         disabled={Boolean(episode.syncStatus)}
-                                        onClick={() => void deleteEpisode(episode)}>Eliminar
+                                        onClick={() => void deleteEpisode(episode)}>
+                                    <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                                 </button>
                             </div>
                         </div>
