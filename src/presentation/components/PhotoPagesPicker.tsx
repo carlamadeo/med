@@ -1,16 +1,29 @@
 import {useState} from 'preact/hooks';
+import {isFullPhoto} from '@data/photo-page-image';
+import type {PhotoAdjustment} from '@data/photo-page-image';
 import {MAX_PHOTO_PAGES} from '@data/photo-pages-pdf';
+import type {PhotoPage} from '@data/photo-pages-pdf';
+import {PhotoPageEditor} from './PhotoPageEditor';
+
+function adjustmentLabel(adjustment: PhotoAdjustment): string {
+    const cropped = !isFullPhoto(adjustment.crop);
+    if (cropped && adjustment.reduceShadows) return 'Editada (recorte y menos sombras)';
+    if (cropped) return 'Editada (recorte)';
+    return 'Editada (menos sombras)';
+}
 
 interface PhotoPagesPickerProps {
     disabled: boolean;
-    onCreate: (files: readonly File[]) => Promise<boolean>;
+    onCreate: (pages: readonly PhotoPage[]) => Promise<boolean>;
 }
 
 export function PhotoPagesPicker({disabled, onCreate}: PhotoPagesPickerProps) {
-    const [pages, setPages] = useState<Array<{key: string; file: File}>>([]);
+    const [pages, setPages] = useState<Array<PhotoPage & {key: string}>>([]);
+    const [editingKey, setEditingKey] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
     const [error, setError] = useState('');
     const blocked = disabled || creating;
+    const editing = pages.find(page => page.key === editingKey);
 
     function add(input: HTMLInputElement) {
         const choices = [...(input.files ?? [])];
@@ -35,7 +48,7 @@ export function PhotoPagesPicker({disabled, onCreate}: PhotoPagesPickerProps) {
     async function create() {
         setCreating(true);
         try {
-            if (await onCreate(pages.map(page => page.file))) setPages([]);
+            if (await onCreate(pages)) setPages([]);
         } finally {
             setCreating(false);
         }
@@ -58,9 +71,12 @@ export function PhotoPagesPicker({disabled, onCreate}: PhotoPagesPickerProps) {
         {error && <p className="hint" role="alert">{error}</p>}
         {pages.length > 0 && <>
             <ol aria-label="Páginas del PDF" className="photo-page-list">
-                {pages.map(({key, file}, index) => <li key={key}>
+                {pages.map(({key, file, adjustment}, index) => <li key={key}>
                     <span>{file.name}</span>
+                    {adjustment && <span className="hint photo-page-status">{adjustmentLabel(adjustment)}</span>}
                     <div className="dropzone-actions">
+                        <button type="button" className="button secondary" aria-label={`Editar ${file.name}`}
+                                disabled={blocked} onClick={() => setEditingKey(key)}>Editar foto</button>
                         <button type="button" className="button ghost" aria-label={`Subir ${file.name}`}
                                 disabled={blocked || index === 0} onClick={() => move(index, -1)}>Subir</button>
                         <button type="button" className="button ghost" aria-label={`Bajar ${file.name}`}
@@ -75,5 +91,13 @@ export function PhotoPagesPicker({disabled, onCreate}: PhotoPagesPickerProps) {
                 {creating ? 'Creando PDF…' : `Crear PDF de ${pages.length} ${pages.length === 1 ? 'página' : 'páginas'}`}
             </button>
         </>}
+        {editing && <PhotoPageEditor key={editing.key} page={editing}
+                                     onCancel={() => setEditingKey(null)}
+                                     onApply={adjustment => {
+                                         setPages(current => current.map(page => page.key === editing.key
+                                             ? {...page, adjustment}
+                                             : page));
+                                         setEditingKey(null);
+                                     }}/>}
     </details>;
 }

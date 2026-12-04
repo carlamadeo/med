@@ -28,6 +28,7 @@ import {useEffect, useRef, useState, useCallback} from 'preact/hooks';
 import {useSignal} from '@preact/signals';
 import {analyzePdf, validateDocument} from '@data/pdf-analysis';
 import {createPhotoPagesPdf} from '@data/photo-pages-pdf';
+import type {PhotoPage} from '@data/photo-pages-pdf';
 import {driveAuth, driveOperationRepo, DriveSessionError} from '@data';
 import {cleanBiomarkers} from '@domain/health-tracking';
 import {portalNames} from '@domain/library';
@@ -411,7 +412,7 @@ export function useEditor({
         await processFile(file);
     }, [processFile]);
 
-    const handlePhotoPages = async (files: readonly File[]): Promise<boolean> => {
+    const handlePhotoPages = async (photos: readonly PhotoPage[]): Promise<boolean> => {
         analysisCtrl.current?.abort();
         if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
         const controller = new AbortController();
@@ -426,7 +427,7 @@ export function useEditor({
         setStatusState('');
         setStatus('Creando el PDF con tus fotos…');
         try {
-            const file = await createPhotoPagesPdf(files, signal);
+            const file = await createPhotoPagesPdf(photos, signal);
             if (!active()) return false;
             void processFile(file);
             return true;

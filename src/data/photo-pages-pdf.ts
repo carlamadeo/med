@@ -1,4 +1,5 @@
-import {validateDocument} from './pdf-analysis';
+import {loadPhotoPage, renderPhotoPage} from './photo-page-image';
+import type {PhotoAdjustment} from './photo-page-image';
 
 const MAX_SIDE = 2000;
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -10,25 +11,21 @@ interface EncodedPage {
     jpeg: Blob;
 }
 
-async function encodePhoto(file: File, signal: AbortSignal): Promise<EncodedPage> {
-    const type = await validateDocument(file);
-    if (type === 'application/pdf') throw new Error('Elegí fotos en formato JPEG o PNG.');
+export interface PhotoPage {
+    file: File;
+    adjustment?: PhotoAdjustment;
+}
+
+const yieldToMain = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+async function encodePhoto({file, adjustment}: PhotoPage, signal: AbortSignal): Promise<EncodedPage> {
+    const image = await loadPhotoPage(file);
     signal.throwIfAborted();
-    const url = URL.createObjectURL(new Blob([file], {type}));
-    const image = new Image();
+    await yieldToMain();
+    signal.throwIfAborted();
+    const canvas = document.createElement('canvas');
     try {
-        image.src = url;
-        await image.decode();
-        signal.throwIfAborted();
-        const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-        const context = canvas.getContext('2d', {alpha: false});
-        if (!context) throw new Error('No se pudo preparar la imagen.');
-        context.fillStyle = '#fff';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        renderPhotoPage(image, canvas, MAX_SIDE, adjustment);
         const jpeg = await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob(blob => {
                 if (blob?.type === 'image/jpeg') resolve(blob);
@@ -38,7 +35,7 @@ async function encodePhoto(file: File, signal: AbortSignal): Promise<EncodedPage
         signal.throwIfAborted();
         return {width: canvas.width, height: canvas.height, jpeg};
     } finally {
-        URL.revokeObjectURL(url);
+        canvas.width = canvas.height = 0;
     }
 }
 
@@ -86,19 +83,19 @@ function createPdf(pages: EncodedPage[]): File {
     return new File(parts, `Informe - ${label}.pdf`, {type: 'application/pdf'});
 }
 
-export async function createPhotoPagesPdf(files: readonly File[], signal: AbortSignal): Promise<File> {
-    if (!files.length || files.length > MAX_PHOTO_PAGES) throw new Error(`Elegí entre 1 y ${MAX_PHOTO_PAGES} fotos.`);
+export async function createPhotoPagesPdf(photos: readonly PhotoPage[], signal: AbortSignal): Promise<File> {
+    if (!photos.length || photos.length > MAX_PHOTO_PAGES) throw new Error(`Elegí entre 1 y ${MAX_PHOTO_PAGES} fotos.`);
     const pages: EncodedPage[] = [];
     let totalBytes = 0;
-    for (const file of files) {
+    for (const photo of photos) {
         signal.throwIfAborted();
         try {
-            const page = await encodePhoto(file, signal);
+            const page = await encodePhoto(photo, signal);
             totalBytes += page.jpeg.size;
             pages.push(page);
         } catch {
             signal.throwIfAborted();
-            throw new Error(`No se pudo abrir ${file.name}. Elegí una foto JPEG o PNG válida.`);
+            throw new Error(`No se pudo preparar ${photo.file.name}. Revisá la foto y los ajustes.`);
         }
         if (totalBytes > MAX_BYTES) throw new Error('El PDF supera el límite de 20 MB.');
     }

@@ -1221,3 +1221,110 @@ input::file-selector-button {
     min-inline-size: 0;
     overflow-wrap: anywhere;
 }
+
+.photo-page-status {
+    margin-inline-start: var(--space-2);
+}
+
+.photo-page-editor {
+    width: min(100% - 2rem, 42rem);
+    background: var(--color-surface);
+}
+
+.photo-filename {
+    overflow-wrap: anywhere;
+}
+
+.photo-edit-tools {
+    margin-block: var(--space-3);
+    align-items: center;
+}
+
+.photo-edit-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 1.375rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+}
+
+.photo-edit-stage canvas {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: min(47dvh, 30rem);
+    border-radius: var(--radius-sm);
+}
+
+.photo-crop-frame {
+    position: relative;
+    min-width: 0;
+    width: min(100%, var(--photo-width), calc(47dvh * var(--photo-ratio)), calc(30rem * var(--photo-ratio)));
+}
+
+.photo-crop-frame canvas {
+    width: 100%;
+    max-height: none;
+}
+
+.photo-crop-mask {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: rgb(0 0 0 / 60%);
+}
+
+.photo-crop-outline {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+}
+
+.photo-crop-outline polygon {
+    fill: none;
+    stroke: white;
+    stroke-width: 2;
+    filter: drop-shadow(0 0 2px rgb(0 0 0 / 80%));
+}
+
+.photo-crop-corner {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    transform: translate(-50%, -50%);
+}
+
+.photo-crop-corner::before {
+    width: 18px;
+    height: 18px;
+    border: 3px solid white;
+    border-radius: 50%;
+    background: var(--color-brand);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 65%);
+    content: '';
+}
+
+.photo-crop-corner:active {
+    cursor: grabbing;
+    z-index: 1;
+}
+
+.photo-shadow-option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+}
