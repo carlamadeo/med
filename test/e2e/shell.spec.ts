@@ -1377,6 +1377,9 @@ test('navega y agrega un estudio desde la barra inferior móvil', async ({page})
     await page.setViewportSize({width: 320, height: 700});
     await page.goto('/');
     const navigation = page.getByRole('navigation', {name: 'Navegación móvil'});
+    await expect(navigation).toHaveCSS('padding-inline-start', '12px');
+    await expect(navigation).toHaveCSS('padding-inline-end', '12px');
+    await expect(navigation).toHaveCSS('padding-block-start', '8px');
     await navigation.getByRole('button', {name: 'Biblioteca'}).click();
     await expect(navigation.getByRole('button', {name: 'Biblioteca'})).toHaveAttribute('aria-current', 'page');
     await navigation.getByRole('button', {name: 'Nuevo estudio'}).click();
