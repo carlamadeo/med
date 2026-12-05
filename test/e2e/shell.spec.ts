@@ -1278,7 +1278,36 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     const consult = detail.getByRole('region', {name: 'Consulta', exact: true});
     await expect(consult.getByText('Control en una semana', {exact: false})).toHaveCSS('white-space', 'pre-wrap');
     expect(await consult.locator('.appointment-detail-notes').textContent()).toBe(notes);
-    await detail.getByRole('button', {name: 'Cerrar'}).click();
+    const content = detail.getByRole('region', {name: 'Datos del turno'});
+    const heading = detail.getByRole('heading', {name: 'Detalle del turno'});
+    const close = detail.getByRole('button', {name: 'Cerrar'});
+    const edit = detail.getByRole('button', {name: 'Editar consulta'});
+    const lastAttachment = orders.getByRole('button', {name: 'Descargar orden.pdf'});
+    const viewport = page.viewportSize()!;
+    if (!isMobile) {
+        await page.setViewportSize({width: 1280, height: 720});
+        const columns = await detail.locator('dl').evaluate(element => getComputedStyle(element).gridTemplateColumns);
+        expect(columns.split(' ')).toHaveLength(3);
+        await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
+        await expect(lastAttachment).toBeInViewport({ratio: 1});
+    }
+
+    await page.setViewportSize({width: isMobile ? 320 : 1280, height: 430});
+    await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+    await expect(content).toBeInViewport({ratio: 1});
+    await expect(heading).toBeInViewport({ratio: 1});
+    await expect(close).toBeInViewport({ratio: 1});
+    await expect(edit).toBeInViewport({ratio: 1});
+    await content.focus();
+    await content.press('End');
+    await expect(lastAttachment).toBeInViewport({ratio: 1});
+    await expect(heading).toBeInViewport({ratio: 1});
+    await expect(close).toBeInViewport({ratio: 1});
+    await expect(edit).toBeInViewport({ratio: 1});
+    expect(await detail.evaluate(element => element.scrollTop)).toBe(0);
+
+    await page.setViewportSize(viewport);
+    await close.click();
     await expect(view).toBeFocused();
 
     await page.getByRole('searchbox', {name: 'Buscar turnos, consultas y recetas'}).fill('control de audicion');

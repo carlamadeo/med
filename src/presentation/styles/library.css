@@ -547,14 +547,14 @@
     }
 }
 
-.study-detail-dialog, .study-print-dialog, .appointment-detail-dialog {
+.study-detail-dialog, .study-print-dialog {
     width: min(40rem, calc(100vw - 2rem));
     max-height: 90vh;
     overflow-y: auto;
     padding: var(--space-6);
 }
 
-.study-detail-dialog, .appointment-detail-dialog {
+.study-detail-dialog {
     overflow-wrap: anywhere;
 }
 
@@ -567,6 +567,11 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: var(--space-3);
     margin: var(--space-4) 0;
+}
+
+.appointment-detail-fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    margin-block-start: var(--space-2);
 }
 
 :is(.study-detail-fields, .appointment-detail-fields) dt, .study-detail-section h3 {

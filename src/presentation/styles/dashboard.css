@@ -4111,7 +4111,7 @@ label.linked-row {
 .appointment-detail-section {
     display: grid;
     gap: var(--space-2);
-    padding-block: var(--space-3);
+    padding-block: var(--space-2);
     border-top: 1px solid var(--color-border);
 }
 
@@ -4120,8 +4120,18 @@ label.linked-row {
     padding-inline-start: var(--space-5);
 }
 
-.appointment-detail-dialog .dialog-actions {
-    flex-wrap: wrap;
+.appointment-detail-consultation {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    align-items: start;
+}
+
+.appointment-detail-consultation > :not(.appointment-attachment-group),
+.appointment-detail-consultation > .appointment-attachment-group:only-of-type {
+    grid-column: 1 / -1;
+}
+
+.appointment-detail-consultation .appointment-attachment-group h4 {
+    margin-block: var(--space-1);
 }
 
 .appointment-delete {
