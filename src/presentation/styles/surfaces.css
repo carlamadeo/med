@@ -131,6 +131,11 @@ dialog:modal {
     overscroll-behavior: contain;
 }
 
+:where(dialog:modal, [role="dialog"][aria-modal="true"]),
+:where(dialog:modal, [role="dialog"][aria-modal="true"]) * {
+    scrollbar-width: none;
+}
+
 dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;

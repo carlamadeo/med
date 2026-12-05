@@ -548,6 +548,7 @@ test('describe dónde se guardan los cambios en el menú del modo local', async 
     const menu = page.getByRole('dialog', {name: 'Navegación principal'});
     await expect(menu.getByText('Los cambios quedan en esta sesión de prueba.')).toBeVisible();
     await expect(menu.getByText('Sin cuenta conectada')).toBeVisible();
+    await expect(menu).toHaveCSS('scrollbar-width', 'none');
 });
 
 test('busca turnos en móvil con texto de 16 píxeles y conserva la escala al salir', async ({page}) => {
@@ -1024,15 +1025,16 @@ test('agrega una especialidad y selecciona vínculos sin ampliar la lista del mo
     expect(await options.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
     await expect(dialog.getByRole('button', {name: 'Guardar evento'})).toBeInViewport({ratio: 1});
     await studySearch.fill('estudio de prueba 39');
-    await dialog.getByRole('checkbox', {name: /Estudio de prueba 39/}).check();
+    await dialog.getByRole('button', {name: /Estudio de prueba 39/}).click();
+    await expect(dialog.getByRole('button', {name: /Estudio de prueba 39/, pressed: true})).toBeVisible();
     await studySearch.fill('sin coincidencia');
     await expect(dialog.getByText('Sin coincidencias')).toBeVisible();
     await dialog.getByText('Estudios relacionados', {exact: true}).click();
     await dialog.getByText('Documentos relacionados', {exact: true}).click();
     await dialog.getByLabel('Buscar documentos relacionados').fill('informe-38.pdf');
-    const documentOption = dialog.getByRole('checkbox', {name: '2026-11-12 Informe de control 38.pdf', exact: true});
+    const documentOption = dialog.getByRole('button', {name: '2026-11-12 Informe de control 38.pdf', exact: true});
     await expect(documentOption).toBeVisible();
-    await documentOption.check();
+    await documentOption.click();
     await dialog.getByText('Documentos relacionados', {exact: true}).click();
 
     const data = await dialog.locator('form').evaluate(form => [...new FormData(form as HTMLFormElement).entries()]);
@@ -1293,6 +1295,9 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     }
 
     await page.setViewportSize({width: isMobile ? 320 : 1280, height: 430});
+    await expect(detail).toHaveCSS('scrollbar-width', 'none');
+    await expect(content).toHaveCSS('scrollbar-width', 'none');
+    await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'auto');
     await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
     await expect(content).toBeInViewport({ratio: 1});
     await expect(heading).toBeInViewport({ratio: 1});
@@ -1347,7 +1352,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     expect((await download).suggestedFilename()).toBe(file.name);
 });
 
-test('permite finalizar un episodio con una fecha distinta de la última observación', async ({page}) => {
+test('guarda la fecha de finalización y permite seleccionar vínculos al crear y editar un episodio', async ({page, hasTouch}) => {
     await page.goto('/?sin-sesion');
     await page.locator('#enter-demo').click();
     await navigateTo(page, 'episodios');
@@ -1359,6 +1364,15 @@ test('permite finalizar un episodio con una fecha distinta de la última observa
     await dialog.getByLabel('Texto libre').fill('Primera observación');
     await dialog.getByLabel('Episodio finalizado').check();
     await dialog.getByLabel('Fecha de finalización').fill('2024-03-12');
+    const studySummary = dialog.getByText('Estudios relacionados', {exact: true});
+    const study = dialog.getByRole('button', {name: /Ecografía abdominal completa/});
+    await studySummary.click();
+    await expect(study).toHaveAttribute('aria-pressed', 'false');
+    await expect(study.locator('svg')).toHaveCSS('visibility', 'hidden');
+    if (hasTouch) await study.getByText(/Ecografía abdominal completa/).tap();
+    else await study.getByText(/Ecografía abdominal completa/).click();
+    await expect(study).toHaveAttribute('aria-pressed', 'true');
+    await expect(study.locator('svg')).toHaveCSS('visibility', 'visible');
     await dialog.getByRole('button', {name: 'Guardar episodio'}).click();
     await expect(dialog).toBeHidden();
 
@@ -1368,6 +1382,13 @@ test('permite finalizar un episodio con una fecha distinta de la última observa
     await card.getByRole('button', {name: 'Ver detalle completo', exact: true}).click();
     await card.getByRole('button', {name: 'Editar', exact: true}).click();
     await expect(dialog.getByLabel('Fecha de finalización')).toHaveValue('2024-03-12');
+    await studySummary.click();
+    await expect(study).toHaveAttribute('aria-pressed', 'true');
+    await study.press('Space');
+    await expect(study).toHaveAttribute('aria-pressed', 'false');
+    await dialog.getByRole('button', {name: 'Guardar episodio'}).click();
+    await expect(dialog).toBeHidden();
+    await expect(card.getByRole('button', {name: /Estudio: Ecografía abdominal completa/})).toHaveCount(0);
 });
 
 test('elige y guarda una especialidad al editar un estudio anterior', async ({page}, testInfo) => {

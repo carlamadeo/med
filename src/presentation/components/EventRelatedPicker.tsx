@@ -76,10 +76,9 @@ export function EventRelatedPicker({
         || (date && matchesFormattedDate(normalize(formatStudyDate(date)), search)),
     ) : entries;
 
-    const toggle = (id: string, checked: boolean) => setSelected(previous => {
+    const toggle = (id: string) => setSelected(previous => {
         const next = new Set(previous);
-        if (checked) next.add(id);
-        else next.delete(id);
+        if (!next.delete(id)) next.add(id);
         return next;
     });
 
@@ -107,11 +106,11 @@ export function EventRelatedPicker({
                             {matches.length > 0 ? (
                                 <div className="event-related-options">
                                     {matches.map(({id, label, date}) => (
-                                        <label key={id}>
-                                            <input type="checkbox" checked={selected.has(id)}
-                                                   onChange={event => toggle(id, event.currentTarget.checked)}/>
+                                        <button key={id} type="button" className="event-related-option"
+                                                aria-pressed={selected.has(id)} onClick={() => toggle(id)}>
                                             <span>{date && name !== 'documentId' ? `${label} · ${formatStudyDate(date)}` : label}</span>
-                                        </label>
+                                            <svg className="icon" aria-hidden="true"><use href="#i-check"/></svg>
+                                        </button>
                                     ))}
                                 </div>
                             ) : <p className="event-related-empty" role="status">Sin coincidencias</p>}
