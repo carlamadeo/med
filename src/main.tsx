@@ -7,17 +7,21 @@ const modalSelector = 'dialog:modal, [role="dialog"][aria-modal="true"]';
 let focusedModal: Element | null = null;
 const modalWasDismissed = () => focusedModal && (!focusedModal.isConnected || !focusedModal.matches(modalSelector));
 
-// Restoring focus after a modal closes can carry the modal's focus ring to the page.
+// Restoring focus after a modal closes or opening via touch/pointer should not show a focus ring.
 document.addEventListener('focusin', event => {
-    if (modalWasDismissed()) root.setAttribute('data-modal-focus-restored', '');
+    if (modalWasDismissed()) root.setAttribute('data-focus-ring', 'hidden');
     focusedModal = event.target instanceof Element ? event.target.closest(modalSelector) : null;
 }, true);
 
-const resumeFocusIndicator = () => {
-    root.removeAttribute('data-modal-focus-restored');
+const hideFocusIndicator = () => {
+    root.setAttribute('data-focus-ring', 'hidden');
     if (modalWasDismissed()) focusedModal = null;
 };
-document.addEventListener('pointerdown', resumeFocusIndicator, true);
+const resumeFocusIndicator = () => {
+    root.removeAttribute('data-focus-ring');
+    if (modalWasDismissed()) focusedModal = null;
+};
+document.addEventListener('pointerdown', hideFocusIndicator, true);
 document.addEventListener('keydown', event => {
     if (event.key === 'Tab' || event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
         resumeFocusIndicator();

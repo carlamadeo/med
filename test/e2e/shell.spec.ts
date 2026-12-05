@@ -594,7 +594,10 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page, 
     if (hasTouch) await trigger.tap();
     else await trigger.click();
     const detail = page.getByRole('dialog', {name: 'Detalle del turno'});
+    const detailClose = detail.getByRole('button', {name: 'Cerrar'});
     await expect(detail).toContainText(longReason);
+    await expect(detailClose).toBeFocused();
+    await expect(detailClose).toHaveCSS('outline-style', 'none');
     await expect.poll(() => detail.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
@@ -604,6 +607,13 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page, 
 
     const cardOutline = () => trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle);
     await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS('outline-style', 'none');
+    expect(await cardOutline()).toBe('none');
+
+    // Touching or clicking outside after closing must not reveal a restored focus ring.
+    const sectionHeading = page.locator('#appointments-title');
+    if (hasTouch) await sectionHeading.tap();
+    else await sectionHeading.dispatchEvent('pointerdown');
     await expect(trigger).toHaveCSS('outline-style', 'none');
     expect(await cardOutline()).toBe('none');
 
@@ -618,6 +628,14 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page, 
     await page.keyboard.press('Tab');
     await trigger.focus();
     expect(await cardOutline()).toBe('solid');
+
+    await trigger.press('Enter');
+    await expect(detail).toBeVisible();
+    await expect(detailClose).toBeFocused();
+    await expect(detailClose).toHaveCSS('outline-style', 'solid');
+    await expect(detailClose).toHaveCSS('outline-offset', '-3px');
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
 
     if (hasTouch) {
         await trigger.press('Enter');

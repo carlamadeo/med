@@ -52,8 +52,17 @@ a {
     outline-offset: 3px;
 }
 
-:root[data-modal-focus-restored] {
+:root[data-focus-ring='hidden'] {
     --focus-outline-style: none;
+}
+
+:root[data-focus-ring='hidden'] :is(
+    input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='reset'], [type='file']),
+    textarea,
+    select,
+    [contenteditable='true']
+):focus-visible {
+    --focus-outline-style: solid;
 }
 
 #main:focus {
@@ -543,6 +552,10 @@ dialog form, .attachments {
 
 .dialog-heading .icon-button {
     margin: -7px -7px 0 0;
+}
+
+.dialog-heading .icon-button:focus-visible {
+    outline-offset: -3px;
 }
 
 .two {
