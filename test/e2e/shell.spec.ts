@@ -589,7 +589,9 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page, 
 
     const card = page.locator('.appointment-card').filter({hasText: name});
     await expect(card).toContainText(longReason);
-    await card.getByRole('button', {name: `Ver turno de ${name}`}).click();
+    const trigger = card.getByRole('button', {name: `Ver turno de ${name}`});
+    if (hasTouch) await trigger.tap();
+    else await trigger.click();
     const detail = page.getByRole('dialog', {name: 'Detalle del turno'});
     await expect(detail).toContainText(longReason);
     await expect.poll(() => detail.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
@@ -598,6 +600,39 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page, 
     if (hasTouch) await page.touchscreen.tap(2, 2);
     else await page.mouse.click(2, 2);
     await expect(detail).toBeHidden();
+
+    if (hasTouch) {
+        await expect(trigger).toBeFocused();
+        await expect(trigger).toHaveCSS('outline-style', 'none');
+        expect(await trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle)).toBe('none');
+
+        await trigger.press('Enter');
+        await expect(detail).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(detail).toBeHidden();
+        await expect(trigger).toBeFocused();
+        expect(await trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle)).toBe('solid');
+
+        await trigger.press('Enter');
+        await expect(detail).toBeVisible();
+        await detail.getByRole('button', {name: 'Cerrar'}).tap();
+        await expect(detail).toBeHidden();
+        await expect(trigger).toBeFocused();
+        await expect(trigger).toHaveCSS('outline-style', 'none');
+        expect(await trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle)).toBe('none');
+
+        const main = page.getByRole('main');
+        await page.keyboard.press('Tab');
+        await main.focus();
+        await expect(main).toHaveCSS('outline-style', 'solid');
+        // Open without moving focus so the native dialog restores it to main.
+        await page.getByRole('button', {name: 'Nuevo turno'}).evaluate((button: HTMLButtonElement) => button.click());
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button', {name: 'Cancelar'}).tap();
+        await expect(dialog).toBeHidden();
+        await expect(main).toBeFocused();
+        await expect(main).toHaveCSS('outline-style', 'none');
+    }
 });
 
 test('busca en la Biblioteca móvil y muestra la fecha y las acciones de acceso', async ({page}) => {
