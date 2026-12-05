@@ -1193,8 +1193,8 @@ test('Escape cierra el selector de tipos y conserva el borrador', async ({page})
     await expect(types).toHaveAttribute('aria-expanded', 'false');
     await types.click();
     await expect(typesFilter).toBeFocused();
-    await typesFilter.fill('Eco');
-    await editor.getByRole('option', {name: /^Ecografía\b/}).click();
+    await typesFilter.fill('Mam');
+    await editor.getByRole('option', {name: /^Mamografía\b/}).click();
     await expect(types).toHaveAttribute('aria-expanded', 'false');
     await expect(editor.getByRole('textbox', {name: 'Nombre del estudio'})).toHaveValue('Borrador de prueba');
 });
