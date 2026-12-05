@@ -68,25 +68,6 @@ export function medicationCount(episode: Episode): number {
     return episode.medications.filter(m => m.name.trim()).length;
 }
 
-export function severityIndicator(episode: Episode): 'low' | 'medium' | 'high' {
-    const peak = peakTemperature(episode);
-    const top = topSymptoms(episode, 1)[0];
-    const hasHighFever = peak !== null && peak >= 39;
-    const hasHighIntensitySymptom = top?.maxIntensity !== undefined && top.maxIntensity >= 4;
-    const longDuration = (episodeDuration(episode) ?? 0) >= 7;
-    const manyObservations = observationCount(episode) >= 5;
-
-    let score = 0;
-    if (hasHighFever) score += 2;
-    if (hasHighIntensitySymptom) score += 2;
-    if (longDuration) score += 1;
-    if (manyObservations) score += 1;
-
-    if (score >= 3) return 'high';
-    if (score >= 1) return 'medium';
-    return 'low';
-}
-
 export function episodeSummary(episode: Episode) {
     return {
         illness: episode.illness || 'Episodio de salud',
@@ -97,7 +78,6 @@ export function episodeSummary(episode: Episode) {
         medicationCount: medicationCount(episode),
         peakTemperature: peakTemperature(episode),
         topSymptoms: topSymptoms(episode, 3),
-        severity: severityIndicator(episode),
         isClosed: episode.closed || Boolean(episode.endDate),
     };
 }

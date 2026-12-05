@@ -608,9 +608,6 @@ export function Episodes() {
                         });
                     };
 
-                    const severityColor = summary.severity === 'high' ? 'var(--color-error)'
-                        : summary.severity === 'medium' ? 'var(--color-warning)' : 'var(--color-success)';
-
                     return <li className="episode-card" key={episode.id}>
                         <div className="episode-summary" onClick={toggleExpand}>
                             <div className="episode-summary-main">
@@ -647,9 +644,6 @@ export function Episodes() {
                                         <span
                                             className="meta-item">{summary.medicationCount} {summary.medicationCount === 1 ? 'medicamento' : 'medicamentos'}</span>
                                     )}
-                                    <span className="meta-item severity" style={{color: severityColor}}>
-                                        Severidad {summary.severity === 'high' ? 'alta' : summary.severity === 'medium' ? 'media' : 'baja'}
-                                    </span>
                                 </div>
                             </div>
                             {summary.topSymptoms.length > 0 && (
@@ -872,11 +866,11 @@ export function Episodes() {
                                         <div key={symptom._key} className="symptom-row">
                                             <input type="text"
                                                    list="episode-common-symptoms"
-                                                   placeholder="Seleccionar o escribir síntoma"
+                                                   placeholder="Síntoma"
                                                    aria-label="Nombre del síntoma"
                                                    value={symptom.name}
                                                    onInput={(e) => handleSymptomNameChange(obsIndex, symIndex, e)}/>
-                                            <input type="number" min="1" max="5" placeholder="Intensidad 1-5"
+                                            <input type="number" min="1" max="5" placeholder="1–5"
                                                    aria-label="Intensidad del síntoma"
                                                    value={symptom.intensity ?? ''}
                                                    onInput={(e) => handleSymptomIntensityChange(obsIndex, symIndex, e)}/>

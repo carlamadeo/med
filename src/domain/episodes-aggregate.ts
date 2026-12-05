@@ -4,8 +4,7 @@ import {
     episodeDuration,
     episodeStartDate,
     episodeEndDate,
-    symptomFrequency,
-    severityIndicator
+    symptomFrequency
 } from './episode-summary';
 
 export type Period = 'year' | '12months' | 'all';
@@ -18,7 +17,6 @@ export interface EpisodesAggregate {
     monthlyFrequency: MonthlyStat[];
     topSymptoms: SymptomStat[];
     topMedications: MedicationStat[];
-    severityDistribution: { low: number; medium: number; high: number };
     longestEpisode: LongestEpisode | null;
     mostFrequentIllness: string | null;
     avgEpisodesPerYear: number;
@@ -30,7 +28,6 @@ export interface IllnessStat {
     totalDays: number;
     avgDuration: number;
     lastDate: string;
-    severity: 'low' | 'medium' | 'high';
 }
 
 export interface MonthlyStat {
@@ -110,7 +107,6 @@ export function computeEpisodesAggregate(episodes: readonly Episode[], period: P
         totalDays: number;
         durations: number[];
         lastDate: string;
-        severities: ('low' | 'medium' | 'high')[]
     }>();
     const symptomMap = new Map<string, {
         totalCount: number;
@@ -119,13 +115,11 @@ export function computeEpisodesAggregate(episodes: readonly Episode[], period: P
         episodes: Set<string>
     }>();
     const medicationMap = new Map<string, number>();
-    let severityLow = 0, severityMedium = 0, severityHigh = 0;
     let longestEpisode: LongestEpisode | null = null;
     let maxDuration = 0;
 
     for (const ep of filtered) {
         const dur = episodeDuration(ep);
-        const sev = severityIndicator(ep);
         const start = episodeStartDate(ep);
         const end = episodeEndDate(ep);
 
@@ -138,17 +132,12 @@ export function computeEpisodesAggregate(episodes: readonly Episode[], period: P
             }
         }
 
-        if (sev === 'low') severityLow++;
-        else if (sev === 'medium') severityMedium++;
-        else severityHigh++;
-
         const illnessKey = ep.illness.trim() || 'Sin diagnóstico';
         const existing = illnessMap.get(illnessKey) ?? {
             count: 0,
             totalDays: 0,
             durations: [],
-            lastDate: '',
-            severities: []
+            lastDate: ''
         };
         existing.count++;
         if (dur !== null) {
@@ -158,7 +147,6 @@ export function computeEpisodesAggregate(episodes: readonly Episode[], period: P
         if (end && (!existing.lastDate || end > existing.lastDate)) {
             existing.lastDate = end;
         }
-        existing.severities.push(sev);
         illnessMap.set(illnessKey, existing);
 
         const freq = symptomFrequency(ep);
@@ -187,21 +175,13 @@ export function computeEpisodesAggregate(episodes: readonly Episode[], period: P
     }
 
     const illnessBreakdown: IllnessStat[] = [...illnessMap.entries()]
-        .map(([illness, data]) => {
-            const highCount = data.severities.filter(s => s === 'high').length;
-            const mediumCount = data.severities.filter(s => s === 'medium').length;
-            let severity: 'low' | 'medium' | 'high' = 'low';
-            if (highCount > 0) severity = 'high';
-            else if (mediumCount > 0) severity = 'medium';
-            return {
-                illness,
-                count: data.count,
-                totalDays: data.totalDays,
-                avgDuration: data.durations.length > 0 ? data.durations.reduce((a, b) => a + b, 0) / data.durations.length : 0,
-                lastDate: data.lastDate,
-                severity,
-            };
-        })
+        .map(([illness, data]) => ({
+            illness,
+            count: data.count,
+            totalDays: data.totalDays,
+            avgDuration: data.durations.length > 0 ? data.durations.reduce((a, b) => a + b, 0) / data.durations.length : 0,
+            lastDate: data.lastDate,
+        }))
         .sort((a, b) => b.count - a.count || b.totalDays - a.totalDays);
 
     const monthlyFrequency = computeMonthlyFrequency(filtered, period === 'year' ? 12 : period === '12months' ? 12 : 24);
@@ -240,7 +220,6 @@ export function computeEpisodesAggregate(episodes: readonly Episode[], period: P
         monthlyFrequency,
         topSymptoms: topSymptomsStat,
         topMedications,
-        severityDistribution: {low: severityLow, medium: severityMedium, high: severityHigh},
         longestEpisode,
         mostFrequentIllness,
         avgEpisodesPerYear: yearsSpan > 0 ? totalEpisodes / yearsSpan : 0,
@@ -256,7 +235,6 @@ function emptyAggregate(): EpisodesAggregate {
         monthlyFrequency: [],
         topSymptoms: [],
         topMedications: [],
-        severityDistribution: {low: 0, medium: 0, high: 0},
         longestEpisode: null,
         mostFrequentIllness: null,
         avgEpisodesPerYear: 0,

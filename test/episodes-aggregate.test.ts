@@ -102,12 +102,6 @@ describe('episodes-aggregate', () => {
             expect(agg.illnessBreakdown[0]?.count).toBe(2);
         });
 
-        it('includes severity in illness breakdown', () => {
-            const agg = computeEpisodesAggregate(episodes, 'all');
-            const gripe = agg.illnessBreakdown.find(i => i.illness === 'Gripe');
-            expect(gripe?.severity).toMatch(/^(low|medium|high)$/);
-        });
-
         it('computes monthly frequency for 12 months in 12months period', () => {
             const agg = computeEpisodesAggregate(episodes, '12months');
             expect(agg.monthlyFrequency).toHaveLength(12);
@@ -126,12 +120,6 @@ describe('episodes-aggregate', () => {
             const paracetamol = agg.topMedications.find(m => m.name === 'Paracetamol');
             expect(paracetamol).toBeDefined();
             expect(paracetamol?.count).toBeGreaterThan(0);
-        });
-
-        it('computes severity distribution', () => {
-            const agg = computeEpisodesAggregate(episodes, 'all');
-            const total = agg.severityDistribution.low + agg.severityDistribution.medium + agg.severityDistribution.high;
-            expect(total).toBe(4);
         });
 
         it('finds longest episode', () => {

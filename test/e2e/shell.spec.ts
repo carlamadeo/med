@@ -1353,6 +1353,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
 });
 
 test('guarda la fecha de finalización y permite seleccionar vínculos al crear y editar un episodio', async ({page, hasTouch}) => {
+    await page.setViewportSize({width: 320, height: 700});
     await page.goto('/?sin-sesion');
     await page.locator('#enter-demo').click();
     await navigateTo(page, 'episodios');
@@ -1362,8 +1363,30 @@ test('guarda la fecha de finalización y permite seleccionar vínculos al crear 
     await dialog.getByLabel('Enfermedad').fill('Otitis de prueba');
     await dialog.getByLabel('Fecha', {exact: true}).fill('2024-03-09');
     await dialog.getByLabel('Texto libre').fill('Primera observación');
+    await dialog.getByLabel('Temperatura (°C)').fill('39');
     await dialog.getByLabel('Episodio finalizado').check();
+    const expectFormToFit = async () => {
+        await expect(dialog.getByLabel('Enfermedad')).toHaveCSS('font-size', '16px');
+        await expect(dialog.getByRole('button', {name: 'Guardar episodio'})).toBeInViewport({ratio: 1});
+        const overflowing = await dialog.evaluate(element => {
+            const boxes = [element, ...element.querySelectorAll('form, fieldset, .observation-block, .symptom-row, .medication-row')];
+            return boxes.filter(box => box.scrollWidth > box.clientWidth).map(box => box.className || box.tagName);
+        });
+        expect(overflowing).toEqual([]);
+        for (const date of await dialog.locator('input[type="date"]').all()) {
+            const fits = await date.evaluate(input => {
+                const {left, right} = input.getBoundingClientRect();
+                const label = input.closest('label')!.getBoundingClientRect();
+                return left >= label.left - 1 && right <= label.right + 1;
+            });
+            expect(fits).toBe(true);
+        }
+    };
+    await expectFormToFit();
     await dialog.getByLabel('Fecha de finalización').fill('2024-03-12');
+    await dialog.getByRole('button', {name: '+ Síntoma', exact: true}).click();
+    await dialog.getByLabel('Nombre del síntoma').first().fill('Dolor de oído');
+    await dialog.getByLabel('Intensidad del síntoma').first().fill('2');
     const studySummary = dialog.getByText('Estudios relacionados', {exact: true});
     const study = dialog.getByRole('button', {name: /Ecografía abdominal completa/});
     await studySummary.click();
@@ -1378,10 +1401,17 @@ test('guarda la fecha de finalización y permite seleccionar vínculos al crear 
 
     const card = page.locator('.episode-card').filter({hasText: 'Otitis de prueba'});
     await expect(card).toContainText('Finalizado · 4 días');
+    await expect(card).toContainText('39 °C');
+    await expect(card).toContainText('2/5');
     await expect(card.locator('time[datetime="2024-03-12"]')).toBeVisible();
     await card.getByRole('button', {name: 'Ver detalle completo', exact: true}).click();
     await card.getByRole('button', {name: 'Editar', exact: true}).click();
     await expect(dialog.getByLabel('Fecha de finalización')).toHaveValue('2024-03-12');
+    await expectFormToFit();
+    const symptomRow = dialog.locator('.symptom-row').first();
+    const intensity = (await symptomRow.getByLabel('Intensidad del síntoma').boundingBox())!;
+    const remove = (await symptomRow.getByRole('button', {name: 'Quitar síntoma'}).boundingBox())!;
+    expect(remove.y).toBeLessThan(intensity.y + intensity.height);
     await studySummary.click();
     await expect(study).toHaveAttribute('aria-pressed', 'true');
     await study.press('Space');
@@ -1389,6 +1419,14 @@ test('guarda la fecha de finalización y permite seleccionar vínculos al crear 
     await dialog.getByRole('button', {name: 'Guardar episodio'}).click();
     await expect(dialog).toBeHidden();
     await expect(card.getByRole('button', {name: /Estudio: Ecografía abdominal completa/})).toHaveCount(0);
+
+    const episodes = page.getByRole('region', {name: 'Episodios de salud'});
+    await episodes.getByRole('button', {name: 'Todo el tiempo'}).click();
+    await episodes.getByRole('button', {name: 'Ver análisis completo'}).click();
+    const analysis = episodes.getByRole('region', {name: 'Análisis detallado'});
+    await expect(analysis.getByRole('heading', {name: 'Episodio más largo'})).toBeVisible();
+    await expect(analysis.getByRole('heading', {name: 'Tabla completa de enfermedades'})).toBeVisible();
+    await expect(episodes.getByText(/severidad/i)).toHaveCount(0);
 });
 
 test('elige y guarda una especialidad al editar un estudio anterior', async ({page}, testInfo) => {

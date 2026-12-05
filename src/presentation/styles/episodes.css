@@ -65,12 +65,16 @@
 }
 
 .summary-kpis {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.summary-grids,
-.episodes-analysis {
+.summary-grids {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+    gap: var(--space-3);
+}
+
+.episodes-analysis {
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
 }
 
@@ -93,7 +97,7 @@
 }
 
 .summary-kpi-value {
-    color: var(--severity-color, var(--color-text-primary));
+    color: var(--color-text-primary);
     font-size: clamp(1.25rem, 2.2vw, 1.65rem);
     font-weight: var(--font-weight-semibold);
     font-variant-numeric: tabular-nums;
@@ -101,7 +105,7 @@
     overflow-wrap: anywhere;
 }
 
-.summary-kpis .kpi:nth-child(n + 4) .summary-kpi-value {
+.summary-kpis .kpi:last-child .summary-kpi-value {
     font-size: var(--text-lg);
 }
 
@@ -222,8 +226,7 @@
 }
 
 .symptom-chip,
-.medication-chip,
-.severity-pill {
+.medication-chip {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -252,59 +255,10 @@
     transform: rotate(180deg);
 }
 
-.episodes-analysis .analysis-section:nth-child(n + 3) {
-    grid-column: 1 / -1;
-}
-
-.severity-bars,
 .longest-episode {
     display: grid;
     gap: var(--space-2);
     font-size: var(--text-xs);
-}
-
-.severity-bar {
-    display: grid;
-    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    font-variant-numeric: tabular-nums;
-}
-
-.severity-bar.low,
-.severity-pill.low,
-.summary-kpis [data-severity='low'] {
-    --severity-color: var(--color-success);
-}
-
-.severity-bar.medium,
-.severity-pill.medium,
-.summary-kpis [data-severity='medium'] {
-    --severity-color: var(--color-warning);
-}
-
-.severity-bar.high,
-.severity-pill.high,
-.summary-kpis [data-severity='high'] {
-    --severity-color: var(--color-error);
-}
-
-.severity-bar .bar-track,
-.severity-bar .bar-fill {
-    height: 0.5rem;
-    border-radius: var(--radius-full);
-}
-
-.severity-bar .bar-track {
-    background: var(--color-surface-2);
-}
-
-.severity-bar .bar-fill {
-    background: var(--severity-color);
-}
-
-.severity-pill {
-    color: var(--severity-color);
 }
 
 .longest-illness {
@@ -363,15 +317,10 @@
     }
 
     .summary-kpis {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .summary-kpis .kpi {
-        grid-column: span 2;
         padding: var(--space-2);
-    }
-
-    .summary-kpis .kpi:nth-child(n + 4) {
-        grid-column: span 3;
     }
 }

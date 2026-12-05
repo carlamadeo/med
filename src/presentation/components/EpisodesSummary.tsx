@@ -44,8 +44,6 @@ export function EpisodesSummary({episodes, initialPeriod = '12months'}: Episodes
         </section>
     );
 
-    const severity = aggregate.severityDistribution.high > 0 ? 'high'
-        : aggregate.severityDistribution.medium > 0 ? 'medium' : 'low';
     const mostFrequentIllness = aggregate.mostFrequentIllness || '—';
     const busiestMonth = Math.max(1, ...aggregate.monthlyFrequency.map(month => month.count));
 
@@ -69,11 +67,6 @@ export function EpisodesSummary({episodes, initialPeriod = '12months'}: Episodes
                 <div className="kpi">
                     <span className="summary-kpi-label">Más frecuente</span>
                     <span className="summary-kpi-value">{mostFrequentIllness}</span>
-                </div>
-                <div className="kpi" data-severity={severity}>
-                    <span className="summary-kpi-label">Mayor severidad</span>
-                    <span
-                        className="summary-kpi-value">{severity === 'high' ? 'Alta' : severity === 'medium' ? 'Media' : 'Baja'}</span>
                 </div>
             </div>
 
@@ -174,36 +167,6 @@ export function EpisodesSummary({episodes, initialPeriod = '12months'}: Episodes
             {expanded && (
                 <div className="episodes-analysis" role="region" aria-label="Análisis detallado">
                     <div className="analysis-section">
-                        <h4>Distribución de severidad</h4>
-                        <div className="severity-bars">
-                            <div className="severity-bar low">
-                                <span className="bar-label">Baja</span>
-                                <div className="bar-track">
-                                    <div className="bar-fill"
-                                         style={{width: `${aggregate.totalEpisodes > 0 ? (aggregate.severityDistribution.low / aggregate.totalEpisodes * 100) : 0}%`}}></div>
-                                </div>
-                                <span className="bar-value">{aggregate.severityDistribution.low}</span>
-                            </div>
-                            <div className="severity-bar medium">
-                                <span className="bar-label">Media</span>
-                                <div className="bar-track">
-                                    <div className="bar-fill"
-                                         style={{width: `${aggregate.totalEpisodes > 0 ? (aggregate.severityDistribution.medium / aggregate.totalEpisodes * 100) : 0}%`}}></div>
-                                </div>
-                                <span className="bar-value">{aggregate.severityDistribution.medium}</span>
-                            </div>
-                            <div className="severity-bar high">
-                                <span className="bar-label">Alta</span>
-                                <div className="bar-track">
-                                    <div className="bar-fill"
-                                         style={{width: `${aggregate.totalEpisodes > 0 ? (aggregate.severityDistribution.high / aggregate.totalEpisodes * 100) : 0}%`}}></div>
-                                </div>
-                                <span className="bar-value">{aggregate.severityDistribution.high}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="analysis-section">
                         <h4>Episodio más largo</h4>
                         {aggregate.longestEpisode ? (
                             <div className="longest-episode">
@@ -230,7 +193,6 @@ export function EpisodesSummary({episodes, initialPeriod = '12months'}: Episodes
                                     <th>Días totales</th>
                                     <th>Promedio</th>
                                     <th>Última vez</th>
-                                    <th>Severidad</th>
                                 </tr>
                                 </thead>
                                 <tbody>
@@ -241,9 +203,6 @@ export function EpisodesSummary({episodes, initialPeriod = '12months'}: Episodes
                                         <td>{ill.totalDays}</td>
                                         <td>{decimal.format(ill.avgDuration)}</td>
                                         <td>{ill.lastDate ? formatStudyDate(ill.lastDate) : '—'}</td>
-                                        <td><span
-                                            className={`severity-pill ${ill.severity}`}>{ill.severity === 'high' ? 'Alta' : ill.severity === 'medium' ? 'Media' : 'Baja'}</span>
-                                        </td>
                                     </tr>
                                 ))}
                                 </tbody>
