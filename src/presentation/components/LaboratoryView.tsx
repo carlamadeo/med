@@ -2,7 +2,7 @@ import {useMemo, useRef, useState} from 'preact/hooks';
 import {biomarkerSeries} from '@domain/health-tracking';
 import {formatStudyDate} from '@domain/library';
 import type {Study} from '@domain/models';
-import {normalize} from '@domain/utils';
+import {matchesWordPrefix, normalize} from '@domain/utils';
 import {view, visibleStudies} from '../state/store';
 import {StudyDetailDialog} from './StudyDetailDialog';
 
@@ -67,7 +67,7 @@ export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: Labor
     const normalized = normalize(query);
     const filtered = normalized
         ? series.filter(item =>
-            normalize(`${item.indicator} ${item.unit} ${item.points.map(p => p.studyTitle).join(' ')}`).includes(normalized))
+            matchesWordPrefix(normalize(`${item.indicator} ${item.unit} ${item.points.map(p => p.studyTitle).join(' ')}`), normalized))
         : series;
     const detailStudy = detailId ? visibleStudies.value.find(item => item.id === detailId) : undefined;
 

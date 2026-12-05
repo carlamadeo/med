@@ -1,8 +1,7 @@
 import {isRecoverable, restoreDriveRecord} from './recovery-window';
 import {DriveConflictError, type DriveClient, type DriveFileResponse} from './drive-api';
 import {storage} from '@core/storage';
-import {appointmentAttachments, cleanLocation, LEGACY_APPOINTMENT_PRESCRIPTION_ID, validateAppointment} from '@domain/appointments';
-import {cleanSpecialty} from '@domain/library';
+import {appointmentAttachments, appointmentDetails, cleanLocation, LEGACY_APPOINTMENT_PRESCRIPTION_ID, validateAppointment} from '@domain/appointments';
 import type {Appointment, AppointmentAttachment, AppointmentDraft} from '@domain/models';
 import {appointmentAttachmentPath, parseAppointmentAttachments, prepareAppointmentAttachments} from './appointment-attachments';
 import {validateDocument} from './pdf-analysis';
@@ -15,6 +14,8 @@ type AppointmentDescription = Omit<AppointmentDraft, 'prescriptionFile' | 'remov
 const ZIP_MIME_TYPE = 'application/zip';
 
 export class DriveAppointmentRepository {
+    private readonly snapshots = new WeakMap<Appointment, DriveFileResponse>();
+
     constructor(private client: DriveClient, private cacheWrites = true) {
     }
 
@@ -31,7 +32,7 @@ export class DriveAppointmentRepository {
         const prescription: Appointment['prescription'] = typeof prescriptionName === 'string' && prescriptionName &&
         (mimeType === 'application/pdf' || mimeType === 'image/jpeg' || mimeType === 'image/png')
             ? {name: prescriptionName, mimeType} : undefined;
-        return {
+        const appointment: Appointment = {
             ...fields,
             ...(location ? {location} : {}),
             ...(reason ? {reason} : {}),
@@ -40,6 +41,20 @@ export class DriveAppointmentRepository {
             ...(prescription ? {prescription} : {}),
             ...(attachments ? {attachments} : {}),
         };
+        this.snapshots.set(appointment, file);
+        return appointment;
+    }
+
+    private matchesSnapshot(expected: Appointment, current: Appointment): boolean {
+        if (expected.id !== current.id) return false;
+        if (expected.revision === current.revision) return true;
+        const before = this.snapshots.get(expected);
+        const after = this.snapshots.get(current);
+        // Drive's version also changes with metadata outside the appointment.
+        return Boolean(before?.sha256Checksum && after &&
+            before.sha256Checksum === after.sha256Checksum &&
+            before.mimeType === after.mimeType &&
+            before.description === after.description);
     }
 
     async list(): Promise<Appointment[]> {
@@ -59,27 +74,27 @@ export class DriveAppointmentRepository {
         return items;
     }
 
-    async save(draft: AppointmentDraft, expectedToken?: string): Promise<Appointment> {
+    async save(draft: AppointmentDraft, expectedToken?: string, original?: Appointment): Promise<Appointment> {
         const errors = validateAppointment(draft);
         if (errors.length) throw new Error(errors[0]);
         const token = expectedToken ?? await this.client.getAccessToken();
         await this.client.assertSession(token);
         const owner = this.cacheWrites ? await this.client.cacheOwner() : undefined;
         const {
-            date, time, timeZone, professional, notes, status, cost, coverage, reminderMinutes, studyIds,
-            reimbursementStatus, reimbursedAmount,
+            date,
             prescriptionFile, removePrescription, newAttachments, removeAttachmentIds,
         } = draft;
-        const specialty = cleanSpecialty(draft.specialty);
-        const location = cleanLocation(draft.location);
-        const reason = draft.reason?.trim();
         const newMime = prescriptionFile ? await validateDocument(prescriptionFile) : undefined;
         const id = draft.id ?? draft.createId ?? await this.client.reserveId(token);
         const metadataUrl = this.fileUrl(id);
         const existing = draft.id
             ? this.parse(await this.client.request(metadataUrl, {}, token).then(r => r.json() as Promise<DriveFileResponse>))
             : null;
-        if (existing && (!draft.revision || existing.revision !== draft.revision)) throw new DriveConflictError('turno');
+        const revision = draft.revision;
+        if (existing && (!revision || existing.revision !== revision)) {
+            const verified = revision && original?.revision === revision && this.matchesSnapshot(original, existing);
+            if (!verified) throw new DriveConflictError('turno');
+        }
 
         const previous = appointmentAttachments(existing);
         const removedIds = new Set(removeAttachmentIds);
@@ -97,14 +112,7 @@ export class DriveAppointmentRepository {
             : prescriptionFile ? prescriptionFile.name || 'Receta' : removePrescription ? undefined : existing?.prescription?.name;
         const calendarReminders = draft.calendarReminders === undefined ? existing?.calendarReminders : draft.calendarReminders;
         const description = JSON.stringify({
-            date, time, timeZone, professional, notes, status, cost, coverage,
-            ...(specialty ? {specialty} : {}),
-            ...(location ? {location} : {}),
-            ...(reason ? {reason} : {}),
-            ...(reminderMinutes ? {reminderMinutes} : {}),
-            ...(reimbursementStatus ? {reimbursementStatus, reimbursedAmount} : {}),
-            ...(calendarReminders === 'standard' ? {calendarReminders} : {}),
-            ...(studyIds?.length ? {studyIds: [...new Set(studyIds)]} : {}),
+            ...appointmentDetails({...draft, calendarReminders}),
             ...(prescriptionName ? {prescriptionName} : {}),
             ...(attachments?.length ? {attachments} : {}),
         });
@@ -138,7 +146,7 @@ export class DriveAppointmentRepository {
                 metadata.appProperties = {misEstudios: 'turno-v1'};
             }
             const path = existing ? `files/${encodeURIComponent(id)}` : 'files';
-            if (existing && updateAttachments && (await this.get(id, token)).revision !== existing.revision) {
+            if (existing && updateAttachments && !this.matchesSnapshot(existing, await this.get(id, token))) {
                 throw new DriveConflictError('turno');
             }
             try {
@@ -191,9 +199,9 @@ export class DriveAppointmentRepository {
     }
 
     private async readAttachmentMedia(appointment: Appointment, token: string): Promise<Blob> {
-        const {id, revision} = appointment;
+        const {id} = appointment;
         const confirmRevision = async () => {
-            if ((await this.get(id, token)).revision !== revision) throw new DriveConflictError('turno');
+            if (!this.matchesSnapshot(appointment, await this.get(id, token))) throw new DriveConflictError('turno');
         };
         await confirmRevision();
         const response = await this.client.request(this.fileUrl(id, {alt: 'media'}), {}, token);
@@ -230,12 +238,12 @@ export class DriveAppointmentRepository {
     }
 
     async getPrescription(appointment: Appointment, expectedToken?: string): Promise<File> {
-        const {id, revision, prescription} = appointment;
+        const {id, prescription} = appointment;
         if (!prescription) throw new Error('Este turno no tiene una receta adjunta.');
         const token = expectedToken ?? await this.client.getAccessToken();
         const confirmRevision = async () => {
             const current = await this.get(id, token);
-            if (current.revision !== revision || current.prescription?.mimeType !== prescription.mimeType ||
+            if (!this.matchesSnapshot(appointment, current) || current.prescription?.mimeType !== prescription.mimeType ||
                 current.prescription.name !== prescription.name) throw new DriveConflictError('turno');
         };
         await confirmRevision();
@@ -317,4 +325,4 @@ export class DriveAppointmentRepository {
     }
 }
 
-const ENTRY_FIELDS = 'id,description,version,modifiedTime,mimeType,trashed,appProperties';
+const ENTRY_FIELDS = 'id,description,version,modifiedTime,mimeType,trashed,appProperties,sha256Checksum';

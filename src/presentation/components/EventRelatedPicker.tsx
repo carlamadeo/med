@@ -1,10 +1,12 @@
 import {useState} from 'preact/hooks';
-import {normalize} from '@domain/utils';
+import {formatStudyDate} from '@domain/library';
+import {matchesFormattedDate, matchesWordPrefix, normalize} from '@domain/utils';
 
 interface RelatedOption {
     id: string;
     label: string;
     keywords?: string;
+    date?: string;
 }
 
 interface EventRelatedPickerProps {
@@ -69,10 +71,10 @@ export function EventRelatedPicker({
     const missing = [...selected].filter(id => !availableIds.has(id)).map(id => ({id, label: missingLabel}));
     const entries: RelatedOption[] = [...options, ...missing];
     const search = normalize(query);
-    const matches = search ? entries.filter(({
-                                                 label,
-                                                 keywords
-                                             }) => normalize(`${label} ${keywords ?? ''}`).includes(search)) : entries;
+    const matches = search ? entries.filter(({label, keywords, date}) =>
+        matchesWordPrefix(normalize(`${label} ${keywords ?? ''}`), search)
+        || (date && matchesFormattedDate(normalize(formatStudyDate(date)), search)),
+    ) : entries;
 
     const toggle = (id: string, checked: boolean) => setSelected(previous => {
         const next = new Set(previous);
@@ -104,11 +106,11 @@ export function EventRelatedPicker({
                                    }}/>
                             {matches.length > 0 ? (
                                 <div className="event-related-options">
-                                    {matches.map(({id, label}) => (
+                                    {matches.map(({id, label, date}) => (
                                         <label key={id}>
                                             <input type="checkbox" checked={selected.has(id)}
                                                    onChange={event => toggle(id, event.currentTarget.checked)}/>
-                                            <span>{label}</span>
+                                            <span>{date && name !== 'documentId' ? `${label} · ${formatStudyDate(date)}` : label}</span>
                                         </label>
                                     ))}
                                 </div>

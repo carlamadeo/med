@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {clearIntakeReservation, listIntakeReservationSources, readIntakeReservation} from '@data/intake-reservations';
-import {normalize} from '@domain/utils';
+import {matchesWordPrefix, normalize} from '@domain/utils';
 import {driveAuth, driveIntakeRepo, driveStudyRepo} from '@data';
 import {isGooglePickerConfigured, pickDriveDocuments} from '@data/google-picker';
 import {
@@ -147,7 +147,7 @@ export function IntakeCandidates({onOpenEditor}: IntakeCandidatesProps) {
     }, [folderId, refreshVersion]);
 
     const normalizedQuery = normalize(query);
-    const matches = (candidate: IntakeCandidate) => !normalizedQuery || normalize(candidate.name).includes(normalizedQuery);
+    const matches = (candidate: IntakeCandidate) => !normalizedQuery || matchesWordPrefix(normalize(candidate.name), normalizedQuery);
     const newCandidates = candidates.filter(c => c.status === 'new' && matches(c));
     const importedCandidates = candidates.filter(c => c.status === 'imported' && matches(c));
     const discardedCandidates = candidates.filter(c => c.status === 'discarded' && matches(c));

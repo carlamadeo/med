@@ -2,7 +2,7 @@ import {enqueueOffline} from '../utils/enqueueOffline';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, driveOperationRepo, driveStudyRepo, DriveConflictError} from '@data';
 import {Outbox} from '@data/outbox';
-import {isValidDate, normalize} from '@domain/utils';
+import {isValidDate, matchesWordPrefix, normalize} from '@domain/utils';
 import {sortStudies} from '@domain/library';
 import type {Operation, OperationDraft, Study} from '@domain/models';
 import {
@@ -318,7 +318,7 @@ export function Operations() {
         .filter((operation) => {
             if (!normalizedQuery) return true;
             return [operation.name, operation.date, operation.surgeon, operation.institution, operation.type]
-                .some((value) => normalize(value ?? '').includes(normalizedQuery));
+                .some((value) => matchesWordPrefix(normalize(value ?? ''), normalizedQuery));
         })
         .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 

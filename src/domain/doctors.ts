@@ -1,6 +1,6 @@
 import type {Doctor, Study} from './models';
 import {cleanSpecialty, normalizeDoctorName} from './library';
-import {normalize} from './utils';
+import {matchesWordPrefix, normalize} from './utils';
 
 export interface DoctorDirectoryEntry {
     key: string;
@@ -123,6 +123,6 @@ export function doctorMatchesQuery(entry: DoctorDirectoryEntry, normalizedQuery:
     const query = normalizeDoctorName(normalizedQuery);
     if (!query) return true;
     return [entry.name, entry.specialty ?? '', ...entry.addresses].some((value) =>
-        normalizeDoctorName(value).includes(query),
+        matchesWordPrefix(normalizeDoctorName(value), query),
     );
 }

@@ -50,7 +50,7 @@ import {
     COMMON_SPECIALTIES, doctorNames, formatStudyDate, hasStudyAttachment, normalizeDoctorName,
     portalNames, specialtyNames, studyAttachmentName, studyTypeNames,
 } from '@domain/library';
-import {compareOptionLabels, normalize, todayLocal} from '@domain/utils';
+import {compareOptionLabels, matchesWordPrefix, normalize, todayLocal} from '@domain/utils';
 import {AutocompleteTextField} from './AutocompleteTextField';
 import {DocumentPreviewPane} from './DocumentPreviewPane';
 import {OperationContactFields} from './OperationContactFields';
@@ -634,7 +634,7 @@ export function EditorDialog({
                                     const q = normalize(docQuery);
                                     const filteredDocs = q
                                         ? allDocs.filter((item) =>
-                                            normalize(`${item.title} ${item.reportName} ${item.doctor} ${item.portal} ${item.date}`).includes(q))
+                                            matchesWordPrefix(normalize(`${item.title} ${item.reportName} ${item.doctor} ${item.portal} ${item.date}`), q))
                                         : allDocs;
                                     if (allDocs.length === 0) {
                                         return <p className="hint">Todavía no hay otros estudios con archivo adjunto para vincular.</p>;

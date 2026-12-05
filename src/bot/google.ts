@@ -8,7 +8,7 @@ import {DriveEpisodeRepository} from '@data/drive-episode-repository';
 import {DriveStudyRepository} from '@data/drive-study-repository';
 import {GoogleCalendarRepository} from '@data/google-calendar';
 import {upcomingAppointment} from '@domain/summary';
-import {normalize} from '@domain/utils';
+import {matchesWordPrefix, normalize} from '@domain/utils';
 import {appointmentDraft, CalendarSyncPending, type DocumentRef, type Draft} from './conversation';
 import {readJson, writeJson} from './private-state';
 
@@ -197,7 +197,7 @@ export async function googleServices(directory: string, download: (document: Doc
             return studies
                 .filter(study =>
                     [study.title, study.doctor, study.portal, study.specialty ?? '', study.date, ...study.types]
-                        .some(value => normalize(value).includes(needle)),
+                        .some(value => matchesWordPrefix(normalize(value), needle)),
                 )
                 .sort((a, b) => b.date.localeCompare(a.date))
                 .slice(0, 5);

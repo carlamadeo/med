@@ -2,7 +2,7 @@ import {appointmentAttachments, appointmentStatus} from './appointments';
 import {episodeSummary} from './episode-summary';
 import {formatStudyDate} from './library';
 import type {Appointment, Episode, MedicalEvent, Operation, Study} from './models';
-import {normalize} from './utils';
+import {matchesFormattedDate, matchesWordPrefix, normalize} from './utils';
 
 export type TimelineKind = 'study' | 'appointment' | 'event' | 'prescription' | 'episode' | 'operation';
 
@@ -190,9 +190,9 @@ export function filterClinicalTimeline(
             item.specialty ?? '',
             item.statusLabel ?? '',
             item.date,
-            formatStudyDate(item.date),
             ...item.badges,
         ];
-        return searchable.some((value) => normalize(value).includes(query));
+        return searchable.some((value) => matchesWordPrefix(normalize(value), query))
+            || matchesFormattedDate(normalize(formatStudyDate(item.date)), query);
     });
 }

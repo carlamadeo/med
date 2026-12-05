@@ -11,7 +11,7 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const DRIVE_ROOT = 'https://www.googleapis.com/drive/v3/';
 const UPLOAD_ROOT = 'https://www.googleapis.com/upload/drive/v3/';
-const ENTRY_FIELDS = 'id,name,description,version,modifiedTime,mimeType,trashed,appProperties';
+const ENTRY_FIELDS = 'id,name,description,version,modifiedTime,mimeType,trashed,appProperties,sha256Checksum';
 const TAG = 'misEstudios';
 const MARKER = 'estudio-v1';
 const FOLDER_MARKER = 'carpeta-v1';
@@ -34,6 +34,7 @@ export interface DriveFileResponse {
     name: string;
     description: string;
     version: string;
+    sha256Checksum?: string;
     modifiedTime?: string;
     size?: string;
     mimeType: string;

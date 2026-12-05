@@ -4,7 +4,7 @@ import {driveAuth, driveEpisodeRepo} from '@data';
 import {Outbox} from '@data/outbox';
 import {episodeEndDateError} from '@domain/episodes';
 import {episodeSummary} from '@domain/episode-summary';
-import {compareOptionLabels, normalize, todayLocal} from '@domain/utils';
+import {compareOptionLabels, matchesWordPrefix, normalize, todayLocal} from '@domain/utils';
 import {formatStudyDate} from '@domain/library';
 import type {Episode, EpisodeDraft, SymptomObservation, Medication} from '@domain/models';
 import {
@@ -542,7 +542,7 @@ export function Episodes() {
                 ]),
                 ...episode.medications.flatMap((medication) => [medication.name, medication.frequency, medication.instructions]),
             ];
-            return fields.some((value) => normalize(value ?? '').includes(normalizedQuery));
+            return fields.some((value) => matchesWordPrefix(normalize(value ?? ''), normalizedQuery));
         })
         .sort((a, b) => latestDate(b).localeCompare(latestDate(a)));
 
@@ -945,7 +945,8 @@ export function Episodes() {
                             initialIds={editing?.studyIds}
                             options={visibleStudies.value.map(st => ({
                                 id: st.id,
-                                label: `${st.title} · ${formatStudyDate(st.date)}`,
+                                label: st.title,
+                                date: st.date,
                                 keywords: `${st.doctor} ${st.portal} ${st.types.join(' ')}`,
                             }))}
                         />
@@ -954,7 +955,8 @@ export function Episodes() {
                             initialIds={editing?.appointmentIds}
                             options={visibleAppointments.value.map(ap => ({
                                 id: ap.id,
-                                label: `${ap.professional || 'Turno médico'} · ${formatStudyDate(ap.date)}`,
+                                label: ap.professional || 'Turno médico',
+                                date: ap.date,
                                 keywords: `${ap.specialty ?? ''} ${consultationMode ? '' : ap.reason ?? ''}`,
                             }))}
                         />
@@ -963,7 +965,8 @@ export function Episodes() {
                             initialIds={editing?.eventIds}
                             options={visibleMedicalEvents.value.map(ev => ({
                                 id: ev.id,
-                                label: `${ev.kind === 'prescription' ? 'Receta' : 'Consulta'} · ${ev.doctor || 'Sin profesional'} · ${formatStudyDate(ev.date)}`,
+                                label: `${ev.kind === 'prescription' ? 'Receta' : 'Consulta'} · ${ev.doctor || 'Sin profesional'}`,
+                                date: ev.date,
                                 keywords: `${ev.specialty ?? ''} ${consultationMode ? '' : ev.notes}`,
                             }))}
                         />

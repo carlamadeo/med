@@ -2,7 +2,7 @@ import {DriveSessionError, driveAppointmentRepo, driveAuth, googleCalendarRepo} 
 import {prepareAppointmentAttachments} from '@data/appointment-attachments';
 import {Outbox} from '@data/outbox';
 import {validateDocument} from '@data/pdf-analysis';
-import {appointmentAttachments, appointmentInstant, LEGACY_APPOINTMENT_PRESCRIPTION_ID, validateAppointment} from '@domain/appointments';
+import {appointmentAttachments, appointmentDetails, appointmentInstant, LEGACY_APPOINTMENT_PRESCRIPTION_ID, validateAppointment} from '@domain/appointments';
 import {findDoctorByName, type DoctorDirectoryEntry} from '@domain/doctors';
 import {cleanSpecialty, doctorNames, normalizeDoctorName} from '@domain/library';
 import type {Appointment, AppointmentDraft, MedicalEvent, Operation} from '@domain/models';
@@ -101,7 +101,24 @@ interface AppointmentDeleteResult {
     error?: string;
 }
 
+function comparableAppointmentDetails(appointment: AppointmentDraft): string {
+    return JSON.stringify(appointmentDetails({
+        ...appointment,
+        professional: appointment.professional.trim(),
+        studyIds: appointment.studyIds?.toSorted(),
+    }));
+}
+
 export async function saveAppointment(draft: AppointmentDraft, editing: Appointment | null): Promise<AppointmentSaveResult> {
+    if (editing && !draft.prescriptionFile && !draft.removePrescription &&
+        !draft.newAttachments?.length && !draft.removeAttachmentIds?.length &&
+        comparableAppointmentDetails({
+            ...draft,
+            calendarReminders: draft.calendarReminders === undefined ? editing.calendarReminders : draft.calendarReminders,
+        }) === comparableAppointmentDetails(editing)) {
+        return {};
+    }
+
     const validation = validateAppointment(draft);
     if (validation.length) return {error: validation[0]!};
     if (!appointmentInstant(draft)) return {error: 'La hora elegida no existe en esa zona horaria.'};
@@ -159,7 +176,7 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
 
     if (await driveAuth.getAccessToken() !== token) return {error: 'La cuenta cambió. Volvé a intentar.'};
 
-    const saved = await driveAppointmentRepo.save(draft, token);
+    const saved = await driveAppointmentRepo.save(draft, token, editing ?? undefined);
     if (await driveAuth.getAccessToken() !== token) return {};
     appointments.value = [...appointments.value.filter((item) => item.id !== saved.id), saved];
     if (driveAuth.hasCalendarAccess()) {

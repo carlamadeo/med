@@ -3,7 +3,7 @@ import {buildProfessionalOptions, resolveProfessionalSpecialty, syncAutoField} f
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, driveMedicalEventRepo} from '@data';
 import {Outbox} from '@data/outbox';
-import {isValidDate, normalize} from '@domain/utils';
+import {isValidDate, matchesWordPrefix, normalize} from '@domain/utils';
 import {
     COMMON_SPECIALTIES,
     formatStudyDate,
@@ -246,7 +246,7 @@ export function MedicalEvents({query}: { query: string }) {
             if (!query) return true;
             const relatedTitles = (event.studyIds ?? []).map((id) => studies.value.find((study) => study.id === id)?.title ?? '');
             return [event.kind === 'consultation' ? 'consulta' : 'receta', event.date, event.doctor, event.specialty, consultationMode ? '' : event.notes, ...relatedTitles]
-                .some((value) => normalize(value ?? '').includes(query));
+                .some((value) => matchesWordPrefix(normalize(value ?? ''), query));
         })
         .sort((a, b) => b.date.localeCompare(a.date));
 
@@ -425,14 +425,16 @@ export function MedicalEvents({query}: { query: string }) {
                         <EventRelatedPicker name="studyId" initialIds={editing?.studyIds}
                                             options={studies.value.map(study => ({
                                                 id: study.id,
-                                                label: `${study.title} · ${formatStudyDate(study.date)}`,
+                                                label: study.title,
+                                                date: study.date,
                                                 keywords: `${study.doctor} ${study.portal} ${study.date}`,
                                             }))}/>
                         <EventRelatedPicker name="documentId" initialIds={editing?.documentIds}
                                             options={studyAttachments.map(study => ({
                                                 id: study.id,
                                                 label: studyAttachmentName(study),
-                                                keywords: `${study.reportName} ${study.title} ${study.doctor} ${study.portal} ${study.date} ${formatStudyDate(study.date)}`,
+                                                date: study.date,
+                                                keywords: `${study.reportName} ${study.title} ${study.doctor} ${study.portal} ${study.date}`,
                                             }))}/>
 
                         {message && <p className="form-error" role="alert">{message}</p>}

@@ -4,6 +4,7 @@ import {readVerifiedStudyAttachment, StudyAttachmentFormatError} from '@data/ver
 import {formatStudyDate, hasStudyAttachment, reportUrl, studyAttachmentName} from '@domain/library';
 import type {Study} from '@domain/models';
 import {isLocalDemo, isSourceUnavailable, markSourceUnavailable, offline, operations, studies, visibleAppointments} from '../state/store';
+import {useBackdropDismiss} from '../utils/dialogBackdrop';
 import {useFocusTrap} from '../utils/focusTrap';
 import {DocumentViewerDialog} from './DocumentViewerDialog';
 
@@ -102,10 +103,12 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
         };
     }, [returnFocus]);
     useFocusTrap(dialog);
+    const backdropDismiss = useBackdropDismiss(close);
 
     return (
         <>
         <dialog ref={dialog} className="dialog study-detail-dialog" aria-labelledby="study-detail-title"
+                {...backdropDismiss}
                 onCancel={event => {
                     event.preventDefault();
                     close();

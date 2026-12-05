@@ -3,7 +3,7 @@
  * what matches a search, how matches are ordered, and which institutions the editor suggests.
  */
 import type {Filters, Study} from './models';
-import {compareOptionLabels, normalize} from './utils';
+import {compareOptionLabels, matchesWordPrefix, normalize} from './utils';
 
 export const COMMON_SPECIALTIES = [
     'Cardiología', 'Clínica médica', 'Dermatología', 'Endocrinología', 'Gastroenterología',
@@ -103,7 +103,7 @@ function compareStudies(a: Study, b: Study): number {
 
 function studyMatchesQuery(study: Study, normalizedQuery: string): boolean {
     return [study.title, study.doctor, study.specialty ?? '', study.portal, study.reportName, ...study.types].some(
-        (value) => normalize(value).includes(normalizedQuery),
+        (value) => matchesWordPrefix(normalize(value), normalizedQuery),
     );
 }
 

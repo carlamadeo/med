@@ -87,6 +87,11 @@ describe('filterStudies', () => {
         expect(filterStudies(records, {...none, query: 'analisis-marzo'}).matches.map(item => item.id)).toEqual(['a']);
     });
 
+    it('matches the start of a word in the doctor name', () => {
+        const records = [study('a', {doctor: 'Dra. Demaría'}), study('b', {doctor: 'Dra. Madeo'})];
+        expect(filterStudies(records, {...none, query: 'de'}).matches.map(item => item.id)).toEqual(['a']);
+    });
+
     it('filters by exact study type, including studies that have several', () => {
         expect(filterStudies(all, {...none, type: 'ecografia'}).matches.map((s) => s.id)).toEqual(['b', 'a']);
         expect(filterStudies(all, {...none, type: 'PAP'}).matches).toEqual([]);

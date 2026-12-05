@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {http, HttpResponse} from 'msw';
 
 const API = 'https://www.googleapis.com';
@@ -93,7 +94,7 @@ export function addRemoteStudy(id: string, title: string): void {
     });
 }
 
-/** Simulates another device editing the file: Drive bumps `version`, the content stays. */
+/** Advances Drive's version without modifying the file contents. */
 export function touchRemote(id: string): void {
     const file = files.get(id);
     if (file) file.version += 1;
@@ -114,10 +115,11 @@ export function addRemoteRaw(id: string, entry: Record<string, unknown>, mimeTyp
 }
 
 function publicView(file: FakeFile) {
-    const {content: _content, version, ...rest} = file;
+    const {content, version, ...rest} = file;
     // Deterministic and strictly increasing with each version.
     const modifiedTime = new Date(Date.UTC(2024, 0, version)).toISOString();
-    return {...rest, version: String(version), modifiedTime};
+    const sha256Checksum = createHash('sha256').update(content, 'latin1').digest('hex');
+    return {...rest, version: String(version), modifiedTime, sha256Checksum};
 }
 
 /** Parses the body produced by DriveClient.upload(): JSON metadata part + media part. */

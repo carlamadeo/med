@@ -1,4 +1,5 @@
 import {useRef, useState, useEffect, useCallback} from 'preact/hooks';
+import {matchesWordPrefix} from '@domain/utils';
 
 export interface MultiSelectComboboxProps {
     options: string[];
@@ -40,7 +41,7 @@ export function MultiSelectCombobox({
     const trimmedSearch = search.trim().replace(/\s+/g, ' ');
     const normalizedSearch = trimmedSearch.toLocaleLowerCase('es');
     const filteredOptions = options.filter(opt =>
-        opt.toLocaleLowerCase('es').includes(normalizedSearch)
+        matchesWordPrefix(opt.toLocaleLowerCase('es'), normalizedSearch)
     );
     const hasExactMatch = trimmedSearch !== '' && (
         options.some(opt => opt.toLocaleLowerCase('es') === normalizedSearch) ||

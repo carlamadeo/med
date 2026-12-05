@@ -1,4 +1,5 @@
 import {cleanReimbursementStatus} from './health-tracking';
+import {cleanSpecialty} from './library';
 import type {Appointment, AppointmentAttachment, AppointmentDraft} from './models';
 import {isValidDate} from './utils';
 
@@ -14,6 +15,27 @@ export function appointmentAttachments(appointment?: Appointment | null): Appoin
     if (appointment?.attachments) return appointment.attachments;
     const prescription = appointment?.prescription;
     return prescription ? [{...prescription, id: LEGACY_APPOINTMENT_PRESCRIPTION_ID, category: 'prescription'}] : [];
+}
+
+/** Fields stored with an appointment, excluding its Drive identity and attachments. */
+export function appointmentDetails(draft: AppointmentDraft) {
+    const {
+        date, time, timeZone, professional, notes, status, cost, coverage,
+        reminderMinutes, calendarReminders, studyIds, reimbursementStatus, reimbursedAmount,
+    } = draft;
+    const specialty = cleanSpecialty(draft.specialty);
+    const location = cleanLocation(draft.location);
+    const reason = draft.reason?.trim();
+    return {
+        date, time, timeZone, professional, notes, status, cost, coverage,
+        ...(specialty ? {specialty} : {}),
+        ...(location ? {location} : {}),
+        ...(reason ? {reason} : {}),
+        ...(reminderMinutes ? {reminderMinutes} : {}),
+        ...(reimbursementStatus ? {reimbursementStatus, reimbursedAmount} : {}),
+        ...(calendarReminders === 'standard' ? {calendarReminders} : {}),
+        ...(studyIds?.length ? {studyIds: [...new Set(studyIds)]} : {}),
+    };
 }
 
 export function isAppointmentTimeZone(value: unknown): value is string {

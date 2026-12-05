@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
-import {compareOptionLabels, normalize} from '@domain/utils';
+import {compareOptionLabels, matchesWordPrefix, normalize} from '@domain/utils';
 
 let nextAutocompleteId = 0;
 
@@ -73,7 +73,7 @@ export function AutocompleteTextField({
         .sort((a, b) => compareOptionLabels(a.value, b.value));
     const query = normalize(value);
     const filtered = query
-        ? sortedOptions.filter((option) => normalize(option.value).includes(query))
+        ? sortedOptions.filter((option) => matchesWordPrefix(normalize(option.value), query))
         : sortedOptions;
 
     useEffect(() => {

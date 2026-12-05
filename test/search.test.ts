@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {normalizeSearch, searchArchive} from '@domain/search';
+import {formatStudyDate} from '@domain/library';
 import type {Appointment, Portal, Study} from '@domain/models';
 
 function study(id: string, over: Partial<Study> = {}): Study {
@@ -49,6 +50,27 @@ describe('normalizeSearch', () => {
 });
 
 describe('searchArchive', () => {
+    it('matches the start of a word in single- and multi-term queries', () => {
+        const input = {
+            studies: [], portals: [], appointments: [],
+            doctors: [
+                {id: 'a', name: 'Carla Demaría', addresses: []},
+                {id: 'b', name: 'Carla Madeo', addresses: []},
+            ],
+        };
+
+        expect(searchArchive({...input, query: '  DE '}).map(result => result.key)).toEqual(['doctor:a']);
+        expect(searchArchive({...input, query: 'de car'}).map(result => result.key)).toEqual(['doctor:a']);
+    });
+
+    it('finds a doctor prefix in studies without matching the date separator', () => {
+        const studies = [study('a', {doctor: 'Dra. Demaría'}), study('b', {doctor: 'Dra. Madeo'})];
+        const input = {studies, portals: [], appointments: []};
+
+        expect(searchArchive({...input, query: 'de'}).map(result => result.key)).toEqual(['study:a']);
+        expect(searchArchive({...input, query: formatStudyDate('2026-11-10')})).toHaveLength(2);
+    });
+
     it('finds studies by title, doctor, portal, type and date, prioritizing the title', () => {
         const studies = [
             study('a', {

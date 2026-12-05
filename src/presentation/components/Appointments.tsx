@@ -3,7 +3,7 @@ import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentSt
 import {annualExpenses, reimbursementLabels} from '@domain/health-tracking';
 import {pendingMedicalOrders} from '@domain/medical-orders';
 import {formatStudyDate} from '@domain/library';
-import {normalize} from '@domain/utils';
+import {matchesWordPrefix, normalize} from '@domain/utils';
 import type {Appointment} from '@domain/models';
 import {
     pendingAppointmentDetailId,
@@ -91,7 +91,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                 appointment.location, ...(consultationMode ? [] : [appointment.reason, appointment.notes]),
                 ...files.flatMap(item => [item.name, APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]]),
                 appointment.status === 'completed' ? 'consulta' : 'turno'].some(
-                value => normalize(value ?? '').includes(normalizedQuery)
+                value => matchesWordPrefix(normalize(value ?? ''), normalizedQuery)
             );
         });
 
@@ -117,7 +117,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                 order.appointment.professional,
                 order.appointment.specialty,
                 order.appointment.date,
-            ].some(val => normalize(val ?? '').includes(normalizedQuery));
+            ].some(val => matchesWordPrefix(normalize(val ?? ''), normalizedQuery));
         });
 
     const expenseYears = [...new Set(

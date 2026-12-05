@@ -6,6 +6,7 @@ import {formatStudyDate} from '@domain/library';
 import type {Appointment} from '@domain/models';
 import {setEditingAppointment, setEditingConsultation, studies, visibleStudies} from '../state/store';
 import {preferences} from '../state/preferencesStore';
+import {useBackdropDismiss} from '../utils/dialogBackdrop';
 import {useFocusTrap} from '../utils/focusTrap';
 import {AppointmentAttachmentDownload} from './AppointmentAttachmentDownload';
 
@@ -51,9 +52,11 @@ export function AppointmentDetailDialog({appointment, returnFocusId, message, on
         };
     }, [returnFocusId]);
     useFocusTrap(dialog);
+    const backdropDismiss = useBackdropDismiss(onClose);
 
     return (
         <dialog ref={dialog} className="dialog appointment-detail-dialog" aria-labelledby="appointment-detail-title"
+                {...backdropDismiss}
                 onCancel={event => {
                     event.preventDefault();
                     onClose();

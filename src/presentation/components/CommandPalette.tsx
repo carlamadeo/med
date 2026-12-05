@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
+import {matchesWordPrefix} from '@domain/utils';
 import type {Appointment, Study, ViewMode} from '@domain/models';
 import {normalizeSearch, searchArchive} from '@domain/search';
 import {
@@ -152,7 +153,7 @@ export function CommandPalette({open, onClose, onOpenStudy, onOpenAppointment, c
     ];
     const normalizedQuery = normalizeSearch(query);
     const visibleActions = normalizedQuery
-        ? actions.filter((item) => normalizeSearch(item.label).includes(normalizedQuery))
+        ? actions.filter((item) => matchesWordPrefix(normalizeSearch(item.label), normalizedQuery))
         : actions;
 
     const studyItems: PaletteItem[] = results

@@ -30,7 +30,7 @@
 import {useRef, useState} from 'preact/hooks';
 import {driveAuth, drivePortalRepo} from '@data';
 import {Outbox} from '@data/outbox';
-import {normalize, viewerURL} from '@domain/utils';
+import {matchesWordPrefix, normalize, viewerURL} from '@domain/utils';
 import type {Portal} from '@domain/models';
 import {isLocalDemo, portals, studies, studiesReady} from '../state/store';
 import {enqueueOffline} from '../utils/enqueueOffline';
@@ -221,7 +221,7 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
     const normalizedQuery = normalize(query);
     const filtered = portals.value.filter((portal) => {
         if (!normalizedQuery) return true;
-        return [portal.displayName, portal.name, portal.url, consultationMode ? '' : portal.notes ?? ''].some((value) => normalize(value).includes(normalizedQuery));
+        return [portal.displayName, portal.name, portal.url, consultationMode ? '' : portal.notes ?? ''].some((value) => matchesWordPrefix(normalize(value), normalizedQuery));
     });
 
     return (

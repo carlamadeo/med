@@ -7,6 +7,17 @@ export function normalize(str: string): string {
         .trim();
 }
 
+/** Matches a normalized query at the beginning of a word in normalized text. */
+export function matchesWordPrefix(value: string, query: string): boolean {
+    const literal = query.replace(/[.*+?^${}|[\]\\]/g, '\\$&');
+    return new RegExp('(?:^|[^\\p{L}\\p{M}\\p{N}])' + literal, 'u').test(value);
+}
+
+/** The separator in a formatted Spanish date is not a searchable term by itself. */
+export function matchesFormattedDate(date: string, query: string): boolean {
+    return query !== 'de' && matchesWordPrefix(date, query);
+}
+
 /** Orders Spanish option labels alphabetically, with generic alternatives at the end. */
 export function compareOptionLabels(a: string, b: string): number {
     const other = /^otr[oa]s?$/;

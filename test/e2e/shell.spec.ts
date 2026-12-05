@@ -566,7 +566,7 @@ test('busca turnos en móvil con texto de 16 píxeles y conserva la escala al sa
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
 });
 
-test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page}) => {
+test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page, hasTouch}) => {
     await page.setViewportSize({width: 320, height: 700});
     await page.goto('/?sin-sesion');
     await page.getByRole('button', {name: 'Probar en modo local (sin cuenta)'}).click();
@@ -595,6 +595,9 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page})
     await expect.poll(() => detail.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+    if (hasTouch) await page.touchscreen.tap(2, 2);
+    else await page.mouse.click(2, 2);
+    await expect(detail).toBeHidden();
 });
 
 test('busca en la Biblioteca móvil y muestra la fecha y las acciones de acceso', async ({page}) => {
@@ -1364,13 +1367,32 @@ test('filtra Biblioteca por fecha y adjunto y restaura los filtros al volver', a
     await expect(page.locator('#appointments-title')).toBeVisible();
 });
 
-test('abre un estudio en su vista de lectura desde la búsqueda global', async ({page}) => {
+test('abre un estudio en su vista de lectura desde la búsqueda global', async ({page, hasTouch}) => {
     await page.goto('/');
-    await page.getByRole('button', {name: 'Buscar en el archivo'}).click();
-    await page.getByRole('combobox', {name: 'Buscar en el archivo'}).fill('Mamografía bilateral');
-    await page.getByRole('option', {name: /^Mamografía bilateral/}).click();
-    await expect(page.getByRole('dialog', {name: 'Mamografía bilateral'})).toBeVisible();
-    await expect(page.getByRole('dialog', {name: 'Editar estudio'})).toBeHidden();
+    const search = page.getByRole('button', {name: 'Buscar en el archivo'});
+    const detail = page.getByRole('dialog', {name: 'Mamografía bilateral'});
+    const editor = page.getByRole('dialog', {name: 'Editar estudio'});
+    const clickOutside = () => hasTouch ? page.touchscreen.tap(2, 2) : page.mouse.click(2, 2);
+    const openStudy = async () => {
+        await search.click();
+        await page.getByRole('combobox', {name: 'Buscar en el archivo'}).fill('Mamografía bilateral');
+        await page.getByRole('option', {name: /^Mamografía bilateral/}).click();
+        await expect(detail).toBeVisible();
+    };
+
+    await openStudy();
+    await expect(editor).toBeHidden();
+    await detail.click({position: {x: 4, y: 4}});
+    await expect(detail).toBeVisible();
+    await clickOutside();
+    await expect(detail).toBeHidden();
+    await expect(search).toBeFocused();
+
+    await openStudy();
+    await detail.getByRole('button', {name: 'Editar', exact: true}).click();
+    await expect(editor).toBeVisible();
+    await clickOutside();
+    await expect(editor).toBeVisible();
 });
 
 test('navega y agrega un estudio desde la barra inferior móvil', async ({page}) => {

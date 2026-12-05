@@ -6,6 +6,7 @@ import {driveAppointmentRepo, driveAuth} from '@data';
 import {defaultPreferences, preferences, setPreferences} from '@presentation/state/preferencesStore';
 import {appointments} from '@presentation/state/store';
 import {fakeCalendarEvents, fakeCalendars} from './fake-calendar';
+import {fakeDriveFile, touchRemote} from './fake-drive';
 import {$, mountPage} from './page';
 import {server} from './server';
 
@@ -77,6 +78,59 @@ it('uses the selected zone for new appointments and preserves the original zone 
     await act(() => $<HTMLFormElement>('#appointment-form').requestSubmit());
     await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
     expect((await driveAppointmentRepo.list())[0]?.timeZone).toBe('America/Lima');
+});
+
+it.each(['details', 'attachment'] as const)('ignores Drive version-only changes and protects remote %s', async changed => {
+    await mountPage();
+    const stored = await driveAppointmentRepo.save({
+        date: '2026-11-20', time: '14:30', timeZone: 'America/Lima', professional: 'Profesional de prueba',
+        status: 'completed', cost: null, coverage: null, notes: 'Notas originales',
+        newAttachments: [{id: 'order-1', category: 'order', file: new File(['%PDF-1.7\norden'], 'orden.pdf', {type: 'application/pdf'})}],
+    });
+    await act(() => {
+        appointments.value = [stored];
+        $('#nav-turnos').click();
+    });
+    await act(() => $('.appointment-card-detail').click());
+    const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
+    const edit = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar consulta')!;
+    await act(() => edit.click());
+    const dialog = $<HTMLDialogElement>('#appointment-dialog');
+    const form = $<HTMLFormElement>('#appointment-form');
+    expect(form.textContent).toContain('orden.pdf');
+    touchRemote(stored.id);
+    const remote = fakeDriveFile(stored.id)!;
+    const revision = remote.version;
+
+    await act(() => form.requestSubmit());
+    await vi.waitFor(() => expect(dialog.open, dialog.querySelector('[role="alert"]')?.textContent).toBe(false));
+    expect(remote.version).toBe(revision);
+
+    await act(() => edit.click());
+    const editing = $<HTMLFormElement>('#appointment-form');
+    (editing.elements.namedItem('notes') as HTMLTextAreaElement).value = 'Cambios locales';
+    await act(() => editing.requestSubmit());
+    await vi.waitFor(() => expect(dialog.open, dialog.querySelector('[role="alert"]')?.textContent).toBe(false));
+    expect(JSON.parse(remote.description).notes).toBe('Cambios locales');
+    expect(remote.version).toBe(revision + 1);
+
+    await act(() => edit.click());
+    const conflicting = $<HTMLFormElement>('#appointment-form');
+    (conflicting.elements.namedItem('notes') as HTMLTextAreaElement).value = 'Otra edición local';
+    if (changed === 'details') {
+        remote.description = JSON.stringify({...JSON.parse(remote.description), notes: 'Edición remota'});
+    } else {
+        remote.content += 'Contenido remoto';
+    }
+    touchRemote(stored.id);
+    const remoteDescription = remote.description;
+    const remoteContent = remote.content;
+
+    await act(() => conflicting.requestSubmit());
+    await vi.waitFor(() => expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Este turno cambió en Drive'));
+    expect(remote.description).toBe(remoteDescription);
+    expect(remote.content).toBe(remoteContent);
+    expect(remote.version).toBe(revision + 2);
 });
 
 it('hides costs and private text in consultation mode and preserves their values when saving', async () => {
