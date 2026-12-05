@@ -1230,7 +1230,7 @@ test('permite desplazar el editor solo en vertical y mantiene visibles sus accio
     await expect(editor.getByRole('button', {name: 'Guardar cambios'})).toBeInViewport();
 });
 
-test('registra la consulta con varios adjuntos y muestra sus notas a demanda', async ({page, isMobile}) => {
+test('registra la consulta con varios adjuntos y muestra sus notas a demanda', async ({page, isMobile, browserName}) => {
     await page.goto('/?sin-sesion');
     await page.locator('#enter-demo').click();
     await navigateTo(page, 'turnos');
@@ -1356,12 +1356,18 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await expect(dialog).toBeHidden();
     await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(2);
     await expect(lastAttachment).toBeVisible();
-    const download = page.waitForEvent('download');
-    await prescriptions.getByRole('button', {name: 'Descargar Receta control.pdf'}).click();
-    expect((await download).suggestedFilename()).toBe('Receta control.pdf');
-    const orderDownload = page.waitForEvent('download');
-    await lastAttachment.click();
-    expect((await orderDownload).suggestedFilename().normalize('NFC')).toBe('Orden clínica.pdf');
+    const downloads = [
+        [prescriptions.getByRole('button', {name: 'Descargar Receta control.pdf'}), 'Receta control.pdf'],
+        [lastAttachment, 'Orden clínica.pdf'],
+    ] as const;
+    for (const [button, filename] of downloads) {
+        const download = page.waitForEvent('download');
+        await button.click();
+        const expected: string[] = [filename];
+        // Linux WebKit may replace spaces in the suggested filename (Playwright #44130).
+        if (browserName === 'webkit' && process.platform === 'linux') expected.push(filename.replaceAll(' ', '_'));
+        expect(expected).toContain((await download).suggestedFilename().normalize('NFC'));
+    }
 });
 
 test('guarda la fecha de finalización y permite seleccionar vínculos al crear y editar un episodio', async ({page, hasTouch}) => {
