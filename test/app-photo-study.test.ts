@@ -1,7 +1,8 @@
 import {act} from 'preact/test-utils';
 import {expect, it, vi} from 'vitest';
-import {driveStudyRepo} from '@data';
+import {driveAuth, DriveSessionError, driveStudyRepo} from '@data';
 import type * as PdfAnalysis from '@data/pdf-analysis';
+import {gis} from './fake-google';
 import {$, choose, mountPage, typeInto} from './page';
 
 vi.mock('@data/pdf-analysis', async (importOriginal) => ({
@@ -42,4 +43,49 @@ it('reviews camera suggestions and saves the original image as a study', async (
 
     act(() => $('button[data-add]').click());
     expect($('[aria-label="Sugerencias de lectura"]')).toBeNull();
+});
+
+it('waits until save to request Drive reconnection and keeps the study draft', async () => {
+    await mountPage();
+    const title = $<HTMLInputElement>('#editor-title-field');
+    const reconnect = $<HTMLButtonElement>('#editor .reconnect');
+    const photo = new File([new Uint8Array([255, 216, 255, 224])], 'borrador.jpg', {type: 'image/jpeg'});
+    act(() => {
+        $('button[data-add]').click();
+        choose('camera-report', photo);
+    });
+    await vi.waitFor(() => expect($('[data-accept-suggestion="date"]')).not.toBeNull());
+    act(() => {
+        $('[data-accept-suggestion="date"]').click();
+        $('[data-accept-suggestion="types"]').click();
+    });
+
+    await act(async () => {
+        const now = vi.spyOn(Date, 'now').mockReturnValueOnce(driveAuth.sessionExpiresAt()!);
+        try {
+            await expect(driveAuth.getAccessToken()).rejects.toBeInstanceOf(DriveSessionError);
+        } finally {
+            now.mockRestore();
+        }
+    });
+    expect($<HTMLDialogElement>('#editor').open).toBe(true);
+    expect(reconnect.hidden).toBe(true);
+    expect(title.matches(':disabled')).toBe(false);
+    act(() => typeInto('#editor-title-field', 'Borrador con foto'));
+
+    const submit = () => $<HTMLButtonElement>('#save').click();
+    await act(submit);
+    await vi.waitFor(() => expect(reconnect.hidden).toBe(false));
+    expect($('#selected-report').textContent).toContain('borrador.jpg');
+    expect(gis.authorizations).toBe(1);
+
+    await act(async () => reconnect.click());
+    await vi.waitFor(() => expect(reconnect.hidden).toBe(true));
+    expect(title.value).toBe('Borrador con foto');
+    expect(gis.authorizations).toBe(2);
+
+    await act(submit);
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#editor').open).toBe(false));
+    const stored = (await driveStudyRepo.list({force: true})).find(item => item.title === 'Borrador con foto');
+    expect(stored?.reportName).toBe('borrador.jpg');
 });

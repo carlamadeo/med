@@ -86,6 +86,7 @@ export function LibraryPage() {
     const [bootFailed, setBootFailed] = useState(false);
     const [saving, setSaving] = useState(false);
     const [editorError, setEditorError] = useState<string | null>(null);
+    const [editorReconnectRequired, setEditorReconnectRequired] = useState(false);
     const [sessionLost, setSessionLost] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [paletteOpen, setPaletteOpen] = useState(false);
@@ -99,7 +100,11 @@ export function LibraryPage() {
     const isSummary = view.value === 'resumen';
     useArchiveNavigation(isSignedIn.value, preferences.value.initialView);
 
-    const clearEditorError = useCallback(() => setEditorError(null), []);
+    const clearEditorError = useCallback(() => {
+        setEditorError(null);
+        setEditorReconnectRequired(false);
+    }, []);
+    const requestEditorReconnect = useCallback(() => setEditorReconnectRequired(true), []);
 
     // Load study types on mount
     useEffect(() => {
@@ -202,7 +207,7 @@ export function LibraryPage() {
         editorOwner.current = isLocalDemo.value
             ? Promise.resolve(null)
             : owner ? Promise.resolve(owner) : driveAuth.getAccountId().catch(() => null);
-        setEditorError(null);
+        clearEditorError();
         setSessionLost(false);
         if (studyOrDraft && '_candidateId' in studyOrDraft) {
             // Intake candidate: pre-fill title from candidate name, keep file
@@ -408,7 +413,7 @@ export function LibraryPage() {
             await loadStudies(true);
         } catch (err) {
             handleDriveError(err, {
-                onSessionLost: () => setSessionLost(true),
+                onSessionLost: requestEditorReconnect,
                 onConflict: () => void loadStudies(true),
                 onError: (message) => setEditorError(message),
             });
@@ -500,6 +505,7 @@ export function LibraryPage() {
                 canAddStudy={typesReady}
                 onSignOut={() => {
                     history.replaceState(null, '', location.pathname + location.search);
+                    setEditorOpen(false);
                     setImportOpen(false);
                     setSearchDetail(null);
                     setImportGeneration(value => value + 1);
@@ -597,8 +603,9 @@ export function LibraryPage() {
                 availableTypes={availableTypes}
                 onSave={saveStudy}
                 verifyOwner={verifyEditorOwner}
-                sessionLost={sessionLost}
-                onReconnect={() => void connectDrive()}
+                reconnectRequired={editorReconnectRequired}
+                onSessionLost={requestEditorReconnect}
+                onReconnect={() => void connectDrive(setEditorError)}
             />
             <ConfirmDialog
                 studies={studies.value}

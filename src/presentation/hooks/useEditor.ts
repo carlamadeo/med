@@ -19,7 +19,7 @@
  * @param study - `Study | null` desde signal `editingStudy` (null = creación).
  * @param onSave - Callback que persiste `StudyDraft` (online → Drive, offline → Outbox).
  * @param verifyOwner - Confirma que la cuenta actual coincide con la del borrador.
- * @param sessionLost - Si true, bloquea UI y muestra reconexión.
+ * @param onSessionLost - Solicita reconexión si falla una operación en Drive.
  * @param onClose - Limpia estado y cierra diálogo.
  *
  * @returns Objeto con refs, estado, setters y handlers para conectar en JSX.
@@ -55,14 +55,14 @@ function titleFromTypes(types: string[]): string {
  * @property study - Estudio en edición (null = nuevo).
  * @property onSave - Persiste el borrador (Drive o Outbox).
  * @property verifyOwner - Verifica que la cuenta actual es la dueña.
- * @property sessionLost - True si expiró sesión/cambio de cuenta.
+ * @property onSessionLost - Solicita reconexión si falla una operación en Drive.
  * @property onClose - Limpieza al cerrar diálogo.
  */
 interface UseEditorOptions {
     study: Study | null;
     onSave: (draft: StudyDraft) => Promise<void>;
     verifyOwner: () => Promise<boolean>;
-    sessionLost?: boolean;
+    onSessionLost?: () => void;
     onClose: () => void;
 }
 
@@ -70,7 +70,7 @@ export function useEditor({
                               study,
                               onSave,
                               verifyOwner,
-                              sessionLost = false,
+                              onSessionLost,
                               onClose,
                           }: UseEditorOptions) {
     const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -185,23 +185,6 @@ export function useEditor({
             }
         }
     }, [selectedReport]);
-
-    useEffect(() => {
-        if (sessionLost) {
-            editorGeneration.current += 1;
-            analysisCtrl.current?.abort();
-            if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
-            if (checkingReport) {
-                reportFileRef.current = null;
-                if (reportInputRef.current) reportInputRef.current.value = '';
-                setSelectedReport(null);
-                setCheckingReport(false);
-                setCandidates({});
-            }
-            setReading(false);
-            setProgress(null);
-        }
-    }, [sessionLost, checkingReport]);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -514,11 +497,14 @@ export function useEditor({
                 setCreatingOperation(false);
             }
         } catch (err) {
-            if (editorGeneration.current === generation && isEditorOpen.value) setOperationError(err instanceof Error ? err.message : 'No se pudo guardar la operación.');
+            if (editorGeneration.current === generation && isEditorOpen.value) {
+                if (err instanceof DriveSessionError) onSessionLost?.();
+                setOperationError(err instanceof Error ? err.message : 'No se pudo guardar la operación.');
+            }
         } finally {
             setOperationBusy(false);
         }
-    }, [operationBusy]);
+    }, [operationBusy, onSessionLost, verifyOwner]);
 
     const handleClose = useCallback(() => {
         analysisCtrl.current?.abort();

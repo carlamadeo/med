@@ -7,7 +7,7 @@
  * - **Cancelación**: `AbortSignal` cancela worker y evita resultados tardíos.
  * - **Operaciones**: permite crear operación nueva sin perder datos del formulario actual.
  * - **Documentos vinculados**: reusa adjuntos de otros estudios sin duplicar.
- * - **Sesión perdida**: detecta `sessionLost`, muestra botón de reconexión y bloquea guardado.
+ * - **Reconexión**: muestra el botón cuando falla una operación en Drive y conserva el borrador editable.
  *
  * Estado:
  * - Recibe `editingStudy` (signal) para saber si es edición o creación.
@@ -21,7 +21,7 @@
  * - `availableTypes`: catálogo de tipos desde `study-types.ts`.
  * - `onSave(draft)`: persistencia (Drive online / Outbox offline).
  * - `verifyOwner()`: confirma que la cuenta actual coincide con la del borrador.
- * - `sessionLost`: true si expiró token o cambió cuenta.
+ * - `reconnectRequired`: true si una acción del editor requiere reconectar Drive.
  * - `onReconnect`: inicia flujo OAuth.
  *
  * Accesibilidad:
@@ -39,7 +39,7 @@
  *   availableTypes={types}
  *   onSave={handleSave}
  *   verifyOwner={checkOwner}
- *   sessionLost={!!sessionLost}
+ *   reconnectRequired={reconnectRequired}
  *   onReconnect={reconnect}
  * />
  * ```
@@ -93,7 +93,8 @@ interface EditorDialogProps {
     availableTypes: string[];
     onSave: (draft: StudyDraft) => Promise<void>;
     verifyOwner: () => Promise<boolean>;
-    sessionLost?: boolean;
+    reconnectRequired?: boolean;
+    onSessionLost?: () => void;
     onReconnect?: () => void;
 }
 
@@ -104,7 +105,8 @@ export function EditorDialog({
                                  availableTypes,
                                  onSave,
                                  verifyOwner,
-                                 sessionLost = false,
+                                 reconnectRequired = false,
+                                 onSessionLost,
                                  onReconnect,
                              }: EditorDialogProps) {
     const study = editingStudy.value;
@@ -173,7 +175,7 @@ export function EditorDialog({
         study,
         onSave,
         verifyOwner,
-        sessionLost,
+        onSessionLost,
         onClose,
     });
 
@@ -219,7 +221,7 @@ export function EditorDialog({
             id="editor"
             ref={dialogRef}
             className="dialog editor"
-            aria-labelledby={sessionLost ? 'editor-session-title' : 'editor-title'}
+            aria-labelledby="editor-title"
             data-busy={busy ? 'true' : 'false'}
             data-split={splitView && Boolean(selectedReport) ? 'true' : 'false'}
             onCancel={(event) => {
@@ -229,7 +231,7 @@ export function EditorDialog({
             <form ref={formRef} id="editor-form" onSubmit={handleSubmit}>
                 <div className="editor-workspace">
                 <div className="editor-content">
-                    <fieldset hidden={sessionLost} disabled={busy || operationBusy || sessionLost}
+                    <fieldset disabled={busy || operationBusy}
                               style={{border: 0, padding: 0, margin: 0}}>
                         <div className="dialog-heading">
                             <div>
@@ -315,7 +317,7 @@ export function EditorDialog({
                                 </label>
                             </div>
 
-                            {isEditorOpen.value && !sessionLost &&
+                            {isEditorOpen.value &&
                                 <PhotoPagesPicker key={study?.id ?? 'new'} disabled={checkingReport}
                                                   onCreate={handlePhotoPages}/>}
 
@@ -782,9 +784,8 @@ export function EditorDialog({
                     </aside>
                 )}
                 </div>
-                {sessionLost && <h2 id="editor-session-title">Sesión desconectada</h2>}
                 <p className="form-error" id="form-error" role="alert" hidden={!error}>{error}</p>
-                <button type="button" className="button secondary reconnect" hidden={!sessionLost}
+                <button type="button" className="button secondary reconnect" hidden={!reconnectRequired}
                         onClick={onReconnect}>Reconectar Google Drive
                 </button>
                 <div className="dialog-actions">
@@ -792,7 +793,7 @@ export function EditorDialog({
                         Cancelar
                     </button>
                     <button type="submit" className="button primary" id="save"
-                            disabled={busy || sessionLost || checkingReport}>
+                            disabled={busy || reconnectRequired || checkingReport}>
                         {busy ? 'Guardando…' : (isEdit ? 'Guardar cambios' : 'Guardar estudio')}
                     </button>
                 </div>

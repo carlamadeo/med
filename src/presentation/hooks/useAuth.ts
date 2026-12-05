@@ -52,7 +52,7 @@ export function useAuth({
                             setSessionLost,
                             onEditorReconnect,
                         }: UseAuthOptions): {
-    connectDrive: () => Promise<void>;
+    connectDrive: (onError?: (message: string) => void) => Promise<void>;
 } {
     const authSequence = useRef(0);
 
@@ -144,13 +144,13 @@ export function useAuth({
         ]
     );
 
-    const connectDrive = useCallback(async () => {
+    const connectDrive = useCallback(async (onError: (message: string) => void = setError) => {
         setError(null);
         try {
             await driveAuth.signIn();
         } catch (err) {
             const message = err instanceof Error ? err.message : 'No se pudo conectar Google Drive.';
-            setError(message);
+            onError(message);
         }
     }, []);
 
