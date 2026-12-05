@@ -2,16 +2,26 @@ import './presentation/styles/index.css';
 import {render} from 'preact';
 import {LibraryPage} from '@presentation/pages/LibraryPage';
 
-// Closing a native dialog can carry :focus-visible back to the previous element after a tap.
 const root = document.documentElement;
-const clearDialogTouch = () => root.removeAttribute('data-dialog-touch');
-document.addEventListener('pointerdown', event => {
-    const inDialog = event.target instanceof Element && event.target.closest('dialog[open]');
-    root.toggleAttribute('data-dialog-touch', event.pointerType === 'touch' && Boolean(inDialog));
+const modalSelector = 'dialog:modal, [role="dialog"][aria-modal="true"]';
+let focusedModal: Element | null = null;
+const modalWasDismissed = () => focusedModal && (!focusedModal.isConnected || !focusedModal.matches(modalSelector));
+
+// Restoring focus after a modal closes can carry the modal's focus ring to the page.
+document.addEventListener('focusin', event => {
+    if (modalWasDismissed()) root.setAttribute('data-modal-focus-restored', '');
+    focusedModal = event.target instanceof Element ? event.target.closest(modalSelector) : null;
 }, true);
-document.addEventListener('keydown', clearDialogTouch, true);
-document.addEventListener('click', event => {
-    if (event.detail === 0) clearDialogTouch();
+
+const resumeFocusIndicator = () => {
+    root.removeAttribute('data-modal-focus-restored');
+    if (modalWasDismissed()) focusedModal = null;
+};
+document.addEventListener('pointerdown', resumeFocusIndicator, true);
+document.addEventListener('keydown', event => {
+    if (event.key === 'Tab' || event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
+        resumeFocusIndicator();
+    }
 }, true);
 
 render(<LibraryPage/>, document.getElementById('app')!);

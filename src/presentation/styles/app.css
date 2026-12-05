@@ -52,8 +52,12 @@ a {
     outline-offset: 3px;
 }
 
-:where([data-dialog-touch]) :focus-visible:not(:is(input, select, textarea, [contenteditable])) {
+:root[data-modal-focus-restored] {
     --focus-outline-style: none;
+}
+
+#main:focus {
+    outline: none;
 }
 
 h1, h2, h3, p {

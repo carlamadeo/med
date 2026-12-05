@@ -602,30 +602,36 @@ test('guarda un turno en móvil y muestra la ficha sin recortes', async ({page, 
     else await page.mouse.click(2, 2);
     await expect(detail).toBeHidden();
 
+    const cardOutline = () => trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS('outline-style', 'none');
+    expect(await cardOutline()).toBe('none');
+
+    await trigger.press('Enter');
+    await expect(detail).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS('outline-style', 'none');
+    expect(await cardOutline()).toBe('none');
+
+    await page.keyboard.press('Tab');
+    await trigger.focus();
+    expect(await cardOutline()).toBe('solid');
+
     if (hasTouch) {
-        await expect(trigger).toBeFocused();
-        await expect(trigger).toHaveCSS('outline-style', 'none');
-        expect(await trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle)).toBe('none');
-
-        await trigger.press('Enter');
-        await expect(detail).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(detail).toBeHidden();
-        await expect(trigger).toBeFocused();
-        expect(await trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle)).toBe('solid');
-
         await trigger.press('Enter');
         await expect(detail).toBeVisible();
         await detail.getByRole('button', {name: 'Cerrar'}).tap();
         await expect(detail).toBeHidden();
         await expect(trigger).toBeFocused();
         await expect(trigger).toHaveCSS('outline-style', 'none');
-        expect(await trigger.evaluate(element => getComputedStyle(element, '::after').outlineStyle)).toBe('none');
+        expect(await cardOutline()).toBe('none');
 
         const main = page.getByRole('main');
         await page.keyboard.press('Tab');
         await main.focus();
-        await expect(main).toHaveCSS('outline-style', 'solid');
+        await expect(main).toHaveCSS('outline-style', 'none');
         // Open without moving focus so the native dialog restores it to main.
         await page.getByRole('button', {name: 'Nuevo turno'}).evaluate((button: HTMLButtonElement) => button.click());
         await expect(dialog).toBeVisible();
@@ -1423,7 +1429,10 @@ test('guarda la fecha de finalización y permite seleccionar vínculos al crear 
     await expect(card).toContainText('2/5');
     await expect(card.locator('time[datetime="2024-03-12"]')).toBeVisible();
     await card.getByRole('button', {name: 'Ver detalle completo', exact: true}).click();
-    await card.getByRole('button', {name: 'Editar', exact: true}).click();
+    const main = page.getByRole('main');
+    await main.focus();
+    // Simulate opening the editor while the page itself is the focus target.
+    await card.getByRole('button', {name: 'Editar', exact: true}).evaluate((button: HTMLButtonElement) => button.click());
     await expect(dialog.getByLabel('Fecha de finalización')).toHaveValue('2024-03-12');
     await expectFormToFit();
     const symptomRow = dialog.locator('.symptom-row').first();
@@ -1436,6 +1445,8 @@ test('guarda la fecha de finalización y permite seleccionar vínculos al crear 
     await expect(study).toHaveAttribute('aria-pressed', 'false');
     await dialog.getByRole('button', {name: 'Guardar episodio'}).click();
     await expect(dialog).toBeHidden();
+    await expect(main).toBeFocused();
+    await expect(main).toHaveCSS('outline-style', 'none');
     await expect(card.getByRole('button', {name: /Estudio: Ecografía abdominal completa/})).toHaveCount(0);
 
     const episodes = page.getByRole('region', {name: 'Episodios de salud'});

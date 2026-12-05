@@ -460,7 +460,7 @@
 }
 
 .kpi-card:has(.kpi-card-link:focus-visible) {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 2px;
 }
 
@@ -2045,7 +2045,7 @@
 }
 
 .card-studies-action:focus-visible::after {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 2px;
 }
 
@@ -4511,7 +4511,7 @@ label.linked-row {
 
 .filters input:focus-visible,
 .filters select:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 2px;
 }
 
@@ -4847,7 +4847,7 @@ fieldset#study-types.study-types {
 }
 
 .portal-autocomplete-item:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 2px;
 }
 

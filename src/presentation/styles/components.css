@@ -154,7 +154,7 @@
 .combobox-trigger:focus-visible {
     border-color: var(--color-border-focus);
     box-shadow: 0 0 0 3px var(--color-brand-light);
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 2px;
 }
 
@@ -269,7 +269,7 @@
 .combobox-search:focus-visible {
     border-color: var(--color-border-focus);
     box-shadow: 0 0 0 3px var(--color-brand-light);
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 2px;
 }
 
