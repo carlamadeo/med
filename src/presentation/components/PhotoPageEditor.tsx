@@ -9,6 +9,9 @@ const CORNER_LABELS = [
     'Esquina inferior derecha', 'Esquina inferior izquierda',
 ];
 const PREVIEW_SIDE = 900;
+const LOUPE_CSS_SIZE = 116;
+const LOUPE_CANVAS_SIZE = LOUPE_CSS_SIZE * 2;
+const LOUPE_ZOOM = 2.5;
 const ARROW_STEPS: Record<string, PhotoPoint> = {
     ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0},
     ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1},
@@ -33,9 +36,11 @@ export function PhotoPageEditor({page, onApply, onCancel}: PhotoPageEditorProps)
     const frameRef = useRef<HTMLDivElement>(null);
     const originalRef = useRef<HTMLCanvasElement>(null);
     const resultRef = useRef<HTMLCanvasElement>(null);
+    const loupeRef = useRef<HTMLCanvasElement>(null);
     const dragRef = useRef<DragState | null>(null);
     const [image, setImage] = useState<HTMLImageElement | null>(null);
     const [crop, setCrop] = useState(page.adjustment?.crop ?? FULL_PHOTO);
+    const [activeCorner, setActiveCorner] = useState<number | null>(null);
     const [reduceShadows, setReduceShadows] = useState(page.adjustment?.reduceShadows ?? false);
     const [showResult, setShowResult] = useState(false);
     const [loadError, setLoadError] = useState(false);
@@ -98,6 +103,57 @@ export function PhotoPageEditor({page, onApply, onCancel}: PhotoPageEditorProps)
             cancelAnimationFrame(frame);
         };
     }, [image, showResult, crop, reduceShadows]);
+
+    useLayoutEffect(() => {
+        if (activeCorner === null || showResult || !image || !loupeRef.current) return;
+        const canvas = loupeRef.current;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const size = LOUPE_CANVAS_SIZE;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(0, 0, size, size);
+
+        const curr = crop[activeCorner]!;
+        const displayedWidth = frameRef.current?.getBoundingClientRect().width || Math.min(PREVIEW_SIDE, image.naturalWidth);
+        const pxPerDisplayPx = displayedWidth > 0 ? image.naturalWidth / displayedWidth : 1;
+        const sourceSize = Math.max(1, (LOUPE_CSS_SIZE / LOUPE_ZOOM) * pxPerDisplayPx);
+        const scale = size / sourceSize;
+
+        ctx.save();
+        ctx.imageSmoothingQuality = 'high';
+        ctx.translate(size / 2 - curr.x * image.naturalWidth * scale, size / 2 - curr.y * image.naturalHeight * scale);
+        ctx.scale(scale, scale);
+        ctx.drawImage(image, 0, 0);
+        ctx.restore();
+
+        const prev = crop[(activeCorner + 3) % 4]!;
+        const next = crop[(activeCorner + 1) % 4]!;
+        const toLoupe = (pt: PhotoPoint) => ({
+            x: size / 2 + (pt.x - curr.x) * image.naturalWidth * scale,
+            y: size / 2 + (pt.y - curr.y) * image.naturalHeight * scale,
+        });
+        const prevPt = toLoupe(prev);
+        const nextPt = toLoupe(next);
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(prevPt.x, prevPt.y);
+        ctx.lineTo(size / 2, size / 2);
+        ctx.lineTo(nextPt.x, nextPt.y);
+        ctx.strokeStyle = 'rgb(0 0 0 / 55%)';
+        ctx.lineWidth = 7;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(prevPt.x, prevPt.y);
+        ctx.lineTo(size / 2, size / 2);
+        ctx.lineTo(nextPt.x, nextPt.y);
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+    }, [image, crop, activeCorner, showResult]);
 
     function moveCorner(index: number, position: PhotoPoint) {
         setCrop(previous => {
@@ -181,6 +237,7 @@ export function PhotoPageEditor({page, onApply, onCancel}: PhotoPageEditorProps)
                                 offsetY: (event.clientY - bounds.top) / bounds.height - y,
                             };
                             event.currentTarget.setPointerCapture(event.pointerId);
+                            setActiveCorner(index);
                         }}
                         onPointerMove={event => {
                             const drag = dragRef.current;
@@ -194,10 +251,16 @@ export function PhotoPageEditor({page, onApply, onCancel}: PhotoPageEditorProps)
                             });
                         }}
                         onPointerUp={event => {
-                            if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+                            if (dragRef.current?.pointerId === event.pointerId) {
+                                dragRef.current = null;
+                                setActiveCorner(null);
+                            }
                         }}
                         onPointerCancel={event => {
-                            if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+                            if (dragRef.current?.pointerId === event.pointerId) {
+                                dragRef.current = null;
+                                setActiveCorner(null);
+                            }
                         }}
                         onKeyDown={event => {
                             const direction = ARROW_STEPS[event.key];
@@ -211,6 +274,15 @@ export function PhotoPageEditor({page, onApply, onCancel}: PhotoPageEditorProps)
                 {showResult && <canvas ref={resultRef} hidden={previewError}
                                        aria-busy={renderingPreview ? 'true' : 'false'}
                                        role="img" aria-label="Vista previa de la foto editada"/>}
+                {!showResult && activeCorner !== null && (
+                    <div
+                        className="photo-crop-loupe"
+                        data-side={crop[activeCorner]!.x < 0.5 ? 'right' : 'left'}
+                        aria-hidden="true"
+                    >
+                        <canvas ref={loupeRef} width={LOUPE_CANVAS_SIZE} height={LOUPE_CANVAS_SIZE}/>
+                    </div>
+                )}
             </div>
             {!showResult && <p className="hint" id="photo-crop-help">
                 Arrastrá las cuatro esquinas hasta los bordes de la hoja. También podés moverlas con las flechas del teclado (Shift para pasos más grandes).

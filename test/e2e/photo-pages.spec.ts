@@ -43,10 +43,13 @@ test('crops and lightens a photo before creating an ordered, readable PDF', asyn
     const photoBounds = (await photoEditor.getByRole('img', {name: 'Foto original'}).boundingBox())!;
     const cornerBounds = (await corner.boundingBox())!;
     expect(Math.abs(cornerBounds.x + cornerBounds.width / 2 - photoBounds.x)).toBeLessThan(1);
+    await expect(photoEditor.locator('.photo-crop-loupe')).toHaveCount(0);
     await page.mouse.move(photoBounds.x, photoBounds.y);
     await page.mouse.down();
     await page.mouse.move(photoBounds.x + photoBounds.width * 0.02, photoBounds.y + photoBounds.height * 0.01, {steps: 3});
+    await expect(photoEditor.locator('.photo-crop-loupe')).toBeVisible();
     await page.mouse.up();
+    await expect(photoEditor.locator('.photo-crop-loupe')).toHaveCount(0);
     await corner.press('ArrowDown');
     await photoEditor.getByRole('button', {name: 'Ver resultado'}).click();
     const preview = photoEditor.getByLabel('Vista previa de la foto editada');

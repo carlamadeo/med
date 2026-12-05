@@ -19,9 +19,21 @@ function mockEditorEnvironment() {
         const ctx = {
             canvas: this,
             fillStyle: '#fff',
+            strokeStyle: '#000',
+            lineWidth: 1,
+            lineCap: 'butt',
+            lineJoin: 'miter',
             imageSmoothingQuality: 'high',
             fillRect: vi.fn(),
             drawImage: vi.fn(),
+            save: vi.fn(),
+            restore: vi.fn(),
+            translate: vi.fn(),
+            scale: vi.fn(),
+            beginPath: vi.fn(),
+            moveTo: vi.fn(),
+            lineTo: vi.fn(),
+            stroke: vi.fn(),
             createImageData: (w: number, h: number) => ({
                 width: w,
                 height: h,
@@ -269,5 +281,67 @@ describe('PhotoPageEditor', () => {
         expect(applied?.crop[0].y).toBeCloseTo(0.10, 5);
         expect(applied?.reduceShadows).toBe(false);
         expect(FULL_PHOTO[0].x).toBe(0);
+    });
+
+    it('shows a zoomed loupe on the opposite side while dragging a corner and hides it on release or cancel', async () => {
+        const file = new File([JPEG_BYTES], 'pagina.jpg', {type: 'image/jpeg'});
+        await act(async () => {
+            render(
+                h(PhotoPageEditor, {page: {file}, onApply: vi.fn(), onCancel: vi.fn()}),
+                container,
+            );
+        });
+
+        const dialog = container.querySelector<HTMLDialogElement>('dialog.photo-page-editor')!;
+        await vi.waitFor(() => expect(dialog.querySelector('.photo-crop-frame')).not.toBeNull());
+        const frame = dialog.querySelector<HTMLDivElement>('.photo-crop-frame')!;
+        vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({
+            left: 100, top: 200, width: 200, height: 200, right: 300, bottom: 400, x: 100, y: 200, toJSON: () => ({}),
+        });
+
+        const topLeft = dialog.querySelector<HTMLButtonElement>('button[aria-label="Esquina superior izquierda"]')!;
+        expect(dialog.querySelector('.photo-crop-loupe')).toBeNull();
+
+        await act(async () => {
+            topLeft.dispatchEvent(new PointerEvent('pointerdown', {
+                isPrimary: true, button: 0, pointerId: 1, clientX: 100, clientY: 200, bubbles: true,
+            }));
+        });
+        const loupe = dialog.querySelector<HTMLDivElement>('.photo-crop-loupe');
+        expect(loupe).not.toBeNull();
+        expect(loupe?.getAttribute('aria-hidden')).toBe('true');
+        expect(loupe?.getAttribute('data-side')).toBe('right');
+
+        const results = await axe.run(container, {rules: {'color-contrast': {enabled: false}}});
+        const serious = results.violations.filter(v => v.impact === 'serious' || v.impact === 'critical');
+        expect(serious).toEqual([]);
+
+        await act(async () => {
+            topLeft.dispatchEvent(new PointerEvent('pointermove', {
+                isPrimary: true, pointerId: 1, clientX: 220, clientY: 220, bubbles: true,
+            }));
+        });
+        expect(dialog.querySelector('.photo-crop-loupe')?.getAttribute('data-side')).toBe('left');
+
+        await act(async () => {
+            topLeft.dispatchEvent(new PointerEvent('pointerup', {
+                isPrimary: true, pointerId: 1, clientX: 220, clientY: 220, bubbles: true,
+            }));
+        });
+        expect(dialog.querySelector('.photo-crop-loupe')).toBeNull();
+
+        await act(async () => {
+            topLeft.dispatchEvent(new PointerEvent('pointerdown', {
+                isPrimary: true, button: 0, pointerId: 2, clientX: 220, clientY: 220, bubbles: true,
+            }));
+        });
+        expect(dialog.querySelector('.photo-crop-loupe')).not.toBeNull();
+
+        await act(async () => {
+            topLeft.dispatchEvent(new PointerEvent('pointercancel', {
+                isPrimary: true, pointerId: 2, bubbles: true,
+            }));
+        });
+        expect(dialog.querySelector('.photo-crop-loupe')).toBeNull();
     });
 });
