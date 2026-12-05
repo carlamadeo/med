@@ -691,6 +691,7 @@ test('busca en la Biblioteca móvil y muestra la fecha y las acciones de acceso'
 
     await library.getByRole('combobox', {name: 'Filtrar por tipo de estudio'}).click();
     await library.getByRole('option', {name: /^Mamografía\b/}).click();
+    await library.getByRole('combobox', {name: 'Filtrar por tipo de estudio'}).click();
     await library.getByRole('option', {name: /^Resonancia\b/}).click();
     await search.fill('CLINICA SANTA MARIA');
     await expect(rows).toHaveCount(1);
@@ -1183,10 +1184,17 @@ test('Escape cierra el selector de tipos y conserva el borrador', async ({page})
     const editor = page.getByRole('dialog', {name: 'Agregar estudio'});
     await editor.getByRole('textbox', {name: 'Nombre del estudio'}).fill('Borrador de prueba');
     const types = editor.getByRole('combobox', {name: 'Tipos de estudio'});
+    const typesFilter = editor.getByRole('textbox', {name: 'Filtrar o agregar tipo de estudio'});
     await types.click();
     await expect(types).toHaveAttribute('aria-expanded', 'true');
-    await types.press('Escape');
+    await expect(typesFilter).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(editor).toBeVisible();
+    await expect(types).toHaveAttribute('aria-expanded', 'false');
+    await types.click();
+    await expect(typesFilter).toBeFocused();
+    await typesFilter.fill('Eco');
+    await editor.getByRole('option', {name: /^Ecografía\b/}).click();
     await expect(types).toHaveAttribute('aria-expanded', 'false');
     await expect(editor.getByRole('textbox', {name: 'Nombre del estudio'})).toHaveValue('Borrador de prueba');
 });

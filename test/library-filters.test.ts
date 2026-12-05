@@ -7,11 +7,13 @@ import {categoryTypes, filteredStudies, resetLibraryFilters, setStudies, view, v
 const root = document.createElement('div');
 afterEach(() => {
     render(null, root);
+    root.remove();
     resetLibraryFilters();
     setStudies([]);
 });
 
 it('shows study type filters directly and filters the library', async () => {
+    document.body.append(root);
     view.value = 'cronologia';
     const base = {
         date: '2024-01-01',
@@ -42,16 +44,20 @@ it('shows study type filters directly and filters the library', async () => {
     const trigger = root.querySelector<HTMLElement>('#categories [role="combobox"]')!;
     expect(trigger).not.toBeNull();
     await act(() => trigger.click());
+    expect(document.activeElement).toBe(root.querySelector('.combobox-search'));
     const option = (name: string) =>
         [...root.querySelectorAll<HTMLLIElement>('#categories [role="option"]')]
             .find((el) => el.querySelector('span')?.textContent === name);
     await act(() => option('Radiografía')?.click());
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(filteredStudies.value.map((study) => study.title)).toEqual(['Uno', 'Tres']);
     expect(visibleStudies.value.map((study) => study.title)).toEqual(['Uno', 'Dos', 'Tres']);
-    expect(option('Radiografía')?.getAttribute('aria-selected')).toBe('true');
     expect(root.querySelector('.related-heading')?.textContent).toContain('Estudios de Radiografía');
     expect(root.querySelector('.related-heading')?.textContent).toContain('2 estudios');
+    await act(() => trigger.click());
+    expect(option('Radiografía')?.getAttribute('aria-selected')).toBe('true');
     await act(() => option('Radiografía')?.click());
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(filteredStudies.value).toHaveLength(3);
 });
 
@@ -117,6 +123,7 @@ it('combines accent-insensitive study search with multiple selected types', asyn
         [...root.querySelectorAll<HTMLLIElement>('#categories [role="option"]')]
             .find((el) => el.querySelector('span')?.textContent === name);
     await act(() => typeOption('Radiografía')?.click());
+    await act(() => root.querySelector<HTMLElement>('#categories [role="combobox"]')?.click());
     await act(() => typeOption('Análisis')?.click());
     expect(titles()).toEqual(['Radiografía de tórax']);
 

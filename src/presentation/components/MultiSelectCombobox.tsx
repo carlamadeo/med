@@ -49,21 +49,27 @@ export function MultiSelectCombobox({
     );
     const canCreate = allowCreate && trimmedSearch !== '' && !hasExactMatch;
 
+    const closeDropdown = useCallback(() => {
+        setIsOpen(false);
+        setSearch('');
+        setActiveIndex(-1);
+    }, []);
+
     const toggleOption = useCallback((option: string) => {
         const newValue = value.includes(option)
             ? value.filter(v => v !== option)
             : [...value, option];
         onChange(newValue);
-    }, [value, onChange]);
+        closeDropdown();
+    }, [value, onChange, closeDropdown]);
 
     const createOption = useCallback((custom: string) => {
         if (!custom) return;
         if (!value.some(v => v.toLocaleLowerCase('es') === custom.toLocaleLowerCase('es'))) {
             onChange([...value, custom]);
         }
-        setSearch('');
-        setActiveIndex(-1);
-    }, [onChange, value]);
+        closeDropdown();
+    }, [onChange, value, closeDropdown]);
 
     const handleKeyDown = useCallback((event: KeyboardEvent) => {
         switch (event.key) {
@@ -91,15 +97,11 @@ export function MultiSelectCombobox({
                 if (!isOpen) break;
                 event.preventDefault();
                 event.stopPropagation();
-                setIsOpen(false);
-                setSearch('');
-                setActiveIndex(-1);
+                closeDropdown();
                 buttonRef.current?.focus();
                 break;
             case 'Tab':
-                setIsOpen(false);
-                setSearch('');
-                setActiveIndex(-1);
+                closeDropdown();
                 break;
             case 'Backspace':
                 if (!search && value.length > 0) {
@@ -108,7 +110,7 @@ export function MultiSelectCombobox({
                 }
                 break;
         }
-    }, [activeIndex, filteredOptions, isOpen, onChange, search, toggleOption, value]);
+    }, [activeIndex, closeDropdown, filteredOptions, isOpen, onChange, search, toggleOption, value]);
 
     const removeTag = useCallback((option: string) => {
         onChange(value.filter(v => v !== option));
@@ -125,19 +127,23 @@ export function MultiSelectCombobox({
             event.preventDefault();
             if (activeIndex >= 0 && activeIndex < filteredOptions.length) {
                 const option = filteredOptions[activeIndex];
-                if (option) toggleOption(option);
+                if (option) {
+                    toggleOption(option);
+                    buttonRef.current?.focus();
+                }
             } else if (canCreate) {
                 createOption(trimmedSearch);
+                buttonRef.current?.focus();
             }
         } else if (event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();
-            setIsOpen(false);
-            setSearch('');
-            setActiveIndex(-1);
+            closeDropdown();
             buttonRef.current?.focus();
+        } else if (event.key === 'Tab') {
+            closeDropdown();
         }
-    }, [activeIndex, canCreate, createOption, filteredOptions, toggleOption, trimmedSearch]);
+    }, [activeIndex, canCreate, closeDropdown, createOption, filteredOptions, toggleOption, trimmedSearch]);
 
     const handleInputChange = useCallback((event: Event) => {
         const target = event.currentTarget as HTMLInputElement;
@@ -149,18 +155,17 @@ export function MultiSelectCombobox({
         const handleClickOutside = (event: MouseEvent) => {
             if (!buttonRef.current?.contains(event.target as Node) &&
                 !listRef.current?.contains(event.target as Node)) {
-                setIsOpen(false);
-                setSearch('');
-                setActiveIndex(-1);
+                closeDropdown();
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+    }, [closeDropdown]);
 
     useEffect(() => {
         if (isOpen) {
             setActiveIndex(-1);
+            inputRef.current?.focus();
         }
     }, [isOpen]);
 

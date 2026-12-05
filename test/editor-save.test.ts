@@ -310,6 +310,7 @@ it('allows creating and selecting a custom study type', async () => {
     await act(() => trigger.click());
 
     const searchInput = root.querySelector<HTMLInputElement>('.combobox-search')!;
+    expect(document.activeElement).toBe(searchInput);
     await act(() => {
         searchInput.value = 'Polisomnografía';
         searchInput.dispatchEvent(new Event('input', {bubbles: true}));
@@ -320,6 +321,8 @@ it('allows creating and selecting a custom study type', async () => {
 
     await act(() => createOption!.click());
 
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('.combobox-dropdown')).toBeNull();
     const tags = [...root.querySelectorAll('.combobox-tag')].map((tag) => tag.textContent?.trim());
     expect(tags).toContain('Polisomnografía');
 
