@@ -36,6 +36,25 @@ function parseCost(value: FormDataEntryValue | null): number | null {
     return Number.isFinite(parsed) ? parsed : null;
 }
 
+function attachmentExtension(file: File): string {
+    return file.name.match(/\.(?:pdf|jpe?g|png)$/i)?.[0] ?? '';
+}
+
+function renameAttachment(attachment: AppointmentAttachmentInput, value: FormDataEntryValue | null): AppointmentAttachmentInput {
+    if (typeof value !== 'string') return attachment;
+    const {file} = attachment;
+    const extension = attachmentExtension(file);
+    const originalName = file.name.slice(0, file.name.length - extension.length);
+    let name = value.trim();
+    if (!name || name === originalName) return attachment;
+    if (extension && name.toLowerCase().endsWith(extension.toLowerCase())) {
+        name = name.slice(0, -extension.length);
+    }
+    name = name.replace(/[<>:"\\|?*/]/g, '_').replace(/[. ]+$/, '');
+    if (!name) return attachment;
+    return {...attachment, file: new File([file], `${name}${extension}`, {type: file.type, lastModified: file.lastModified})};
+}
+
 interface AppointmentFormProps {
     editor: NonNullable<typeof appointmentEditor.value>;
     busy: boolean;
@@ -401,15 +420,26 @@ function AppointmentForm({
                                    event.currentTarget.value = '';
                                }}/>
                     </label>
-                    {newAttachments.filter(item => item.category === category).map(item => (
-                        <div key={item.id} className="appointment-attachment">
-                            <span className="appointment-attachment-name">{item.file.name}</span>
-                            <button type="button" className="button quiet button-sm" aria-label={`Quitar ${item.file.name}`}
-                                    onClick={() => setNewAttachments(previous => previous.filter(file => file !== item))}>
-                                Quitar
-                            </button>
-                        </div>
-                    ))}
+                    {newAttachments.filter(item => item.category === category).map(({id, file}) => {
+                        const extension = attachmentExtension(file);
+                        return (
+                            <div key={id} className="appointment-attachment-edit">
+                                <label className="field">
+                                    <span>Nombre del archivo</span>
+                                    <span className="appointment-attachment-filename">
+                                        <input type="text" name={`attachment-name-${id}`}
+                                               aria-label={`Nombre del archivo: ${file.name}`}
+                                               defaultValue={file.name.slice(0, file.name.length - extension.length)}/>
+                                        {extension && <span>{extension}</span>}
+                                    </span>
+                                </label>
+                                <button type="button" className="button quiet button-sm" aria-label={`Quitar ${file.name}`}
+                                        onClick={() => setNewAttachments(previous => previous.filter(item => item.id !== id))}>
+                                    Quitar
+                                </button>
+                            </div>
+                        );
+                    })}
                 </fieldset>
             ))}
             {!consultation && (
@@ -539,7 +569,7 @@ export function AppointmentDialog() {
             specialty: String(data.get('specialty') ?? appointment?.specialty ?? ''),
             location: String(data.get('location') ?? appointment?.location ?? '').trim() || undefined,
             reason: String(data.get('reason') ?? appointment?.reason ?? '').trim() || undefined,
-            newAttachments,
+            newAttachments: newAttachments.map(item => renameAttachment(item, data.get(`attachment-name-${item.id}`))),
             removeAttachmentIds: data.getAll('removeAttachmentId').map(String),
             notes: String(data.get('notes') ?? appointment?.notes ?? ''),
             status: (data.get('status') as Appointment['status']) ?? 'scheduled',

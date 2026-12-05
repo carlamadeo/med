@@ -1271,12 +1271,21 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await dialog.getByLabel(/Adjuntar recetas/).setInputFiles([file, {...file, name: 'receta-2.pdf'}]);
     await dialog.getByLabel(/Adjuntar recetas/).setInputFiles({...file, name: 'receta-3.pdf'});
     await dialog.getByLabel(/Adjuntar órdenes/).setInputFiles({...file, name: 'orden.pdf'});
+    const prescriptionName = dialog.getByLabel('Nombre del archivo: receta.pdf', {exact: true});
+    const orderName = dialog.getByLabel('Nombre del archivo: orden.pdf', {exact: true});
+    await expect(prescriptionName).toHaveValue('receta');
+    await expect(orderName).toHaveValue('orden');
+    await prescriptionName.fill('Receta control');
+    await orderName.fill('Orden clínica.PDF');
+    await dialog.getByLabel('Nombre del archivo: receta-3.pdf', {exact: true}).fill('');
+    expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     await dialog.getByRole('button', {name: 'Guardar consulta'}).click();
     await expect(dialog).toBeHidden();
     const prescriptions = detail.getByRole('region', {name: 'Recetas de farmacia'});
     const orders = detail.getByRole('region', {name: 'Órdenes de estudio'});
     await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(3);
-    await expect(orders.getByRole('button', {name: 'Descargar orden.pdf'})).toBeVisible();
+    await expect(prescriptions.getByRole('button', {name: 'Descargar receta-3.pdf'})).toBeVisible();
+    await expect(orders.getByRole('button', {name: 'Descargar Orden clínica.pdf'})).toBeVisible();
     const consult = detail.getByRole('region', {name: 'Consulta', exact: true});
     await expect(consult.getByText('Control en una semana', {exact: false})).toHaveCSS('white-space', 'pre-wrap');
     expect(await consult.locator('.appointment-detail-notes').textContent()).toBe(notes);
@@ -1284,7 +1293,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     const heading = detail.getByRole('heading', {name: 'Detalle del turno'});
     const close = detail.getByRole('button', {name: 'Cerrar'});
     const edit = detail.getByRole('button', {name: 'Editar consulta'});
-    const lastAttachment = orders.getByRole('button', {name: 'Descargar orden.pdf'});
+    const lastAttachment = orders.getByRole('button', {name: 'Descargar Orden clínica.pdf'});
     const viewport = page.viewportSize()!;
     if (!isMobile) {
         await page.setViewportSize({width: 1280, height: 720});
@@ -1346,10 +1355,13 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await dialog.getByRole('button', {name: 'Guardar consulta'}).click();
     await expect(dialog).toBeHidden();
     await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(2);
-    await expect(orders.getByRole('button', {name: 'Descargar orden.pdf'})).toBeVisible();
+    await expect(lastAttachment).toBeVisible();
     const download = page.waitForEvent('download');
-    await prescriptions.getByRole('button', {name: 'Descargar receta.pdf'}).click();
-    expect((await download).suggestedFilename()).toBe(file.name);
+    await prescriptions.getByRole('button', {name: 'Descargar Receta control.pdf'}).click();
+    expect((await download).suggestedFilename()).toBe('Receta control.pdf');
+    const orderDownload = page.waitForEvent('download');
+    await lastAttachment.click();
+    expect((await orderDownload).suggestedFilename().normalize('NFC')).toBe('Orden clínica.pdf');
 });
 
 test('guarda la fecha de finalización y permite seleccionar vínculos al crear y editar un episodio', async ({page, hasTouch}) => {
