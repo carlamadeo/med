@@ -48,8 +48,12 @@ a {
 }
 
 :focus-visible {
-    outline: 3px solid var(--color-border-focus);
+    outline: 3px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 3px;
+}
+
+:where([data-dialog-touch]) :focus-visible:not(:is(input, select, textarea, [contenteditable])) {
+    --focus-outline-style: none;
 }
 
 h1, h2, h3, p {

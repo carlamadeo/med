@@ -4058,7 +4058,7 @@ label.linked-row {
 }
 
 .appointment-card-detail:focus-visible::after {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px var(--focus-outline-style, solid) var(--color-border-focus);
     outline-offset: 2px;
 }
 
