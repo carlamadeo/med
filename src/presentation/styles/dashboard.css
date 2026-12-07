@@ -5173,6 +5173,10 @@ fieldset#study-types.study-types {
     overflow-y: auto;
 }
 
+#share form {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 #share .dialog-heading h2,
 #confirm .dialog-heading h2,
 #recovery .dialog-heading h2 {
@@ -5191,6 +5195,7 @@ fieldset#study-types.study-types {
 
 #share fieldset,
 #recovery fieldset {
+    min-inline-size: 0;
     padding: 0.7rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -5212,6 +5217,13 @@ fieldset#study-types.study-types {
     border-top: 1px solid var(--color-border);
     background: var(--color-surface);
     z-index: 1;
+}
+
+#share .dialog-actions .button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
 }
 
 .dialog.folder-picker {

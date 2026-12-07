@@ -710,10 +710,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                         </div>
                     )}
                     {prepared ? <>
-                        <p role="status" className="share-prepared-note">
-                            Listo para compartir {prepared.files?.map(file => file.name).join(', ')}
-                            {preparedViewerLinks.length > 0 ? ` · ${preparedViewerLinks.map(link => link.url).join(', ')}` : ''}
-                        </p>
+                        <p role="status" className="share-prepared-note">Listo para compartir</p>
                         <button type="button" className="button secondary" onClick={() => {
                             setPrepared(null);
                             setPreparedViewerLinks([]);

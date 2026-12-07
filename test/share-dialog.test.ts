@@ -270,10 +270,12 @@ it('can prepare another study after closing while retrieval is in progress', asy
     const confirm = root.querySelector<HTMLButtonElement>('#share-confirm')!;
     expect(confirm.disabled).toBe(false);
     await submit();
-    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toContain('2024-01-01 Estudio dos.pdf'));
+    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir'));
+    expect(root.textContent).toContain('Descargar 2024-01-01 Estudio dos.pdf');
     await act(() => delayed.resolve(pdf));
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('2024-01-01 Estudio dos.pdf');
-    expect(root.querySelector('[role="status"]')?.textContent).not.toContain('Estudio uno');
+    expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir');
+    expect(root.textContent).toContain('Descargar 2024-01-01 Estudio dos.pdf');
+    expect(root.textContent).not.toContain('Estudio uno');
 });
 
 it('shares a photo under its original image format', async () => {
@@ -383,8 +385,17 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
 
-    await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
-    expect(root.textContent).toContain('2024-03-10 Análisis.pdf, 2024-03-10 Anexo.pdf, 2024-03-10 Análisis-2.pdf');
+    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir'));
+    expect(root.querySelector('[role="status"]')?.textContent).not.toContain('https://visor.test/1');
+    const downloadLabels = [...root.querySelectorAll('button')]
+        .map((button) => button.textContent)
+        .filter((text) => text?.startsWith('Descargar '));
+    expect(downloadLabels).toEqual([
+        'Descargar todo en ZIP',
+        'Descargar 2024-03-10 Análisis.pdf',
+        'Descargar 2024-03-10 Anexo.pdf',
+        'Descargar 2024-03-10 Análisis-2.pdf',
+    ]);
 
     await act(async () => root.querySelector<HTMLButtonElement>('#share-send')!.click());
 
@@ -554,8 +565,8 @@ it('defaults the share filename to the study attachment name instead of reportNa
     await act(async () => {
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
-    await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('2026-06-12 Densitometría.pdf');
+    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir'));
+    expect(root.textContent).toContain('Descargar 2026-06-12 Densitometría.pdf');
 
     await act(() => {
         const back = [...root.querySelectorAll('button')].find((button) => button.textContent === 'Volver')!;
