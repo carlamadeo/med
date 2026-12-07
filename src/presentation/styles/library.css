@@ -571,22 +571,43 @@
 
 .appointment-detail-fields {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--space-3) var(--space-4);
     margin-block-start: var(--space-2);
 }
 
-:is(.study-detail-fields, .appointment-detail-fields) dt, .study-detail-section h3 {
+:is(.study-detail-fields, .appointment-detail-fields) > div {
+    display: grid;
+    align-content: start;
+    gap: 0.125rem;
+}
+
+:is(.study-detail-fields, .appointment-detail-fields) dt {
     color: var(--color-text-secondary);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: var(--font-weight-semibold);
+    line-height: 1.35;
 }
 
 :is(.study-detail-fields, .appointment-detail-fields) dd {
     margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
 }
 
 .study-detail-section {
     padding-block: var(--space-3);
     border-top: 1px solid var(--color-border);
+}
+
+.study-detail-section h3 {
+    color: var(--color-text-primary);
+    font-size: 1rem;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
 }
 
 .study-detail-section ul {
@@ -595,6 +616,8 @@
     padding: 0;
     margin: var(--space-2) 0 0;
     list-style: none;
+    font-size: var(--text-sm);
+    line-height: 1.5;
 }
 
 .study-detail-copy-list li {
@@ -639,6 +662,7 @@
     justify-items: start;
     gap: var(--space-2);
     margin-block: var(--space-4);
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
 }
 
@@ -728,7 +752,9 @@
 .editor-advanced summary {
     min-height: 2.75rem;
     color: var(--color-text-primary);
+    font-size: var(--text-sm);
     font-weight: 600;
+    line-height: 1.4;
     cursor: pointer;
 }
 
@@ -743,6 +769,9 @@
     justify-content: center;
     gap: var(--space-2);
     padding: var(--space-3);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
 }
 
 .library-pagination button[aria-disabled='true'] {
@@ -779,6 +808,7 @@
     gap: var(--space-2);
     padding-block: var(--space-2);
     border-top: 1px solid var(--color-border);
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
 }
 
@@ -798,6 +828,7 @@
 
 .library-advanced summary {
     cursor: pointer;
+    font-size: var(--text-sm);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -824,7 +855,6 @@
 
 .library-advanced-dates input {
     min-width: 0;
-    font-size: 1rem;
 }
 
 .library-advanced-options label {

@@ -24,6 +24,10 @@
     .linked-filters :is(input, select),
     .study-batch-dialog :is(input, select),
     .catalog-rename-dialog :is(input, select),
+    .library-advanced-dates input,
+    .study-import-review :is(input, select),
+    .study-import-bulk input,
+    .share-filename-field input,
     .health-profile-form :is(input, select, textarea) {
         font-size: 1rem;
     }
@@ -176,6 +180,15 @@ dialog::backdrop {
     padding: var(--dialog-pad) var(--dialog-pad) var(--space-2);
 }
 
+.appointment-detail-dialog > .dialog-heading h2 {
+    text-wrap: balance;
+}
+
+.appointment-detail-dialog > .dialog-heading p {
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+}
+
 .appointment-detail-content {
     min-block-size: 0;
     overflow-y: auto;
@@ -214,7 +227,7 @@ dialog::backdrop {
     line-height: 1.2;
 }
 
-.dialog-heading p {
+.dialog-heading p:not(.eyebrow) {
     color: var(--color-text-secondary);
 }
 
@@ -389,13 +402,13 @@ input[type='checkbox'], input[type='radio'] {
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text-primary);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
 }
 
-@media (pointer: coarse) {
-    .share-filename-field input {
-        font-size: 1rem;
-    }
+.catalog-rename-dialog fieldset > p {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.5;
 }
 
 .share-prepared-note {
@@ -485,6 +498,12 @@ input[type='checkbox'], input[type='radio'] {
     padding: var(--space-5) var(--import-padding);
     overflow: auto;
     overscroll-behavior: contain;
+}
+
+.study-import-body > p {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.5;
 }
 
 .study-import-drop {

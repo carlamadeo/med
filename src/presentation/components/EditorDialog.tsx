@@ -430,7 +430,7 @@ export function EditorDialog({
                                 <div className="analysis-progress" aria-busy="true">
                                     <progress max="100" value={progress ?? undefined}
                                               aria-label="Progreso de lectura del informe"/>
-                                    <button type="button" className="secondary" data-cancel-analysis
+                                    <button type="button" className="button secondary button-sm" data-cancel-analysis
                                             disabled={checkingReport} onClick={cancelAnalysis}>Cancelar lectura
                                     </button>
                                 </div>

@@ -24,7 +24,13 @@
     background: var(--color-surface);
     color: var(--color-text-primary);
     padding-inline: var(--space-2);
-    font-size: 1rem;
+    font-size: var(--text-sm);
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+    .preferences-fields .field :is(input, select) {
+        font-size: 1rem;
+    }
 }
 
 .preferences-private-toggle {

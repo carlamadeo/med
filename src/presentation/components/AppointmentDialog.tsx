@@ -528,12 +528,12 @@ function AppointmentForm({
                 </p>
             )}
             {!navigator.locks && navigator.onLine && (
-                <p className="small-note">
+                <p className="hint">
                     Este navegador no expone Web Locks, necesario para sincronizar cambios entre pestañas.
                 </p>
             )}
             {navigator.serviceWorker && !navigator.onLine && (
-                <p className="small-note">Guardado sin conexión: se sincronizará al recuperar la red.</p>
+                <p className="hint">Guardado sin conexión: se sincronizará al recuperar la red.</p>
             )}
 
             <div className="dialog-actions">
