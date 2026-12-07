@@ -158,6 +158,8 @@ it('prepares the PDF before a separate user action invokes the share menu', asyn
         }), root);
         setSharingStudyId('one');
     });
+    const filenameInput = root.querySelector<HTMLInputElement>('.share-filename-field input')!;
+    expect(filenameInput.value).toBe('2024-01-01 Estudio.pdf');
     await act(async () => {
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
@@ -167,7 +169,7 @@ it('prepares the PDF before a separate user action invokes the share menu', asyn
         root.querySelector<HTMLButtonElement>('#share-send')!.click();
     });
     expect(share).toHaveBeenCalledOnce();
-    expect(share.mock.calls[0]![0].files[0].name).toBe('informe.pdf');
+    expect(share.mock.calls[0]![0].files[0].name).toBe('2024-01-01 Estudio.pdf');
 });
 
 it('requires reviewing the selected version if the study refreshes while the dialog is open', async () => {
@@ -232,7 +234,8 @@ it('prepares only associated documents explicitly selected by the user', async (
     await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
     expect(loadAttachment).toHaveBeenCalledTimes(1);
     expect(loadAttachment).toHaveBeenCalledWith('two', 'token');
-    expect(root.textContent).toContain('elegido.pdf');
+    expect(root.textContent).toContain('2024-01-01 Elegido.pdf');
+    expect(root.textContent).not.toContain('two-');
 });
 
 it('can prepare another study after closing while retrieval is in progress', async () => {
@@ -241,8 +244,8 @@ it('can prepare another study after closing while retrieval is in progress', asy
         viewer: '', hasPdf: true, driveModifiedTime: '', revision: '1',
     };
     setStudies([
-        {...base, id: 'one', driveFileId: 'one', reportName: 'uno.pdf'},
-        {...base, id: 'two', driveFileId: 'two', reportName: 'dos.pdf'},
+        {...base, id: 'one', driveFileId: 'one', title: 'Estudio uno', reportName: 'uno.pdf'},
+        {...base, id: 'two', driveFileId: 'two', title: 'Estudio dos', reportName: 'dos.pdf'},
     ]);
     vi.spyOn(driveAuth, 'getAccessToken').mockResolvedValue('token');
     const pdf = new File(['%PDF-prueba'], 'archivo.pdf', {type: 'application/pdf'});
@@ -267,9 +270,10 @@ it('can prepare another study after closing while retrieval is in progress', asy
     const confirm = root.querySelector<HTMLButtonElement>('#share-confirm')!;
     expect(confirm.disabled).toBe(false);
     await submit();
-    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toContain('dos.pdf'));
+    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toContain('2024-01-01 Estudio dos.pdf'));
     await act(() => delayed.resolve(pdf));
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('dos.pdf');
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('2024-01-01 Estudio dos.pdf');
+    expect(root.querySelector('[role="status"]')?.textContent).not.toContain('Estudio uno');
 });
 
 it('shares a photo under its original image format', async () => {
@@ -301,7 +305,7 @@ it('shares a photo under its original image format', async () => {
     await act(async () => root.querySelector<HTMLButtonElement>('#share-send')!.click());
 
     const shared = share.mock.calls[0]![0].files[0] as File;
-    expect(shared.name).toBe('informe.png');
+    expect(shared.name).toBe('2024-03-18 Informe fotografiado.png');
     expect(shared.type).toBe('image/png');
     expect(await shared.arrayBuffer()).toEqual(await image.arrayBuffer());
 });
@@ -330,7 +334,7 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
             ...base,
             id: 'two',
             driveFileId: 'two',
-            title: 'Ecografía',
+            title: 'Análisis',
             reportName: 'informe.pdf',
             hasPdf: true,
             viewer: '',
@@ -380,14 +384,18 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
     });
 
     await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
-    expect(root.textContent).toContain('informe.pdf, anexo.pdf, informe-2.pdf');
+    expect(root.textContent).toContain('2024-03-10 Análisis.pdf, 2024-03-10 Anexo.pdf, 2024-03-10 Análisis-2.pdf');
 
     await act(async () => root.querySelector<HTMLButtonElement>('#share-send')!.click());
 
     expect(share).toHaveBeenCalledOnce();
     const payload = share.mock.calls[0]![0];
     expect(payload.url).toBe('https://visor.test/1');
-    expect(payload.files.map((file: File) => file.name)).toEqual(['informe.pdf', 'anexo.pdf', 'informe-2.pdf']);
+    expect(payload.files.map((file: File) => file.name)).toEqual([
+        '2024-03-10 Análisis.pdf',
+        '2024-03-10 Anexo.pdf',
+        '2024-03-10 Análisis-2.pdf',
+    ]);
 });
 
 it('creates a ZIP with all prepared files and viewer links when multiple files are prepared', async () => {
@@ -460,8 +468,8 @@ it('creates a ZIP with all prepared files and viewer links when multiple files a
     const downloadedFile = createUrl.mock.calls[0]![0] as File;
     expect(downloadedFile.name).toBe('estudios-compartidos.zip');
     const zip = await JSZip.loadAsync(await downloadedFile.arrayBuffer());
-    expect(await zip.file('uno.pdf')!.async('text')).toBe(pdfBytes);
-    expect(new Uint8Array(await zip.file('foto.png')!.async('uint8array'))).toEqual(pngBytes);
+    expect(await zip.file('2024-03-10 Laboratorio.pdf')!.async('text')).toBe(pdfBytes);
+    expect(new Uint8Array(await zip.file('2024-03-10 Radiografía.png')!.async('uint8array'))).toEqual(pngBytes);
     expect(await zip.file('enlaces.txt')!.async('text')).toContain('Laboratorio: https://visor.test/1');
 });
 
@@ -504,4 +512,67 @@ it('combines multiple selected viewer links in ShareData.text and WhatsApp/email
     });
 
     expect(share).toHaveBeenCalledExactlyOnceWith({text: expectedText});
+});
+
+it('defaults the share filename to the study attachment name instead of reportName and allows manual override', async () => {
+    setStudies([{
+        id: 'densito',
+        driveFileId: 'densito',
+        title: 'Densitometría',
+        date: '2026-06-12',
+        types: ['Otro'],
+        doctor: '',
+        portal: '',
+        viewer: '',
+        reportName: '1_2_3_4_5_6_merged.pdf',
+        driveFileName: '2026-06-12 Densitometría.pdf',
+        hasPdf: true,
+        driveModifiedTime: '',
+        revision: '1',
+    }]);
+    vi.spyOn(driveAuth, 'getAccessToken').mockResolvedValue('token');
+    vi.spyOn(driveStudyRepo, 'getDocumentFile').mockImplementation(async () =>
+        new File(['%PDF-densito'], '2026-06-12 Densitometría.pdf', {type: 'application/pdf'}),
+    );
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', {configurable: true, value: share});
+    Object.defineProperty(navigator, 'canShare', {configurable: true, value: () => true});
+    document.body.append(root);
+
+    await act(() => {
+        render(h(ShareDialog, {
+            onReconnect: () => {
+            }, error: null, busy: false, sessionLost: false,
+        }), root);
+        setSharingStudyId('densito');
+    });
+
+    expect(root.textContent).toContain('Informe PDF (2026-06-12 Densitometría.pdf)');
+    const input = root.querySelector<HTMLInputElement>('.share-filename-field input')!;
+    expect(input.value).toBe('2026-06-12 Densitometría.pdf');
+
+    await act(async () => {
+        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('2026-06-12 Densitometría.pdf');
+
+    await act(() => {
+        const back = [...root.querySelectorAll('button')].find((button) => button.textContent === 'Volver')!;
+        back.click();
+    });
+    await act(() => {
+        input.value = 'mi-estudio-personalizado';
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await act(async () => {
+        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    });
+    await vi.waitFor(() => expect(root.querySelector('#share-send')).not.toBeNull());
+    await act(async () => {
+        root.querySelector<HTMLButtonElement>('#share-send')!.click();
+    });
+
+    expect(share).toHaveBeenCalledOnce();
+    expect(share.mock.calls[0]![0].files[0].name).toBe('mi-estudio-personalizado.pdf');
 });

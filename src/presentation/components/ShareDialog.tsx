@@ -43,6 +43,10 @@ function sanitizeFilename(name: string): string {
     return result.trim();
 }
 
+function defaultShareFilename(study: Study, fallback: string): string {
+    return sanitizeFilename(studyAttachmentName(study)) || fallback;
+}
+
 function deduplicateFilename(name: string, usedLowerNames: Set<string>): string {
     if (!usedLowerNames.has(name.toLowerCase())) {
         usedLowerNames.add(name.toLowerCase());
@@ -61,12 +65,19 @@ function deduplicateFilename(name: string, usedLowerNames: Set<string>): string 
     return candidate;
 }
 
-async function downloadStudyAttachment(study: Study, basename: string, token: string): Promise<File> {
+async function downloadStudyAttachment(
+    study: Study,
+    basename: string,
+    token: string,
+    usedLowerNames?: Set<string>,
+): Promise<File> {
     const file = await readVerifiedStudyAttachment(study, token);
     const extension = file.type === 'image/jpeg' ? '.jpg' : file.type === 'image/png' ? '.png' : '.pdf';
     const normalized = basename.toLowerCase();
     const hasExtension = normalized.endsWith(extension) || (extension === '.jpg' && normalized.endsWith('.jpeg'));
-    return new File([file], hasExtension ? basename : `${basename}${extension}`, {type: file.type});
+    const targetName = hasExtension ? basename : `${basename}${extension}`;
+    const finalName = usedLowerNames ? deduplicateFilename(targetName, usedLowerNames) : targetName;
+    return new File([file], finalName, {type: file.type});
 }
 
 function formatViewerLinksText(links: readonly ViewerLink[]): string {
@@ -153,7 +164,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     const viewerAvailable = Boolean(s.viewer);
                     setIncludeAttachment(attachmentAvailable);
                     setIncludeViewer(viewerAvailable && !attachmentAvailable);
-                    const baseName = sanitizeFilename(s.reportName || s.title) || 'estudio';
+                    const baseName = defaultShareFilename(s, 'estudio');
                     setFilename(baseName);
                     setShareSelection({
                         includeAttachment: attachmentAvailable,
@@ -256,15 +267,16 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             try {
                 const token = await driveAuth.getAccessToken();
                 if (currentGeneration !== generation.current) return;
+                const usedLowerNames = new Set<string>();
                 if (currentSelection.includeAttachment && attachmentAvailable) {
                     currentFileId = study.driveFileId;
-                    files.push(await downloadStudyAttachment(study, currentSelection.filename, token));
+                    files.push(await downloadStudyAttachment(study, currentSelection.filename, token, usedLowerNames));
                 }
                 for (const document of selectedDocuments) {
                     if (currentGeneration !== generation.current) return;
                     currentFileId = document.driveFileId;
-                    const base = sanitizeFilename(document.reportName || document.title) || 'documento';
-                    files.push(await downloadStudyAttachment(document, `${document.id}-${base}`, token));
+                    const base = defaultShareFilename(document, 'documento');
+                    files.push(await downloadStudyAttachment(document, base, token, usedLowerNames));
                 }
                 if (await driveAuth.getAccessToken() !== token || currentGeneration !== generation.current) return;
             } catch (err) {
@@ -315,7 +327,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                 queuedTargetIds.add(item.study.id);
                 downloadQueue.push({
                     study: item.study,
-                    baseName: sanitizeFilename(item.study.reportName || item.study.title) || 'estudio',
+                    baseName: defaultShareFilename(item.study, 'estudio'),
                 });
             }
             for (const doc of item.associated) {
@@ -324,7 +336,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     queuedTargetIds.add(doc.id);
                     downloadQueue.push({
                         study: doc,
-                        baseName: sanitizeFilename(doc.reportName || doc.title) || 'documento',
+                        baseName: defaultShareFilename(doc, 'documento'),
                     });
                 }
             }
@@ -346,12 +358,8 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                 for (const target of downloadQueue) {
                     if (currentGeneration !== generation.current) return;
                     currentTarget = target.study;
-                    const downloaded = await downloadStudyAttachment(target.study, target.baseName, token);
-                    const uniqueName = deduplicateFilename(downloaded.name, usedLowerNames);
-                    const finalFile = uniqueName === downloaded.name
-                        ? downloaded
-                        : new File([downloaded], uniqueName, {type: downloaded.type});
-                    files.push(finalFile);
+                    const downloaded = await downloadStudyAttachment(target.study, target.baseName, token, usedLowerNames);
+                    files.push(downloaded);
                 }
                 if (await driveAuth.getAccessToken() !== token || currentGeneration !== generation.current) return;
             } catch (err) {
@@ -670,7 +678,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                             setFilename(e.currentTarget.value);
                             setFilenameError('');
                         }}
-                        placeholder="ej. ecografia-abdominal-2024-01-15"
+                        placeholder="ej. 2024-01-15 Ecografía abdominal.pdf"
                         maxLength={120}
                         disabled={busy || sessionLost || preparing || zipping || Boolean(prepared)}
                     />
