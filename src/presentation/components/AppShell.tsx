@@ -254,6 +254,11 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAd
               <span className="account-mail">{isLocalDemo.value ? 'Sin cuenta conectada' : 'Sesión verificada'}</span>
             </span>
                     </div>
+                    <nav className="sidebar-legal" aria-label="Información legal">
+                        <a href="./privacidad.html" target="_blank" rel="noopener noreferrer">Privacidad</a>
+                        <span aria-hidden="true">·</span>
+                        <a href="./terminos.html" target="_blank" rel="noopener noreferrer">Términos</a>
+                    </nav>
                 </div>
             </div>
 

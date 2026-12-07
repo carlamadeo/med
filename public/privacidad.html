@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Política de privacidad de Mis estudios: cómo se almacenan tus informes en Google Drive, qué permisos se solicitan y cómo se procesan los archivos en tu navegador.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1c5b62">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Política de privacidad · Mis estudios</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./legal.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="brand" href="./">
+        <img class="brand-icon" src="./icon.svg" alt="" width="28" height="28">
+        <span>Mis estudios</span>
+      </a>
+      <a class="back-link" href="./">Volver a Mis estudios</a>
+    </header>
+
+    <main class="doc-card">
+      <h1>Política de privacidad</h1>
+      <p class="updated">Última actualización: diciembre de 2026</p>
+
+      <div class="callout">
+        <p><strong>Resumen:</strong> Mis estudios funciona directamente en tu navegador y no cuenta con servidores propios ni bases de datos centrales. Tus archivos y fichas médicas se guardan exclusivamente en tu propia cuenta de Google Drive.</p>
+      </div>
+
+      <h2>1. Qué es Mis estudios y quién almacena tus datos</h2>
+      <p>
+        <strong>Mis estudios</strong> es una aplicación web de archivo médico personal que se ejecuta en el navegador web de tu dispositivo. No existe un servidor de la aplicación que reciba, copie, centralice ni almacene tus informes médicos, turnos o antecedentes.
+      </p>
+      <p>
+        Cuando conectás tu cuenta de Google, toda tu información se guarda directamente en tu propia cuenta de Google Drive (y opcionalmente en un calendario secundario de tu Google Calendar), bajo tu control exclusivo.
+      </p>
+
+      <h2>2. Permisos de Google que solicita la aplicación</h2>
+      <p>Para funcionar, la aplicación solicita únicamente permisos acotados a los datos que crea o que vos elegís abrir:</p>
+      <ul>
+        <li>
+          <strong>Google Drive (<code>https://www.googleapis.com/auth/drive.file</code>):</strong> permite crear y administrar la carpeta propia de la aplicación (por defecto <code>mis-estudios</code> o la carpeta que elijas) y los archivos creados o seleccionados explícitamente con la app. No concede acceso al resto de los archivos de tu Google Drive.
+        </li>
+        <li>
+          <strong>Google Calendar (<code>https://www.googleapis.com/auth/calendar.app.created</code>, opcional):</strong> se utiliza únicamente si autorizás la sincronización de turnos para crear y actualizar un calendario secundario llamado <em>Turnos</em>. No accede a tu calendario principal ni a otros calendarios existentes.
+        </li>
+      </ul>
+
+      <h2>3. Procesamiento local en tu navegador</h2>
+      <p>
+        La lectura de archivos PDF, imágenes o fotos y el reconocimiento óptico de texto (OCR) para sugerir fechas, profesionales o tipos de estudio se realizan de forma local dentro de tu navegador. Los archivos que seleccionás no se envían a servidores externos de análisis ni a terceros para su lectura.
+      </p>
+
+      <h2>4. Datos guardados temporalmente en el navegador</h2>
+      <p>Para que puedas consultar tus fichas y trabajar sin conexión, el navegador conserva temporalmente:</p>
+      <ul>
+        <li>
+          <strong>Credencial de sesión temporal:</strong> el token de acceso OAuth de Google se guarda en <code>sessionStorage</code> con su vencimiento original y se elimina al pulsar <em>Salir</em> o cerrar la pestaña.
+        </li>
+        <li>
+          <strong>Copia local, cola sin conexión y borradores:</strong> las fichas cargadas, los cambios pendientes de sincronizar y los borradores opcionales de importación se guardan en <code>IndexedDB</code> asociados a tu cuenta verificada, para permitir el uso sin conexión y la recuperación ante cierres inesperados.
+        </li>
+      </ul>
+      <p>
+        Al cerrar sesión con <em>Salir</em> se limpia la caché de estudios de la sesión. También podés borrar en cualquier momento toda la información local desde la configuración de datos del sitio en tu navegador.
+      </p>
+
+      <h2>5. Uso limitado de datos de Google</h2>
+      <p>
+        El uso y la transferencia a cualquier otra aplicación de la información recibida desde las APIs de Google cumplen con la <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer" target="_blank">Política de datos de usuario de los servicios de API de Google</a> (<em>Google API Services User Data Policy</em>), incluidos los requisitos de Uso Limitado (<em>Limited Use</em>).
+      </p>
+      <p>
+        Los datos obtenidos mediante Google Drive y Google Calendar se utilizan exclusivamente para mostrar, organizar y sincronizar tu archivo personal en el navegador. Nunca se venden, no se comparten con terceros, no se utilizan con fines publicitarios ni se emplean para entrenar modelos de inteligencia artificial.
+      </p>
+
+      <h2>6. Cómo revocar el acceso o eliminar tus datos</h2>
+      <p>Podés dejar de usar la aplicación y eliminar tus datos en cualquier momento:</p>
+      <ul>
+        <li>
+          Para revocar los permisos otorgados a Mis estudios, ingresá a <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer" target="_blank">Permisos de tu cuenta de Google</a> y quitá el acceso de la aplicación.
+        </li>
+        <li>
+          Para eliminar tus archivos y registros, borrá la carpeta <code>mis-estudios</code> (o la carpeta elegida) en tu Google Drive y, si corresponde, el calendario secundario <em>Turnos</em> en Google Calendar.
+        </li>
+      </ul>
+
+      <h2>7. Cambios y contacto</h2>
+      <p>
+        Esta política puede actualizarse para reflejar mejoras técnicas o cambios en los permisos de la aplicación, publicando la nueva fecha de actualización en esta misma página. El código fuente y el canal de consultas o reportes están disponibles en el repositorio <a href="https://github.com/carlamadeo/med" rel="noopener noreferrer" target="_blank">github.com/carlamadeo/med</a>.
+      </p>
+    </main>
+
+    <footer class="site-footer">
+      <span>Mis estudios · Archivo médico personal</span>
+      <nav class="footer-links" aria-label="Navegación legal">
+        <a href="./">Inicio</a>
+        <a href="./terminos.html">Términos y condiciones</a>
+      </nav>
+    </footer>
+  </div>
+</body>
+</html>

@@ -89,6 +89,12 @@ export function AccessSection({onConnect, onEnterDemo, error, bootFailed, config
                     </div>
                 </div>
             </div>
+
+            <nav className="access-legal" aria-label="Información legal">
+                <a href="./privacidad.html">Política de privacidad</a>
+                <span aria-hidden="true">·</span>
+                <a href="./terminos.html">Términos y condiciones</a>
+            </nav>
         </>
     );
 }
