@@ -383,3 +383,95 @@ it('saves reimbursement tracking, shows annual expenses, and preserves it in con
     expect(saved?.reimbursementStatus).toBe('paid');
     expect(saved?.reimbursedAmount).toBe(6500);
 });
+
+it('auto-renames uploaded consultation orders and prescriptions with date, doctor surname, category, and 1-based index', async () => {
+    await mountPage();
+    const stored = await driveAppointmentRepo.save({
+        date: '2026-06-12',
+        time: '10:00',
+        timeZone: 'America/Argentina/Buenos_Aires',
+        professional: 'Dra. Ana Pérez',
+        notes: '',
+        status: 'scheduled',
+        cost: null,
+        coverage: null,
+    });
+    await act(() => {
+        appointments.value = [stored];
+        $('#nav-turnos').click();
+    });
+
+    await act(() => $<HTMLButtonElement>('.appointment-register-btn').click());
+    const dialog = $<HTMLDialogElement>('#appointment-dialog');
+    const form = $<HTMLFormElement>('#appointment-form');
+    const [prescriptionInput, orderInput] = [...form.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+
+    const uploadFiles = (input: HTMLInputElement, files: File[]) => {
+        Object.defineProperty(input, 'files', {configurable: true, value: files});
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+    };
+
+    await act(() => {
+        uploadFiles(orderInput!, [new File(['%PDF-1.7\norden'], 'scan-orden.pdf', {type: 'application/pdf'})]);
+        uploadFiles(prescriptionInput!, [
+            new File(['%PDF-1.7\nreceta-1'], '12345.pdf', {type: 'application/pdf'}),
+            new File(['%PDF-1.7\nreceta-2'], 'foto.pdf', {type: 'application/pdf'}),
+        ]);
+    });
+
+    const orderNameInput = form.querySelector<HTMLInputElement>('input[aria-label="Nombre del archivo: 2026-06-12 Pérez Orden 1.pdf"]');
+    const rx1NameInput = form.querySelector<HTMLInputElement>('input[aria-label="Nombre del archivo: 2026-06-12 Pérez Receta 1.pdf"]');
+    const rx2NameInput = form.querySelector<HTMLInputElement>('input[aria-label="Nombre del archivo: 2026-06-12 Pérez Receta 2.pdf"]');
+    expect(orderNameInput?.value).toBe('2026-06-12 Pérez Orden 1');
+    expect(rx1NameInput?.value).toBe('2026-06-12 Pérez Receta 1');
+    expect(rx2NameInput?.value).toBe('2026-06-12 Pérez Receta 2');
+
+    await act(() => form.requestSubmit());
+    await vi.waitFor(() => expect(dialog.open).toBe(false));
+
+    let latest = (await driveAppointmentRepo.list()).find(item => item.id === stored.id)!;
+    expect(latest.attachments?.map(item => item.name)).toEqual([
+        '2026-06-12 Pérez Orden 1.pdf',
+        '2026-06-12 Pérez Receta 1.pdf',
+        '2026-06-12 Pérez Receta 2.pdf',
+    ]);
+
+    // Re-open consultation editor and add a second order: should become Orden 2.
+    await act(() => $('.appointment-card-detail').click());
+    const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
+    const editBtn = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar consulta')!;
+    await act(() => editBtn.click());
+    const editForm = $<HTMLFormElement>('#appointment-form');
+    const [, editOrderInput] = [...editForm.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+
+    await act(() => {
+        uploadFiles(editOrderInput!, [new File(['%PDF-1.7\norden-2'], 'otra-orden.pdf', {type: 'application/pdf'})]);
+    });
+    expect(
+        editForm.querySelector<HTMLInputElement>('input[aria-label="Nombre del archivo: 2026-06-12 Pérez Orden 2.pdf"]')?.value,
+    ).toBe('2026-06-12 Pérez Orden 2');
+
+    await act(() => editForm.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+
+    latest = (await driveAppointmentRepo.list()).find(item => item.id === stored.id)!;
+    expect(latest.attachments?.map(item => item.name)).toContain('2026-06-12 Pérez Orden 2.pdf');
+
+    // Re-open, mark Orden 1 for removal, and upload a replacement: should reuse Orden 1.
+    await act(() => editBtn.click());
+    const replaceForm = $<HTMLFormElement>('#appointment-form');
+    const removeOrden1 = [...replaceForm.querySelectorAll<HTMLInputElement>('input[name="removeAttachmentId"]')]
+        .find(checkbox => checkbox.closest('label')?.textContent?.includes('2026-06-12 Pérez Orden 1.pdf'))!;
+    const [, replaceOrderInput] = [...replaceForm.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+
+    await act(() => {
+        removeOrden1.checked = true;
+        removeOrden1.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    await act(() => {
+        uploadFiles(replaceOrderInput!, [new File(['%PDF-1.7\nreemplazo'], 'reemplazo.pdf', {type: 'application/pdf'})]);
+    });
+    expect(
+        replaceForm.querySelector<HTMLInputElement>('input[aria-label="Nombre del archivo: 2026-06-12 Pérez Orden 1.pdf"]')?.value,
+    ).toBe('2026-06-12 Pérez Orden 1');
+});

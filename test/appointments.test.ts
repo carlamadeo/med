@@ -4,7 +4,9 @@ import {
     appointmentInstant,
     buildGoogleCalendarEvent,
     cleanLocation,
+    extractDoctorSurname,
     googleCalendarEventId,
+    nextAppointmentAttachmentBaseName,
     validateAppointment,
 } from '@domain/appointments';
 import type {AppointmentDraft} from '@domain/models';
@@ -119,5 +121,59 @@ describe('appointments', () => {
         expect(minimal.summary).toBe('Turno médico');
         expect(minimal.location).toBe('');
         expect(minimal.description).toBe('');
+    });
+
+    it('extracts the doctor surname across honorific titles, compound surnames, and comma formats', () => {
+        expect(extractDoctorSurname('Dr. Pérez')).toBe('Pérez');
+        expect(extractDoctorSurname('Dra. Ana Pérez')).toBe('Pérez');
+        expect(extractDoctorSurname('Dra.Pérez')).toBe('Pérez');
+        expect(extractDoctorSurname('Lic. María Laura Gómez')).toBe('Gómez');
+        expect(extractDoctorSurname('Prof. Dr. Juan Carlos De La Cruz')).toBe('De La Cruz');
+        expect(extractDoctorSurname('Dr. Luis Del Valle')).toBe('Del Valle');
+        expect(extractDoctorSurname('Dra. Sofía Di Marco')).toBe('Di Marco');
+        expect(extractDoctorSurname('Dr. José San Martín')).toBe('San Martín');
+        expect(extractDoctorSurname('Pérez, Ana')).toBe('Pérez');
+        expect(extractDoctorSurname('Dr. De Luca, Sofía')).toBe('De Luca');
+        expect(extractDoctorSurname('Dr. Drago')).toBe('Drago');
+        expect(extractDoctorSurname('Dra. Medina')).toBe('Medina');
+        expect(extractDoctorSurname('Dr.')).toBe('');
+        expect(extractDoctorSurname('   ')).toBe('');
+    });
+
+    it('builds numbered attachment base names per category starting at 1 and filling gaps', () => {
+        expect(nextAppointmentAttachmentBaseName({
+            date: '2026-06-12',
+            professional: 'Dra. Ana Pérez',
+            category: 'order',
+            existingNames: [],
+        })).toBe('2026-06-12 Pérez Orden 1');
+
+        expect(nextAppointmentAttachmentBaseName({
+            date: '2026-06-12',
+            professional: 'Dra. Ana Pérez',
+            category: 'prescription',
+            existingNames: ['2026-06-12 Pérez Orden 1.pdf'],
+        })).toBe('2026-06-12 Pérez Receta 1');
+
+        expect(nextAppointmentAttachmentBaseName({
+            date: '2026-06-12',
+            professional: 'Dra. Ana Pérez',
+            category: 'prescription',
+            existingNames: ['2026-06-12 Pérez Receta 1.pdf', '2026-06-12 Pérez Receta 2.jpg'],
+        })).toBe('2026-06-12 Pérez Receta 3');
+
+        expect(nextAppointmentAttachmentBaseName({
+            date: '2026-06-12',
+            professional: 'Dra. Ana Pérez',
+            category: 'order',
+            existingNames: ['2026-06-12 Pérez Orden 2.pdf'],
+        })).toBe('2026-06-12 Pérez Orden 1');
+
+        expect(nextAppointmentAttachmentBaseName({
+            date: '2026-06-12',
+            professional: '',
+            category: 'order',
+            existingNames: [],
+        })).toBe('2026-06-12 Orden 1');
     });
 });

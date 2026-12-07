@@ -1,7 +1,9 @@
 import {cleanReimbursementStatus} from './health-tracking';
 import {cleanSpecialty} from './library';
-import type {Appointment, AppointmentAttachment, AppointmentDraft} from './models';
-import {isValidDate} from './utils';
+import type {
+    Appointment, AppointmentAttachment, AppointmentAttachmentCategory, AppointmentDraft,
+} from './models';
+import {isValidDate, normalize} from './utils';
 
 export const DEFAULT_APPOINTMENT_TIME_ZONE = 'America/Argentina/Buenos_Aires';
 export const LEGACY_APPOINTMENT_PRESCRIPTION_ID = '0';
@@ -10,6 +12,72 @@ export const APPOINTMENT_ATTACHMENT_CATEGORIES = {
     prescription: 'Recetas de farmacia',
     order: 'Órdenes de estudio',
 } as const;
+
+const ATTACHMENT_SINGULAR_LABELS: Record<AppointmentAttachmentCategory, string> = {
+    prescription: 'Receta',
+    order: 'Orden',
+};
+
+const HONORIFIC_PREFIX =
+    /^(?:(?:prof|dr|dra|doctor|doctora|lic|licenciado|licenciada|od|odont[oó]logo|odont[oó]loga|klgo|klga|kinesi[oó]logo|kinesi[oó]loga|bioq|bioqu[ií]mico|bioqu[ií]mica|m[eé]d|m[eé]dico|m[eé]dica|mg)(?:\.\s*|\s+|$))+/i;
+
+const SURNAME_PARTICLES = new Set([
+    'de', 'del', 'la', 'las', 'los', 'da', 'das', 'do', 'dos', 'di', 'du',
+    'van', 'von', 'der', 'den', 'san', 'santa', 'mc', 'mac',
+]);
+
+function sanitizeFilenameSegment(value: string): string {
+    return value
+        .replace(/[<>:"\\|?*/]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/[. ]+$/, '')
+        .trim();
+}
+
+export function extractDoctorSurname(professional: string): string {
+    const cleaned = professional.trim().replace(/\s+/g, ' ');
+    if (!cleaned) return '';
+    const withoutTitle = cleaned.replace(HONORIFIC_PREFIX, '').trim();
+    if (!withoutTitle) return '';
+    const commaIndex = withoutTitle.indexOf(',');
+    if (commaIndex !== -1) {
+        return sanitizeFilenameSegment(withoutTitle.slice(0, commaIndex));
+    }
+    const tokens = withoutTitle.split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return '';
+    let start = tokens.length - 1;
+    while (start > 0 && SURNAME_PARTICLES.has(normalize(tokens[start - 1]!))) {
+        start -= 1;
+    }
+    return sanitizeFilenameSegment(tokens.slice(start).join(' '));
+}
+
+export function nextAppointmentAttachmentBaseName(params: {
+    date?: string;
+    professional?: string;
+    category: AppointmentAttachmentCategory;
+    existingNames: readonly string[];
+}): string {
+    const label = ATTACHMENT_SINGULAR_LABELS[params.category];
+    const surname = extractDoctorSurname(params.professional ?? '');
+    const prefix = [params.date?.trim(), surname, label].filter(Boolean).join(' ');
+    const normalizedPrefix = normalize(prefix);
+    const usedNumbers = new Set<number>();
+    for (const rawName of params.existingNames) {
+        const stem = rawName.replace(/\.(?:pdf|jpe?g|png)$/i, '').trim();
+        const normalizedStem = normalize(stem);
+        if (!normalizedStem.startsWith(`${normalizedPrefix} `)) continue;
+        const suffix = normalizedStem.slice(normalizedPrefix.length + 1);
+        if (/^[1-9]\d*$/.test(suffix)) {
+            usedNumbers.add(Number(suffix));
+        }
+    }
+    let nextNumber = 1;
+    while (usedNumbers.has(nextNumber)) {
+        nextNumber += 1;
+    }
+    return `${prefix} ${nextNumber}`;
+}
 
 export function appointmentAttachments(appointment?: Appointment | null): AppointmentAttachment[] {
     if (appointment?.attachments) return appointment.attachments;

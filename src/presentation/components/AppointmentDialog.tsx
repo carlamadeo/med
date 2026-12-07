@@ -1,5 +1,9 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
-import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
+import {
+    APPOINTMENT_ATTACHMENT_CATEGORIES,
+    appointmentAttachments,
+    nextAppointmentAttachmentBaseName,
+} from '@domain/appointments';
 import {cleanReimbursementStatus, reimbursementLabels} from '@domain/health-tracking';
 import {findDoctorByName} from '@domain/doctors';
 import {COMMON_SPECIALTIES, specialtyNames} from '@domain/library';
@@ -37,7 +41,12 @@ function parseCost(value: FormDataEntryValue | null): number | null {
 }
 
 function attachmentExtension(file: File): string {
-    return file.name.match(/\.(?:pdf|jpe?g|png)$/i)?.[0] ?? '';
+    const matched = file.name.match(/\.(?:pdf|jpe?g|png)$/i)?.[0];
+    if (matched) return matched.toLowerCase();
+    if (file.type === 'application/pdf') return '.pdf';
+    if (file.type === 'image/jpeg') return '.jpg';
+    if (file.type === 'image/png') return '.png';
+    return '';
 }
 
 function renameAttachment(attachment: AppointmentAttachmentInput, value: FormDataEntryValue | null): AppointmentAttachmentInput {
@@ -85,6 +94,7 @@ function AppointmentForm({
     const [location, setLocation] = useState(appointment?.location ?? '');
     const [reimbursementStatus, setReimbursementStatus] = useState(appointment?.reimbursementStatus ?? '');
     const [newAttachments, setNewAttachments] = useState<AppointmentAttachmentInput[]>([]);
+    const [removedAttachmentIds, setRemovedAttachmentIds] = useState<string[]>([]);
     const savedAttachments = appointmentAttachments(appointment);
 
     const autoLocationRef = useRef<string | null>(
@@ -407,7 +417,18 @@ function AppointmentForm({
                     <legend>{APPOINTMENT_ATTACHMENT_CATEGORIES[category]}</legend>
                     {savedAttachments.filter(item => item.category === category).map(item => (
                         <label key={item.id} className="appointment-attachment-remove">
-                            <input type="checkbox" name="removeAttachmentId" value={item.id}/>
+                            <input
+                                type="checkbox"
+                                name="removeAttachmentId"
+                                value={item.id}
+                                checked={removedAttachmentIds.includes(item.id)}
+                                onChange={event => {
+                                    const checked = event.currentTarget.checked;
+                                    setRemovedAttachmentIds(previous => checked
+                                        ? (previous.includes(item.id) ? previous : [...previous, item.id])
+                                        : previous.filter(id => id !== item.id));
+                                }}
+                            />
                             <span>Quitar {item.name}</span>
                         </label>
                     ))}
@@ -415,9 +436,36 @@ function AppointmentForm({
                         <span>{category === 'prescription' ? 'Adjuntar recetas' : 'Adjuntar órdenes de estudio'} (PDF, JPG o PNG)</span>
                         <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                                onChange={event => {
-                                   const chosen = Array.from(event.currentTarget.files ?? [], file => ({id: crypto.randomUUID(), category, file}));
-                                   setNewAttachments(previous => [...previous, ...chosen]);
+                                   const files = Array.from(event.currentTarget.files ?? []);
                                    event.currentTarget.value = '';
+                                   if (!files.length) return;
+                                   setNewAttachments(previous => {
+                                       const existingNames = [
+                                           ...savedAttachments
+                                               .filter(item => item.category === category && !removedAttachmentIds.includes(item.id))
+                                               .map(item => item.name),
+                                           ...previous
+                                               .filter(item => item.category === category)
+                                               .map(item => item.file.name),
+                                       ];
+                                       const added = files.map(file => {
+                                           const extension = attachmentExtension(file);
+                                           const baseName = nextAppointmentAttachmentBaseName({
+                                               date: appointment?.date,
+                                               professional: appointment?.professional,
+                                               category,
+                                               existingNames,
+                                           });
+                                           const renamedName = `${baseName}${extension}`;
+                                           existingNames.push(renamedName);
+                                           const renamedFile = new File([file], renamedName, {
+                                               type: file.type,
+                                               lastModified: file.lastModified,
+                                           });
+                                           return {id: crypto.randomUUID(), category, file: renamedFile};
+                                       });
+                                       return [...previous, ...added];
+                                   });
                                }}/>
                     </label>
                     {newAttachments.filter(item => item.category === category).map(({id, file}) => {
