@@ -570,7 +570,10 @@ export function EditorDialog({
                             <p className="hint">El enlace se abrirá directamente en el visor de tu portal médico.</p>
 
                             <details className="editor-advanced">
-                                <summary>Vincular con operación quirúrgica</summary>
+                                <summary className="editor-advanced-summary">
+                                    <span>Vincular con operación quirúrgica</span>
+                                    <span className="editor-advanced-indicator" aria-hidden="true"/>
+                                </summary>
                                 <label><span className="field-label">Operación <small>Opcional</small></span>
                                     <span className="select-control">
                                     <select id="operation-id" name="operationId" value={operationId}
@@ -611,9 +614,12 @@ export function EditorDialog({
                             </details>
 
                             <details className="editor-advanced">
-                                <summary>
-                                    Vincular documentos de otros estudios
-                                    {documentIds.length > 0 && ` (${documentIds.length})`}
+                                <summary className="editor-advanced-summary">
+                                    <span>
+                                        Vincular documentos de otros estudios
+                                        {documentIds.length > 0 && ` (${documentIds.length})`}
+                                    </span>
+                                    <span className="editor-advanced-indicator" aria-hidden="true"/>
                                 </summary>
                                 {(() => {
                                     const linkableDocs = studies.value
@@ -680,9 +686,12 @@ export function EditorDialog({
                             </details>
 
                             <details className="editor-advanced" open={biomarkers.length > 0 || undefined}>
-                                <summary>
-                                    Resultados de laboratorio (biomarcadores)
-                                    {biomarkers.length > 0 && ` (${biomarkers.length})`}
+                                <summary className="editor-advanced-summary">
+                                    <span>
+                                        Resultados de laboratorio (biomarcadores)
+                                        {biomarkers.length > 0 && ` (${biomarkers.length})`}
+                                    </span>
+                                    <span className="editor-advanced-indicator" aria-hidden="true"/>
                                 </summary>
                                 <p className="hint">Cargá valores numéricos clave para ver su evolución en Laboratorio.</p>
                                 <datalist id="editor-biomarker-indicators">
