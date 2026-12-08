@@ -23,6 +23,7 @@ import {FolderPickerDialog} from './FolderPickerDialog';
 interface AppShellProps {
     isSignedIn: boolean;
     onSignOut: () => void;
+    onReconnect: () => void;
     onOpenSearch?: () => void;
     onAddStudy?: () => void;
     canAddStudy?: boolean;
@@ -54,7 +55,7 @@ const labels: Record<ViewMode, string> = {
     laboratorio: 'Laboratorio',
 };
 
-export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAddStudy, children}: AppShellProps) {
+export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAddStudy, canAddStudy, children}: AppShellProps) {
     const [open, setOpen] = useState(false);
     const [preferencesOpen, setPreferencesOpen] = useState(false);
     const sidebarRef = useRef<HTMLDivElement>(null);
@@ -330,7 +331,7 @@ export function AppShell({isSignedIn, onSignOut, onOpenSearch, onAddStudy, canAd
                     </div>
                 </header>
 
-                <DriveSessionNotice signedIn={isSignedIn}/>
+                <DriveSessionNotice signedIn={isSignedIn} onReconnect={onReconnect}/>
                 {children}
                 {isSignedIn && <nav className="mobile-navigation" aria-label="Navegación móvil">
                     {mobileItems.slice(0, 2).map(mobileButton)}

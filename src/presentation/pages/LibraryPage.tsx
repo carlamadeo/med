@@ -500,6 +500,7 @@ export function LibraryPage() {
         <>
             <AppShell
                 isSignedIn={isSignedIn.value}
+                onReconnect={() => void connectDrive()}
                 onOpenSearch={() => setPaletteOpen(true)}
                 onAddStudy={() => openEditor(null)}
                 canAddStudy={typesReady}

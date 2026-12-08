@@ -50,7 +50,7 @@ it('identifies the verified account and reports that its Drive session will expi
     vi.spyOn(driveAuth, 'cachedAccountId').mockReturnValue('account-one');
     vi.spyOn(driveAuth, 'sessionExpiresAt').mockReturnValue(Date.now() + 3 * 60_000);
     document.body.append(root);
-    await act(() => render(h('div', {}, h(PreferencesDialog, {open: true, onClose: vi.fn()}), h(DriveSessionNotice, {signedIn: true})), root));
+    await act(() => render(h('div', {}, h(PreferencesDialog, {open: true, onClose: vi.fn()}), h(DriveSessionNotice, {signedIn: true, onReconnect: vi.fn()})), root));
     expect(root.querySelector('dialog')?.textContent).toContain('account-one');
     expect(root.querySelector('[role="status"]')?.textContent).toContain('vence');
 });

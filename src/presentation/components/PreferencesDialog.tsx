@@ -15,7 +15,7 @@ const TIME_ZONES = [
     ...(Intl.supportedValuesOf?.('timeZone') ?? []),
 ];
 
-export function DriveSessionNotice({signedIn}: {signedIn: boolean}) {
+export function DriveSessionNotice({signedIn, onReconnect}: {signedIn: boolean; onReconnect: () => void}) {
     const demo = isLocalDemo.value;
     const [now, setNow] = useState(Date.now);
 
@@ -33,7 +33,7 @@ export function DriveSessionNotice({signedIn}: {signedIn: boolean}) {
     return (
         <p className="offline-notice drive-session-notice" role="status">
             {minutes <= 0
-                ? 'La sesión de Google Drive venció. Volvé a conectar tu cuenta para seguir guardando.'
+                ? <>La sesión de Google Drive venció. <button type="button" className="text-button drive-session-reconnect" onClick={onReconnect}>Volvé a conectar</button> tu cuenta para seguir guardando.</>
                 : minutes === 1
                     ? 'La sesión de Google Drive vence en menos de un minuto.'
                     : `La sesión de Google Drive vence en unos ${minutes} minutos.`}
