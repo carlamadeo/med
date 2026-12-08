@@ -268,7 +268,7 @@ dialog::backdrop {
     border: 0;
 }
 
-.portal-empty, .operation-empty, .appointment-empty, .episode-empty, .intake-empty, .event-empty {
+.portal-empty, .operation-empty, .appointment-empty, .episode-empty, .intake-empty, .event-empty, .clinical-timeline-empty, .laboratory-empty {
     display: grid;
     gap: var(--space-2);
     justify-items: center;

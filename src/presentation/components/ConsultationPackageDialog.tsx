@@ -4,6 +4,7 @@ import {readVerifiedStudyAttachment, StudyAttachmentFormatError} from '@data/ver
 import {studyAttachmentLabel} from '@domain/library';
 import type {Appointment, AppointmentAttachment, Study} from '@domain/models';
 import {getAppointmentAttachment} from '../utils/appointmentEditor';
+import {deduplicateFilename} from '../utils/filename';
 import {useFocusTrap} from '../utils/focusTrap';
 
 export type ConsultationSource = {
@@ -50,28 +51,10 @@ function sanitizePackageFilename(name: string): string {
         .trim();
 }
 
-function deduplicatePackageFilename(name: string, usedLowerNames: Set<string>): string {
-    if (!usedLowerNames.has(name.toLowerCase())) {
-        usedLowerNames.add(name.toLowerCase());
-        return name;
-    }
-    const match = /^(.*?)(\.(?:pdf|jpe?g|png))$/i.exec(name);
-    const base = match ? match[1]! : name;
-    const ext = match ? match[2]! : '';
-    let suffix = 2;
-    let candidate = `${base}-${suffix}${ext}`;
-    while (usedLowerNames.has(candidate.toLowerCase())) {
-        suffix += 1;
-        candidate = `${base}-${suffix}${ext}`;
-    }
-    usedLowerNames.add(candidate.toLowerCase());
-    return candidate;
-}
-
 function buildPackageFilename(date: string, title: string, file: File, usedLowerNames: Set<string>): string {
     const prefix = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date} - ` : '';
     const cleanTitle = sanitizePackageFilename(title).replace(/\.(?:pdf|jpe?g|png)$/i, '') || 'archivo';
-    return deduplicatePackageFilename(`${prefix}${cleanTitle}.${fileExtension(file)}`, usedLowerNames);
+    return deduplicateFilename(`${prefix}${cleanTitle}.${fileExtension(file)}`, usedLowerNames);
 }
 
 function downloadBlob(blob: Blob, filename: string) {
