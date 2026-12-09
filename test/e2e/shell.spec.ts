@@ -197,7 +197,13 @@ test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesib
         await remove.getByRole('button', {name: 'Cancelar'}).click();
 
         await card.click({position: {x: 8, y: 8}});
-        await expect(page.locator('.active-filter-pill')).toContainText(scenario.name);
+        if (scenario.view === 'medicos') {
+            await expect(page.locator('.active-filter-pill')).toHaveCount(0);
+            await expect(page.getByRole('combobox', {name: 'Filtrar por profesional'})).toHaveValue(scenario.name);
+            await expect(page.getByRole('button', {name: 'Limpiar filtros'})).toBeVisible();
+        } else {
+            await expect(page.locator('.active-filter-pill')).toContainText(scenario.name);
+        }
         if (scenario.view !== 'operaciones') {
             await expect(page.locator('.library-table .study-title')).toHaveText(['Mamografía bilateral']);
         }

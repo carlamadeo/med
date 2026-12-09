@@ -410,7 +410,9 @@ it('opens doctor studies from the title and moves rename/unify inside the edit d
 
     // Clicking the doctor title navigates to their studies
     await act(() => $<HTMLButtonElement>('button[aria-label="Ver estudios de Dra. Ana Pérez"]', card).click());
-    expect($('.active-filter-pill').textContent).toContain('Dra. Ana Pérez');
+    expect(document.querySelector('.active-filter-pill')).toBeNull();
+    expect($<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]').value).toBe('Dra. Ana Pérez');
+    expect(document.querySelector('.library-clear-filters')).not.toBeNull();
     expect([...document.querySelectorAll('.study-title')].map((el) => el.textContent)).toEqual(['Ecocardiograma']);
 
     // Go back to Doctors, open Editar, and open Renombrar / Unificar from the edit dialog

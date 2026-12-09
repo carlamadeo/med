@@ -37,9 +37,11 @@ it('opens a doctor’s studies by name and clears the filter when leaving the li
     await act(() => $<HTMLButtonElement>('#doctors-list button').click());
     const studyTitles = () => [...document.querySelectorAll('.study-title')].map(title => title.textContent);
     expect(studyTitles()).toEqual(['Ecografía', 'Radiografía']);
-    expect($('.active-filter-pill').textContent).toContain('Dra. Ana López');
-    await act(() => $<HTMLButtonElement>('.active-filter-pill button').click());
+    expect(document.querySelector('.active-filter-pill')).toBeNull();
+    expect($<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]').value).toBe('Dra. Ana López');
+    await act(() => $<HTMLButtonElement>('.library-clear-filters').click());
     expect(studyTitles()).toHaveLength(4);
+    expect($<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]').value).toBe('');
 
     await act(() => $('#nav-medicos').click());
     await act(() => $('#doctors-list button').click());
@@ -47,7 +49,7 @@ it('opens a doctor’s studies by name and clears the filter when leaving the li
     await act(() => $('#nav-portales').click());
     await act(() => $('#nav-cronologia').click());
     expect(studyTitles()).toHaveLength(4);
-    expect(document.querySelector('.active-filter-pill')).toBeNull();
+    expect(document.querySelector('.library-clear-filters')).toBeNull();
 });
 
 it('clears the portal filter when leaving the library', async () => {

@@ -145,15 +145,6 @@ export function StudyListContainer({
                                 onClick={() => libraryPortal.value = ''}>Quitar filtro
                         </button>
                     </p>}
-                    {libraryDoctor.value && (
-                        <p className="active-filter-pill">
-                            Profesional: {libraryDoctor.value}{' '}
-                            <button type="button" className="button quiet button-sm"
-                                    onClick={() => libraryDoctor.value = ''}>
-                                Quitar filtro
-                            </button>
-                        </p>
-                    )}
                     {libraryOperation.value &&
                         <p className="active-filter-pill">Operación: {libraryOperation.value.name}
                             <button type="button" className="button quiet button-sm"
