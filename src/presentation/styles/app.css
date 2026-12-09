@@ -168,6 +168,12 @@ h1 {
     white-space: nowrap;
 }
 
+.button-multiline {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .primary {
     background: var(--brand);
     color: var(--color-text-inverse);

@@ -128,7 +128,7 @@ export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: Labor
                                                 {point.value.toLocaleString('es-AR', {maximumFractionDigits: 4})}
                                                 {point.unit ? ` ${point.unit}` : ''}
                                             </span>
-                                            <button type="button" className="button ghost button-sm"
+                                            <button type="button" className="button ghost button-sm button-multiline"
                                                     aria-haspopup="dialog"
                                                     onClick={event => {
                                                         detailTrigger.current = event.currentTarget;

@@ -1616,3 +1616,118 @@ test('guarda preferencias y usa la vista inicial elegida en una nueva carga', as
     await expect(page).toHaveURL(/#\/cronologia$/);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+test('mantiene dentro de Laboratorio el historial y el acceso al detalle', async ({page, browserName, hasTouch}) => {
+    const title = 'Informe ficticio de laboratorio Seguimiento interdisciplinario de prueba';
+    const longToken = 'IdentificadorFicticioSinSeparadores'.repeat(5);
+    const studies = Array.from({length: 6}, (_, index) => ({
+        ...files[1],
+        id: `lab-${index}`,
+        description: JSON.stringify({
+            title: index === 0 ? title : index === 1 ? longToken : `Estudio ficticio ${index}`,
+            date: `2026-11-2${8 - index}`,
+            types: ['Laboratorio'],
+            biomarkers: [
+                {indicator: 'Indicador ficticio A', value: 10 + index, unit: 'u/L'},
+                {indicator: 'Indicador ficticio B', value: 20 - index, unit: 'mg/L'},
+            ],
+        }),
+    }));
+    await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
+        const query = new URL(route.request().url()).searchParams.get('q') ?? '';
+        return query.includes('estudio-v1') ? route.fulfill({json: {files: studies}}) : route.fallback();
+    });
+    await page.setViewportSize({width: 320, height: 700});
+    await page.goto('/#/laboratorio');
+    const cards = page.locator('.laboratory-card');
+    await expect(cards).toHaveCount(2);
+    for (const [width, height] of [[320, 700], [390, 844]] as const) {
+        await page.setViewportSize({width, height});
+        await page.emulateMedia({colorScheme: width === 320 ? 'dark' : 'light'});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        for (const card of await cards.all()) {
+            expect(await card.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+            await expect(card.getByRole('img')).toBeVisible();
+            await expect(card.locator('.laboratory-points time')).toHaveCount(6);
+            await expect(card.locator('.laboratory-points li > span')).toHaveCount(6);
+            await expect(card.getByRole('button')).toHaveCount(6);
+        }
+        const navigation = page.getByRole('navigation', {name: 'Navegación móvil'});
+        const controls = navigation.getByRole('link').or(navigation.getByRole('button'));
+        await expect(controls).toHaveCount(5);
+        for (const control of await controls.all()) {
+            await expect(control).toBeInViewport({ratio: 1});
+        }
+    }
+    await page.setViewportSize({width: 320, height: 700});
+    const trigger = cards.first().getByRole('button', {name: title});
+    if (browserName === 'chromium') {
+        await page.getByRole('searchbox', {name: 'Buscar indicador'}).focus();
+        await page.keyboard.press('Tab');
+        await expect(trigger).toBeFocused();
+        await page.keyboard.press('Enter');
+    } else if (hasTouch) {
+        await trigger.tap();
+    } else {
+        await trigger.click();
+    }
+    const dialog = page.getByRole('dialog', {name: title});
+    await expect(dialog).toBeInViewport({ratio: 1});
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeInViewport({ratio: 1});
+    if (browserName === 'chromium') await expect(trigger).toBeFocused();
+});
+
+test('ordena Biblioteca con rótulos legibles según el ancho de su contenedor', async ({page}) => {
+    await page.setViewportSize({width: 768, height: 1024});
+    await page.goto('/#/cronologia');
+    const table = page.locator('.library-table');
+    const header = table.locator('thead tr');
+    const columns = ['Estudio', 'Fecha', 'Profesional', 'Institución'];
+    const firstStudy = table.locator('.study-row .study-title').first();
+    await expect(firstStudy).toHaveText('Mamografía bilateral');
+    const distanceToThreshold = await table.evaluate(el => 52 * parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+    ) - el.clientWidth);
+
+    for (const width of [320, 390, 768, 768 + distanceToThreshold - 1,
+        768 + distanceToThreshold + 1, 1024, 1025, 1440]) {
+        await page.setViewportSize({width, height: 1024});
+        const compact = await table.evaluate(el => el.clientWidth < 52 * parseFloat(
+            getComputedStyle(document.documentElement).fontSize
+        ));
+        await expect(header).toHaveCSS('display', compact ? 'grid' : 'table-row');
+        for (const name of columns) {
+            const button = header.getByRole('button', {name, exact: true});
+            const size = await button.evaluate(el => ({
+                height: el.getBoundingClientRect().height,
+                lines: (() => {
+                    const label = el.querySelector('span')!;
+                    const text = document.createRange();
+                    text.selectNodeContents(label);
+                    return text.getClientRects().length;
+                })(),
+            }));
+            expect(size.lines, `${name} a ${width}px`).toBe(1);
+            if (compact) expect(size.height).toBeGreaterThanOrEqual(44);
+        }
+    }
+    await page.setViewportSize({width: 768, height: 1024});
+    for (const [name, ascending, descending] of [
+        ['Estudio', 'Mamografía bilateral', 'Resonancia de rodilla'],
+        ['Fecha', 'Orden de laboratorio', 'Mamografía bilateral'],
+        ['Profesional', 'Orden de laboratorio', 'Mamografía bilateral'],
+        ['Institución', 'Resonancia de rodilla', 'Mamografía bilateral'],
+    ] as const) {
+        const column = header.getByRole('columnheader', {name, exact: true});
+        const sort = column.getByRole('button');
+        await sort.click();
+        if (await column.getAttribute('aria-sort') === 'descending') await sort.click();
+        await expect(column).toHaveAttribute('aria-sort', 'ascending');
+        await expect(firstStudy).toHaveText(ascending);
+        await sort.click();
+        await expect(column).toHaveAttribute('aria-sort', 'descending');
+        await expect(firstStudy).toHaveText(descending);
+    }
+});
