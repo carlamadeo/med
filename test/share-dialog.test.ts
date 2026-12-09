@@ -51,20 +51,18 @@ it('opens printing from single-study sharing only when the study has an attachme
     expect(onPrint).toHaveBeenCalledWith(attached);
 });
 
-it('keeps the report printable after a missing associated document or a temporary download failure', async () => {
+it('keeps the report printable after a temporary download failure and marks missing files unavailable', async () => {
     const base = {
         date: '2024-01-01', types: ['Otro'], doctor: '', portal: '', reportName: 'informe.pdf',
         driveModifiedTime: '', revision: '1', viewer: '', hasPdf: true
     };
     setStudies([
-        {...base, id: 'report', driveFileId: 'report', title: 'Informe', documentIds: ['annex']},
-        {...base, id: 'annex', driveFileId: 'annex', title: 'Anexo'},
+        {...base, id: 'report', driveFileId: 'report', title: 'Informe'},
     ]);
     vi.spyOn(driveAuth, 'getAccessToken').mockResolvedValue('token');
-    const download = vi.spyOn(driveStudyRepo, 'getDocumentFile').mockImplementation(async id => {
-        if (id === 'annex') throw new DriveError(404);
-        return new File(['%PDF-prueba'], 'informe.pdf', {type: 'application/pdf'});
-    });
+    const download = vi.spyOn(driveStudyRepo, 'getDocumentFile')
+        .mockRejectedValueOnce(new DriveError(503))
+        .mockRejectedValueOnce(new DriveError(404));
     document.body.append(root);
     await act(() => {
         render(h(ShareDialog, {
@@ -74,30 +72,26 @@ it('keeps the report printable after a missing associated document or a temporar
         }), root);
         setSharingStudyId('report');
     });
-    await act(() => root.querySelector<HTMLInputElement>('input[value="annex"]')!.click());
     const submit = () => act(async () => {
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
     await submit();
     await vi.waitFor(() => expect(root.querySelector('#share-error')?.textContent).toContain('No se pudo descargar'));
-    expect(isSourceUnavailable('annex')).toBe(true);
     expect(isSourceUnavailable('report')).toBe(false);
     expect(root.textContent).toContain('Imprimir archivo');
 
-    download.mockRejectedValueOnce(new DriveError(503));
-    await act(() => root.querySelector<HTMLInputElement>('input[value="annex"]')!.click());
     await submit();
-    expect(isSourceUnavailable('report')).toBe(false);
-    expect(root.textContent).toContain('Imprimir archivo');
+    await vi.waitFor(() => expect(isSourceUnavailable('report')).toBe(true));
+    expect(download).toHaveBeenCalledTimes(2);
 });
 
-it('shares only the selected link when the study has an associated PDF', async () => {
+it('shares the viewer link directly when the study has no attachment', async () => {
     const base = {
         date: '2024-01-01',
         types: ['Otro'],
         doctor: '',
         portal: '',
-        reportName: 'informe.pdf',
+        reportName: '',
         driveModifiedTime: '',
         revision: '1'
     };
@@ -109,13 +103,10 @@ it('shares only the selected link when the study has an associated PDF', async (
             title: 'Estudio',
             hasPdf: false,
             viewer: 'https://example.org',
-            documentIds: ['two']
         },
-        {...base, id: 'two', driveFileId: 'two', title: 'PDF', hasPdf: true, viewer: ''},
     ]);
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'share', {configurable: true, value: share});
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['pdf']), {status: 200}));
     document.body.append(root);
     await act(() => {
         render(h(ShareDialog, {
@@ -196,46 +187,6 @@ it('requires reviewing the selected version if the study refreshes while the dia
     await vi.waitFor(() => expect(root.querySelector('#share-error')?.textContent).toContain('cambió en Drive'));
     expect(loadAttachment).not.toHaveBeenCalled();
     expect(root.querySelector('#share-send')).toBeNull();
-});
-
-it('prepares only associated documents explicitly selected by the user', async () => {
-    const base = {
-        date: '2024-01-01',
-        types: ['Otro'],
-        doctor: '',
-        portal: '',
-        viewer: '',
-        reportName: 'informe.pdf',
-        driveModifiedTime: '',
-        revision: '1'
-    };
-    setStudies([
-        {...base, id: 'one', driveFileId: 'one', title: 'Estudio', hasPdf: false, documentIds: ['two', 'three']},
-        {...base, id: 'two', driveFileId: 'two', title: 'Elegido', reportName: 'elegido.pdf', hasPdf: true},
-        {...base, id: 'three', driveFileId: 'three', title: 'No elegido', reportName: 'otro.pdf', hasPdf: true},
-    ]);
-    vi.spyOn(driveAuth, 'getAccessToken').mockResolvedValue('token');
-    const loadAttachment = vi.spyOn(driveStudyRepo, 'getDocumentFile').mockResolvedValue(new File(['%PDF-prueba'], 'source.pdf', {type: 'application/pdf'}));
-    document.body.append(root);
-    await act(() => {
-        render(h(ShareDialog, {
-            onReconnect: () => {
-            }, error: null, busy: false, sessionLost: false
-        }), root);
-        setSharingStudyId('one');
-    });
-    const checkbox = root.querySelector<HTMLInputElement>('input[value="two"]')!;
-    await act(() => {
-        checkbox.click();
-    });
-    await act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-    await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
-    expect(loadAttachment).toHaveBeenCalledTimes(1);
-    expect(loadAttachment).toHaveBeenCalledWith('two', 'token');
-    expect(root.textContent).toContain('2024-01-01 Elegido.pdf');
-    expect(root.textContent).not.toContain('two-');
 });
 
 it('can prepare another study after closing while retrieval is in progress', async () => {
@@ -330,7 +281,6 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
             reportName: 'informe.pdf',
             hasPdf: true,
             viewer: 'https://visor.test/1',
-            documentIds: ['doc-1'],
         },
         {
             ...base,
@@ -338,15 +288,6 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
             driveFileId: 'two',
             title: 'Análisis',
             reportName: 'informe.pdf',
-            hasPdf: true,
-            viewer: '',
-        },
-        {
-            ...base,
-            id: 'doc-1',
-            driveFileId: 'doc-1',
-            title: 'Anexo',
-            reportName: 'anexo.pdf',
             hasPdf: true,
             viewer: '',
         },
@@ -372,13 +313,10 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
     expect(root.querySelector('#share-copy')?.textContent).toBe('2 estudios seleccionados');
 
     const viewerOne = root.querySelector<HTMLInputElement>('input[data-share-study="one"][data-share-kind="viewer"]')!;
-    const docOne = root.querySelector<HTMLInputElement>('input[value="one:doc-1"]')!;
     expect(viewerOne.checked).toBe(false);
-    expect(docOne.checked).toBe(false);
 
     await act(() => {
         viewerOne.click();
-        docOne.click();
     });
 
     await act(async () => {
@@ -393,7 +331,6 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
     expect(downloadLabels).toEqual([
         'Descargar todo en ZIP',
         'Descargar 2024-03-10 Análisis.pdf',
-        'Descargar 2024-03-10 Anexo.pdf',
         'Descargar 2024-03-10 Análisis-2.pdf',
     ]);
 
@@ -404,7 +341,6 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
     expect(payload.url).toBe('https://visor.test/1');
     expect(payload.files.map((file: File) => file.name)).toEqual([
         '2024-03-10 Análisis.pdf',
-        '2024-03-10 Anexo.pdf',
         '2024-03-10 Análisis-2.pdf',
     ]);
 });

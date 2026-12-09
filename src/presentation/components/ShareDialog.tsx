@@ -25,11 +25,6 @@ interface ShareDialogProps {
     sessionLost: boolean;
 }
 
-interface PreviewItem {
-    study: Study;
-    associated: Study[];
-}
-
 interface ViewerLink {
     title: string;
     url: string;
@@ -79,13 +74,11 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const isOpen = activeIds.length > 0;
     const selection = shareSelection.value;
 
-    const [previewItems, setPreviewItems] = useState<PreviewItem[]>([]);
+    const [previewItems, setPreviewItems] = useState<Study[]>([]);
     const [includeAttachment, setIncludeAttachment] = useState(false);
     const [includeViewer, setIncludeViewer] = useState(false);
-    const [documentIds, setDocumentIds] = useState<string[]>([]);
     const [multiAttachments, setMultiAttachments] = useState<string[]>([]);
     const [multiViewers, setMultiViewers] = useState<string[]>([]);
-    const [multiDocs, setMultiDocs] = useState<string[]>([]);
     const [filename, setFilename] = useState('');
     const [filenameError, setFilenameError] = useState('');
     const [prepared, setPrepared] = useState<ShareData | null>(null);
@@ -94,9 +87,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const [zipping, setZipping] = useState(false);
     const generation = useRef(0);
 
-    const singlePreview = previewItems[0];
-    const study = !isMulti ? singlePreview?.study : undefined;
-    const associatedDocuments = !isMulti ? (singlePreview?.associated ?? []) : [];
+    const study = !isMulti ? previewItems[0] : undefined;
 
     useFocusTrap(dialogRef, isOpen);
 
@@ -124,25 +115,16 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         if (activeIds.length > 0) {
             const archive = studies.peek();
             const items = activeIds
-                .map((studyId) => {
-                    const s = archive.find((item) => item.id === studyId);
-                    if (!s) return null;
-                    const associated = (s.documentIds ?? [])
-                        .map((docId) => archive.find((item) => item.id === docId && hasStudyAttachment(item) && !item.pendingAttachment))
-                        .filter((item): item is Study => item !== undefined);
-                    return {study: s, associated};
-                })
-                .filter((item): item is PreviewItem => item !== null);
+                .map((studyId) => archive.find((item) => item.id === studyId))
+                .filter((item): item is Study => item !== undefined);
             setPreviewItems(items);
             setFilenameError('');
 
             if (activeIds.length === 1) {
                 setMultiAttachments([]);
                 setMultiViewers([]);
-                setMultiDocs([]);
-                const s = items[0]?.study;
+                const s = items[0];
                 if (s) {
-                    setDocumentIds([]);
                     const attachmentAvailable = hasStudyAttachment(s) && !s.pendingAttachment;
                     const viewerAvailable = Boolean(s.viewer);
                     setIncludeAttachment(attachmentAvailable);
@@ -158,27 +140,20 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             } else {
                 setIncludeAttachment(false);
                 setIncludeViewer(false);
-                setDocumentIds([]);
                 setFilename('');
                 const defaultAttachments: string[] = [];
                 const defaultViewers: string[] = [];
-                const defaultDocs: string[] = [];
                 for (const item of items) {
-                    const attachmentAvailable = hasStudyAttachment(item.study) && !item.study.pendingAttachment;
-                    const viewerAvailable = Boolean(item.study.viewer);
+                    const attachmentAvailable = hasStudyAttachment(item) && !item.pendingAttachment;
+                    const viewerAvailable = Boolean(item.viewer);
                     if (attachmentAvailable) {
-                        defaultAttachments.push(item.study.id);
+                        defaultAttachments.push(item.id);
                     } else if (viewerAvailable) {
-                        defaultViewers.push(item.study.id);
-                    } else if (item.associated.length > 0) {
-                        for (const doc of item.associated) {
-                            defaultDocs.push(`${item.study.id}:${doc.id}`);
-                        }
+                        defaultViewers.push(item.id);
                     }
                 }
                 setMultiAttachments(defaultAttachments);
                 setMultiViewers(defaultViewers);
-                setMultiDocs(defaultDocs);
             }
 
             if (!element.open) element.showModal();
@@ -199,8 +174,8 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
 
     const attachmentAvailable = Boolean(study && hasStudyAttachment(study) && !study.pendingAttachment);
     const hasShareableContent = isMulti
-        ? previewItems.some((item) => (hasStudyAttachment(item.study) && !item.study.pendingAttachment) || Boolean(item.study.viewer) || item.associated.length > 0)
-        : Boolean(attachmentAvailable || study?.viewer || associatedDocuments.length);
+        ? previewItems.some((item) => (hasStudyAttachment(item) && !item.pendingAttachment) || Boolean(item.viewer))
+        : Boolean(attachmentAvailable || study?.viewer);
 
     const handleClose = () => {
         generation.current += 1;
@@ -226,7 +201,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         }
         const id = activeIds[0];
         if (!id || !study) return;
-        if (!includeAttachment && !includeViewer && !documentIds.length) {
+        if (!includeAttachment && !includeViewer) {
             setFilenameError('Seleccioná al menos una fuente para compartir');
             return;
         }
@@ -238,12 +213,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         const currentSelection = {includeAttachment, includeViewer, filename: safeFilename};
 
         const files: File[] = [];
-        const selectedDocuments = associatedDocuments.filter((document) => documentIds.includes(document.id));
-        if (selectedDocuments.length !== documentIds.length) {
-            setFilenameError('Un documento seleccionado ya no está disponible.');
-            return;
-        }
-        if ((currentSelection.includeAttachment && attachmentAvailable) || selectedDocuments.length) {
+        if (currentSelection.includeAttachment && attachmentAvailable) {
             const currentGeneration = ++generation.current;
             setPreparing(true);
             let currentFileId: string | undefined;
@@ -251,16 +221,8 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                 const token = await driveAuth.getAccessToken();
                 if (currentGeneration !== generation.current) return;
                 const usedLowerNames = new Set<string>();
-                if (currentSelection.includeAttachment && attachmentAvailable) {
-                    currentFileId = study.driveFileId;
-                    files.push(await downloadStudyAttachment(study, currentSelection.filename, token, usedLowerNames));
-                }
-                for (const document of selectedDocuments) {
-                    if (currentGeneration !== generation.current) return;
-                    currentFileId = document.driveFileId;
-                    const base = defaultShareFilename(document, 'documento');
-                    files.push(await downloadStudyAttachment(document, base, token, usedLowerNames));
-                }
+                currentFileId = study.driveFileId;
+                files.push(await downloadStudyAttachment(study, currentSelection.filename, token, usedLowerNames));
                 if (await driveAuth.getAccessToken() !== token || currentGeneration !== generation.current) return;
             } catch (err) {
                 if (currentGeneration !== generation.current) return;
@@ -297,7 +259,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
 
     const handleConfirmMultiple = async () => {
         if (!previewItems.length) return;
-        if (!multiAttachments.length && !multiViewers.length && !multiDocs.length) {
+        if (!multiAttachments.length && !multiViewers.length) {
             setFilenameError('Seleccioná al menos una fuente para compartir');
             return;
         }
@@ -305,29 +267,19 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         const downloadQueue: Array<{ study: Study; baseName: string }> = [];
         const queuedTargetIds = new Set<string>();
         for (const item of previewItems) {
-            const canAttach = hasStudyAttachment(item.study) && !item.study.pendingAttachment;
-            if (canAttach && multiAttachments.includes(item.study.id) && !queuedTargetIds.has(item.study.id)) {
-                queuedTargetIds.add(item.study.id);
+            const canAttach = hasStudyAttachment(item) && !item.pendingAttachment;
+            if (canAttach && multiAttachments.includes(item.id) && !queuedTargetIds.has(item.id)) {
+                queuedTargetIds.add(item.id);
                 downloadQueue.push({
-                    study: item.study,
-                    baseName: defaultShareFilename(item.study, 'estudio'),
+                    study: item,
+                    baseName: defaultShareFilename(item, 'estudio'),
                 });
-            }
-            for (const doc of item.associated) {
-                const docKey = `${item.study.id}:${doc.id}`;
-                if (multiDocs.includes(docKey) && !queuedTargetIds.has(doc.id)) {
-                    queuedTargetIds.add(doc.id);
-                    downloadQueue.push({
-                        study: doc,
-                        baseName: defaultShareFilename(doc, 'documento'),
-                    });
-                }
             }
         }
 
         const selectedViewerLinks: ViewerLink[] = previewItems
-            .filter((item) => multiViewers.includes(item.study.id) && Boolean(item.study.viewer))
-            .map((item) => ({title: item.study.title, url: item.study.viewer}));
+            .filter((item) => multiViewers.includes(item.id) && Boolean(item.viewer))
+            .map((item) => ({title: item.title, url: item.viewer}));
 
         const files: File[] = [];
         if (downloadQueue.length > 0) {
@@ -451,19 +403,19 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const viewerAvailable = Boolean(study?.viewer);
     const currentMultiViewerLinks: ViewerLink[] = isMulti
         ? previewItems
-            .filter((item) => multiViewers.includes(item.study.id) && Boolean(item.study.viewer))
-            .map((item) => ({title: item.study.title, url: item.study.viewer}))
+            .filter((item) => multiViewers.includes(item.id) && Boolean(item.viewer))
+            .map((item) => ({title: item.title, url: item.viewer}))
         : [];
     const directViewerText = isMulti
-        ? (!prepared && !multiAttachments.length && !multiDocs.length ? formatViewerLinksText(currentMultiViewerLinks) : '')
-        : (!prepared && !includeAttachment && !documentIds.length && includeViewer && study?.viewer ? study.viewer : '');
+        ? (!prepared && !multiAttachments.length ? formatViewerLinksText(currentMultiViewerLinks) : '')
+        : (!prepared && !includeAttachment && includeViewer && study?.viewer ? study.viewer : '');
     const preparedViewerText = prepared ? formatViewerLinksText(preparedViewerLinks) : '';
-    const multiFileCount = multiAttachments.length + multiDocs.length;
+    const multiFileCount = multiAttachments.length;
     const confirmLabel = preparing
         ? 'Preparando…'
         : isMulti
             ? (multiFileCount > 1 ? 'Preparar archivos' : multiFileCount === 1 ? 'Preparar archivo' : 'Compartir')
-            : (includeAttachment || documentIds.length ? 'Preparar archivo' : 'Compartir');
+            : (includeAttachment ? 'Preparar archivo' : 'Compartir');
 
     return (
         <dialog id="share" ref={dialogRef} className="dialog" aria-labelledby="share-title"
@@ -501,10 +453,10 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     <legend>Qué compartir</legend>
                     {isMulti ? (
                         <div className="share-options">
-                            {previewItems.map(({study: item, associated}) => {
+                            {previewItems.map((item) => {
                                 const itemAttachmentAvailable = hasStudyAttachment(item) && !item.pendingAttachment;
                                 const itemViewerAvailable = Boolean(item.viewer);
-                                const itemHasContent = itemAttachmentAvailable || itemViewerAvailable || associated.length > 0;
+                                const itemHasContent = itemAttachmentAvailable || itemViewerAvailable;
                                 return (
                                     <div key={item.id} className="share-study-group">
                                         <div className="share-study-heading">
@@ -562,28 +514,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                                                 <span>Enlace al visor</span>
                                             </label>
                                         )}
-                                        {associated.map((document) => {
-                                            const docKey = `${item.id}:${document.id}`;
-                                            return (
-                                                <label key={docKey} className="share-option-row">
-                                                    <input
-                                                        type="checkbox"
-                                                        data-share-study={item.id}
-                                                        data-share-kind="document"
-                                                        value={docKey}
-                                                        checked={multiDocs.includes(docKey)}
-                                                        onChange={(e) => {
-                                                            const checked = e.currentTarget.checked;
-                                                            setMultiDocs((prev) => checked
-                                                                ? (prev.includes(docKey) ? prev : [...prev, docKey])
-                                                                : prev.filter((value) => value !== docKey));
-                                                            setFilenameError('');
-                                                        }}
-                                                    />
-                                                    <span>{document.attachmentMime ? 'Imagen asociada' : 'PDF asociado'} · {studyAttachmentName(document)}</span>
-                                                </label>
-                                            );
-                                        })}
                                         {!itemHasContent && (
                                             <span className="share-doc-hint">Este estudio no tiene archivos ni enlaces para compartir</span>
                                         )}
@@ -638,14 +568,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                                     <span>Enlace al visor</span>
                                 </label>
                             )}
-                            {associatedDocuments.map(document => <label key={document.id} className="share-option-row">
-                                <input type="checkbox" value={document.id} checked={documentIds.includes(document.id)}
-                                       onChange={(event) => {
-                                           setDocumentIds(event.currentTarget.checked ? [...documentIds, document.id] : documentIds.filter(docId => docId !== document.id));
-                                           setFilenameError('');
-                                       }}/>
-                                <span>{document.attachmentMime ? 'Imagen asociada' : 'PDF asociado'} · {studyAttachmentName(document)}</span>
-                            </label>)}
                             {!hasShareableContent && (
                                 <span className="share-doc-hint">Este estudio no tiene archivos ni enlaces para compartir</span>
                             )}

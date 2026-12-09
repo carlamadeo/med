@@ -39,7 +39,6 @@ export interface Study {
     /** Drive `version` seen when this study was loaded; used to detect concurrent edits. */
     revision: string;
     operationId?: string;
-    documentIds?: string[];
     intakeSourceId?: string;
     sourceAppointmentId?: string;
     sourceOrderId?: string;
@@ -68,7 +67,6 @@ export interface StudyDraft {
     /** Required when editing (`driveFileId` set): the `Study.revision` the form was opened with. */
     revision?: string;
     operationId?: string;
-    documentIds?: string[];
     intakeSourceId?: string;
     sourceAppointmentId?: string;
     sourceOrderId?: string;

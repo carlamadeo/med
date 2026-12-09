@@ -101,7 +101,7 @@ it('downloads one copy of each selected report and only explicitly selected view
     const bytes = '%PDF-consulta';
     fakeDriveFile(SEED_PDF_ID)!.content = bytes;
     addRemoteRaw('study-association', {
-        title: 'Control sin adjunto propio', types: ['Otro'], documentIds: [SEED_PDF_ID],
+        title: 'Control sin adjunto propio', types: ['Otro'],
         viewer: 'https://portal.example/consulta',
     });
     const dialog = await openConsultation([SEED_PDF_ID, 'study-association']);
@@ -171,9 +171,9 @@ it('discards a package still being prepared when the account signs out', async (
     expect(download).not.toHaveBeenCalled();
 });
 
-it('offers the associated attachment when the selected study has no direct attachment', async () => {
-    addRemoteRaw('study-association', {
-        title: 'Control sin adjunto propio', types: ['Otro'], documentIds: [SEED_PDF_ID],
+it('does not offer another study attachment when the selected study has no direct attachment', async () => {
+    addRemoteRaw('study-without-attachment', {
+        title: 'Control sin adjunto propio', types: ['Otro'],
     });
     await mountPage();
     await vi.waitFor(() => expect(directoriesReady.value && studiesReady.value).toBe(true));
@@ -182,17 +182,15 @@ it('offers the associated attachment when the selected study has no direct attac
     const form = $<HTMLFormElement>('#appointment-form');
     $<HTMLInputElement>('[name="date"]', form).value = '2099-11-20';
     $<HTMLInputElement>('[name="time"]', form).value = '10:30';
-    await act(() => $<HTMLInputElement>('[value="study-association"]', form).click());
+    await act(() => $<HTMLInputElement>('[value="study-without-attachment"]', form).click());
     await act(async () => {
         form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
-    const prepare = () => [...$('.appointment-card').querySelectorAll('button')]
+    await vi.waitFor(() => expect(document.querySelector('.appointment-card')).not.toBeNull());
+    const prepare = [...$('.appointment-card').querySelectorAll('button')]
         .find(button => button.textContent === 'Preparar consulta');
-    await vi.waitFor(() => expect(prepare()).toBeDefined());
-    await act(() => prepare()!.click());
-    expect($('dialog[open][aria-label="Preparar consulta"]').querySelector('a[aria-label="Abrir PDF de Ecografía abdominal"]'))
-        .not.toBeNull();
-    expect((await driveAppointmentRepo.list())[0]?.studyIds).toEqual(['study-association']);
+    expect(prepare).toBeUndefined();
+    expect((await driveAppointmentRepo.list())[0]?.studyIds).toEqual(['study-without-attachment']);
 });
 
 it('offers consultation preparation from both Resumen and Turnos with available files and viewers', async () => {

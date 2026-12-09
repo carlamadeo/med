@@ -5,6 +5,7 @@ import {storage} from '@core/storage';
 import {driveAuth, driveProfileRepo, DriveConflictError} from '@data';
 import {Outbox} from '@data/outbox';
 import {ageFromBirthDate, currentMedications, parseLineList} from '@domain/health-profile';
+import {todayLocal} from '@domain/utils';
 import {HealthProfileView} from '@presentation/components/HealthProfileView';
 import {
     episodes,
@@ -175,7 +176,7 @@ describe('HealthProfileView', () => {
             id: 'st-lab',
             driveFileId: 'st-lab',
             title: 'Hemograma completo',
-            date: new Date().toISOString().slice(0, 10),
+            date: todayLocal(),
             types: ['Análisis'],
             doctor: 'Dra. Gómez',
             specialty: 'Clínica Médica',

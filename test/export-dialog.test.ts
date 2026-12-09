@@ -332,7 +332,7 @@ it('exports only filtered studies and directly related records', async () => {
     store.view.value = 'cronologia';
     store.libraryPortal.value = 'Clínica Norte';
     setStudies([
-        study('one', {portal: 'Clinica Norte', hasPdf: true, operationId: 'op', documentIds: ['two']}),
+        study('one', {portal: 'Clinica Norte', hasPdf: true, operationId: 'op'}),
         study('two', {portal: 'Otra', hasPdf: true}),
     ]);
     operations.value = [{id: 'op', name: 'Operación', color: '', studyIds: []}];
@@ -365,11 +365,17 @@ it('exports only filtered studies and directly related records', async () => {
     expect(root.querySelector<HTMLInputElement>('input[value=filtered]')?.checked).toBe(true);
     await submit();
     const zip = await downloadedZip(createUrl);
-    expect(JSON.parse(await zip.file('manifest.json')!.async('text'))).toMatchObject({
+    const parsedManifest = JSON.parse(await zip.file('manifest.json')!.async('text')) as {
+        scope: string;
+        totalStudies: number;
+        studies: Array<Record<string, unknown>>;
+    };
+    expect(parsedManifest).toMatchObject({
         scope: 'filtered',
         totalStudies: 1,
-        studies: [{id: 'one', documentIds: []}]
+        studies: [{id: 'one'}]
     });
+    expect('documentIds' in parsedManifest.studies[0]!).toBe(false);
     expect(JSON.parse(await zip.file('medical-events.json')!.async('text'))).toMatchObject([{
         id: 'linked',
         studyIds: ['one'],

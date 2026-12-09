@@ -161,7 +161,7 @@ export function matchStudies(
         if (to && study.date > to) return false;
         if (operationId && study.operationId !== operationId) return false;
         if (portal && normalize(study.portal) !== normalizedPortal) return false;
-        if (onlyPdf && !hasStudyAttachment(study) && !study.pendingAttachment && !study.documentIds?.length) return false;
+        if (onlyPdf && !hasStudyAttachment(study) && !study.pendingAttachment) return false;
         if (onlyViewer && !study.viewer) return false;
         if (onlyPrinted && !study.printed?.report && !study.printed?.image) return false;
         if (type && !study.types.some((value) => normalize(value) === normalizedType)) return false;

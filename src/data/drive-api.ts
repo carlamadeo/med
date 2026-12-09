@@ -2,7 +2,6 @@ import {cleanBiomarkers} from '@domain/health-tracking';
 import {CONFIG, type Config} from '@core/config';
 import {storage} from '@core/storage';
 import {isValidDate, viewerURL} from '@domain/utils';
-import {documentAssociationIds} from '@domain/document-compatibility';
 import {cleanSpecialty} from '@domain/library';
 import type {PrintedCopies} from '@domain/models';
 import type {DriveFileMetadata, Study} from '@domain/repository';
@@ -402,7 +401,6 @@ export class DriveClient {
             driveModifiedTime: file.modifiedTime ?? '',
             revision: file.version,
             operationId: typeof entry.operationId === 'string' ? entry.operationId : '',
-            documentIds: documentAssociationIds(entry.documentIds, file.id),
             intakeSourceId: typeof entry.intakeSourceId === 'string' ? entry.intakeSourceId : undefined,
             sourceAppointmentId: typeof entry.sourceAppointmentId === 'string' && entry.sourceAppointmentId ? entry.sourceAppointmentId : undefined,
             sourceOrderId: typeof entry.sourceOrderId === 'string' && entry.sourceOrderId ? entry.sourceOrderId : undefined,

@@ -6,7 +6,6 @@
  * - **Extracción asistida**: sugiere fecha, tipos, médico y título del informe.
  * - **Cancelación**: `AbortSignal` cancela worker y evita resultados tardíos.
  * - **Operaciones**: permite crear operación nueva sin perder datos del formulario actual.
- * - **Documentos vinculados**: reusa adjuntos de otros estudios sin duplicar.
  * - **Reconexión**: muestra el botón cuando falla una operación en Drive y conserva el borrador editable.
  *
  * Estado:
@@ -50,7 +49,7 @@ import {
     COMMON_SPECIALTIES, doctorNames, formatStudyDate, hasStudyAttachment, normalizeDoctorName,
     portalNames, specialtyNames, studyAttachmentName, studyTypeNames,
 } from '@domain/library';
-import {compareOptionLabels, matchesWordPrefix, normalize, todayLocal} from '@domain/utils';
+import {compareOptionLabels, todayLocal} from '@domain/utils';
 import {AutocompleteTextField} from './AutocompleteTextField';
 import {DocumentPreviewPane} from './DocumentPreviewPane';
 import {OperationContactFields} from './OperationContactFields';
@@ -119,7 +118,6 @@ export function EditorDialog({
     })).filter((group) => group.items.length > 0) : [];
 
     const [isDragging, setIsDragging] = useState(false);
-    const [docQuery, setDocQuery] = useState('');
     const [splitView, setSplitView] = useState(false);
 
     const {
@@ -152,8 +150,6 @@ export function EditorDialog({
         candidates,
         operationId,
         setOperationId,
-        documentIds,
-        setDocumentIds,
         biomarkers,
         setBiomarkers,
         creatingOperation,
@@ -611,78 +607,6 @@ export function EditorDialog({
                                                     onClick={() => void createOperation()}>{operationBusy ? 'Guardando…' : 'Guardar operación'}</button>
                                         </div>
                                     </fieldset>}
-                            </details>
-
-                            <details className="editor-advanced">
-                                <summary className="editor-advanced-summary">
-                                    <span>
-                                        Vincular documentos de otros estudios
-                                        {documentIds.length > 0 && ` (${documentIds.length})`}
-                                    </span>
-                                    <span className="editor-advanced-indicator" aria-hidden="true"/>
-                                </summary>
-                                {(() => {
-                                    const linkableDocs = studies.value
-                                        .filter((item) => item.id !== study?.id && hasStudyAttachment(item) && !item.pendingAttachment)
-                                        .sort((a, b) => b.date.localeCompare(a.date));
-                                    const availableDocIds = new Set(linkableDocs.map((item) => item.id));
-                                    const missingDocs = documentIds
-                                        .filter((id) => !availableDocIds.has(id))
-                                        .map((id) => ({
-                                            id,
-                                            title: 'Documento asociado no disponible',
-                                            reportName: '',
-                                            doctor: '',
-                                            portal: '',
-                                            date: '',
-                                        }));
-                                    const allDocs = [...linkableDocs, ...missingDocs];
-                                    const q = normalize(docQuery);
-                                    const filteredDocs = q
-                                        ? allDocs.filter((item) =>
-                                            matchesWordPrefix(normalize(`${item.title} ${item.reportName} ${item.doctor} ${item.portal} ${item.date}`), q))
-                                        : allDocs;
-                                    if (allDocs.length === 0) {
-                                        return <p className="hint">Todavía no hay otros estudios con archivo adjunto para vincular.</p>;
-                                    }
-                                    return (
-                                        <div className="event-related-panel">
-                                            <input
-                                                type="search"
-                                                aria-label="Buscar documentos de otros estudios"
-                                                placeholder="Buscar por nombre, profesional o fecha…"
-                                                value={docQuery}
-                                                onInput={(e) => setDocQuery(e.currentTarget.value)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') e.preventDefault();
-                                                }}
-                                            />
-                                            {filteredDocs.length > 0 ? (
-                                                <div className="event-related-options">
-                                                    {filteredDocs.map((doc) => (
-                                                        <label key={doc.id}>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={documentIds.includes(doc.id)}
-                                                                onChange={(e) => {
-                                                                    const checked = e.currentTarget.checked;
-                                                                    setDocumentIds((prev) =>
-                                                                        checked
-                                                                            ? (prev.includes(doc.id) ? prev : [...prev, doc.id])
-                                                                            : prev.filter((id) => id !== doc.id),
-                                                                    );
-                                                                }}
-                                                            />
-                                                            <span>{doc.date ? `${doc.title} · ${formatStudyDate(doc.date)}` : doc.title}</span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <p className="event-related-empty" role="status">Sin coincidencias</p>
-                                            )}
-                                        </div>
-                                    );
-                                })()}
                             </details>
 
                             <details className="editor-advanced" open={biomarkers.length > 0 || undefined}>

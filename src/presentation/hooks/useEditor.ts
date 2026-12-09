@@ -86,7 +86,7 @@ export function useEditor({
         title: study?.title ?? '', date: study?.date ?? '', doctor: study?.doctor ?? '',
         specialty: study?.specialty ?? '',
         portal: study?.portal ?? '', viewer: study?.viewer ?? '', types: study?.types ?? [],
-        removeReport: false, operationId: study?.operationId ?? '', documentIds: study?.documentIds ?? [],
+        removeReport: false, operationId: study?.operationId ?? '',
         biomarkers: study?.biomarkers ?? [],
         printed: study?.printed ?? {report: false, image: false},
     });
@@ -100,7 +100,6 @@ export function useEditor({
         types,
         removeReport,
         operationId,
-        documentIds,
         biomarkers,
         printed
     } = draft.value;
@@ -119,12 +118,6 @@ export function useEditor({
     const setTypes = setField('types');
     const setRemoveReport = setField('removeReport');
     const setOperationId = setField('operationId');
-    const setDocumentIds = (value: string[] | ((current: string[]) => string[])) => {
-        draft.value = {
-            ...draft.value,
-            documentIds: typeof value === 'function' ? value(draft.value.documentIds) : value
-        };
-    };
     const setBiomarkers = (value: Biomarker[] | ((current: Biomarker[]) => Biomarker[])) => {
         draft.value = {
             ...draft.value,
@@ -201,7 +194,6 @@ export function useEditor({
                 setCreatingOperation(false);
                 setOperationError('');
                 setOperationId(current?.operationId ?? '');
-                setDocumentIds(current?.documentIds ?? []);
                 setBiomarkers(current?.biomarkers ?? []);
                 draft.value = {...draft.value, printed: current?.printed ?? {report: false, image: false}};
                 setTitle(current?.title ?? '');
@@ -578,7 +570,7 @@ export function useEditor({
     /**
      * Envía formulario: arma StudyDraft y delega a onSave.
      * Incluye: file, removeReport, driveFileId/revision (si edición),
-     * operationId, documentIds. Bloquea durante la validación del archivo.
+     * operationId. Bloquea durante la validación del archivo.
      */
     const handleSubmit = useCallback(async (event: Event) => {
         event.preventDefault();
@@ -602,7 +594,6 @@ export function useEditor({
             driveFileId: currentStudy?.driveFileId || undefined,
             revision: currentStudy?.revision || undefined,
             operationId: fields.operationId,
-            documentIds: fields.documentIds,
             biomarkers: cleanBiomarkers(fields.biomarkers),
             intakeSourceId: currentStudy?.intakeSourceId,
             sourceAppointmentId: currentStudy?.sourceAppointmentId,
@@ -640,8 +631,6 @@ export function useEditor({
         candidates,
         operationId,
         setOperationId,
-        documentIds,
-        setDocumentIds,
         biomarkers,
         setBiomarkers,
         creatingOperation,

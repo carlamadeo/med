@@ -69,7 +69,7 @@ effect(() => {
     libraryDoctor.value = '';
 });
 
-// Track unavailable source identifiers (driveFileIds, viewer URLs, documentIds)
+// Track unavailable source identifiers (driveFileIds, viewer URLs)
 export const unavailableSources = signal<Set<string>>(new Set());
 
 // Intake asistido (post-MVP)
@@ -101,7 +101,7 @@ export const visibleStudies = computed<Study[]>(() => {
             driveFileId: previous?.driveFileId ?? '',
             driveFileName: keepAttachment ? previous?.driveFileName : undefined,
             driveModifiedTime: previous?.driveModifiedTime ?? '', revision: draft.revision ?? '',
-            operationId: draft.operationId, documentIds: draft.documentIds ?? previous?.documentIds,
+            operationId: draft.operationId,
             sourceAppointmentId: draft.sourceAppointmentId ?? previous?.sourceAppointmentId,
             sourceOrderId: draft.sourceOrderId ?? previous?.sourceOrderId,
             biomarkers: draft.biomarkers ?? previous?.biomarkers,

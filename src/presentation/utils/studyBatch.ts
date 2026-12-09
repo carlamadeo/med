@@ -75,7 +75,7 @@ async function applyStudyChanges(
                 title: study.title, date: study.date, types: study.types,
                 doctor: study.doctor, specialty: study.specialty, portal: study.portal,
                 viewer: study.viewer, reportName: study.reportName, printed: study.printed,
-                operationId: study.operationId, documentIds: study.documentIds,
+                operationId: study.operationId,
                 intakeSourceId: study.intakeSourceId,
                 sourceAppointmentId: study.sourceAppointmentId, sourceOrderId: study.sourceOrderId,
                 biomarkers: study.biomarkers,

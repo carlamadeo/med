@@ -25,7 +25,6 @@ Drive conserva el estado remoto y los workers procesan documentos en el navegado
 | `search.ts`                 | Búsqueda y archivo de consultas                                                                             |
 | `summary.ts`                | Agregaciones para gráficos/resumen                                                                          |
 | `appointments.ts`           | Reglas de turnos                                                                                            |
-| `document-compatibility.ts` | Compatibilidad de documentos adjuntos                                                                       |
 | `repository.ts`             | **Interfaces** de repositorio (contratos)                                                                   |
 | `pdf-signatures.ts`         | Detección de firmas en PDF                                                                                  |
 | `utils.ts`                  | Utilidades puras (normalización, fechas)                                                                    |

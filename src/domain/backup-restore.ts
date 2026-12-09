@@ -224,7 +224,6 @@ export function buildBackupRestorePlan(
                 reportName: study.reportName ?? '',
                 printed: study.printed,
                 operationId: study.operationId,
-                documentIds: study.documentIds,
                 sourceAppointmentId: study.sourceAppointmentId,
                 sourceOrderId: study.sourceOrderId,
                 biomarkers: study.biomarkers ? cleanBiomarkers(study.biomarkers) : undefined,

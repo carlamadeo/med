@@ -239,7 +239,6 @@ export function BackupRestoreDialog({onRestored}: BackupRestoreDialogProps) {
                     reportName: file?.name ?? draft.reportName,
                     operationId: draft.operationId ? (opMap.get(draft.operationId) ?? draft.operationId) : '',
                     sourceAppointmentId: draft.sourceAppointmentId ? (apMap.get(draft.sourceAppointmentId) ?? draft.sourceAppointmentId) : undefined,
-                    documentIds: [],
                 }, token);
                 if (oldId) stMap.set(oldId, saved.id);
                 createdCount++;

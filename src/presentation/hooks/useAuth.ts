@@ -1,5 +1,5 @@
 import {useEffect, useRef, useCallback} from 'preact/hooks';
-import {driveAuth} from '@data';
+import {driveAuth, driveStudyRepo} from '@data';
 import {listIntakeReservationSources} from '@data/intake-reservations';
 import {
     isSignedIn,
@@ -168,14 +168,18 @@ export function useAuth({
     useEffect(() => {
         const refresh = () => {
             if (!document.hidden && isSignedIn.value && driveAuth.isSignedIn() && !isEditorOpen.value && !deletingStudyId.value) {
-                void loadStudies(true);
+                void loadStudies(true).then(() => {
+                    if (driveStudyRepo.hasPendingLegacyDocumentLinks()) void prepareOutbox();
+                });
             }
         };
         const online = () => {
             setOffline(false);
             if (isSignedIn.value && driveAuth.isSignedIn()) {
                 void prepareOutbox();
-                void loadStudies(true);
+                void loadStudies(true).then(() => {
+                    if (driveStudyRepo.hasPendingLegacyDocumentLinks()) void prepareOutbox();
+                });
                 void loadDirectories();
             }
         };

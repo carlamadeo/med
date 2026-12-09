@@ -22,9 +22,7 @@ function titleWords(text: string): string {
 }
 
 function isShareableStudy(study: Study): boolean {
-    return !study.syncStatus && Boolean(
-        hasStudyAttachment(study) || study.viewer || study.documentIds?.length,
-    );
+    return !study.syncStatus && Boolean(hasStudyAttachment(study) || study.viewer);
 }
 
 interface StudySourceProps {

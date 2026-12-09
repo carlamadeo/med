@@ -28,7 +28,6 @@ interface StudyRecord {
     driveModifiedTime: string;
     revision: string;
     operationId?: string;
-    documentIds?: string[];
     intakeSourceId?: string;
     sourceAppointmentId?: string;
     sourceOrderId?: string;

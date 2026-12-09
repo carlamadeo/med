@@ -92,7 +92,6 @@ export interface DriveFileMetadata {
     reportName: string;
     printed?: PrintedCopies;
     operationId?: string;
-    documentIds?: string[];
     intakeSourceId?: string;
     sourceAppointmentId?: string;
     sourceOrderId?: string;

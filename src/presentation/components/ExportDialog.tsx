@@ -327,7 +327,6 @@ async function createExportZip(
             hasPdf: s.hasPdf,
             attachmentMime: s.attachmentMime,
             operationId: s.operationId,
-            documentIds: s.documentIds,
             ...(s.sourceAppointmentId ? {sourceAppointmentId: s.sourceAppointmentId} : {}),
             ...(s.sourceOrderId ? {sourceOrderId: s.sourceOrderId} : {}),
             ...(s.biomarkers?.length ? {biomarkers: s.biomarkers} : {}),

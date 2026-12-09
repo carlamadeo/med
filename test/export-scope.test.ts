@@ -17,7 +17,6 @@ const snapshot: ExportSnapshot = {
             driveModifiedTime: '2026-10-01T10:00:00Z',
             revision: '1',
             operationId: 'op1',
-            documentIds: ['s1', 's2'],
         },
         {
             id: 's2',
@@ -33,7 +32,6 @@ const snapshot: ExportSnapshot = {
             driveModifiedTime: '2026-10-02T10:00:00Z',
             revision: '1',
             operationId: 'op2',
-            documentIds: [],
         },
     ],
     operations: [
@@ -166,7 +164,6 @@ describe('selectExportSnapshot', () => {
         const result = selectExportSnapshot(snapshot, 'filtered', new Set(['s1']));
 
         expect(result.studies.map(study => study.id)).toEqual(['s1']);
-        expect(result.studies[0]?.documentIds).toEqual(['s1']);
 
         expect(result.operations.map(op => op.id)).toEqual(['op1']);
         expect(result.operations[0]?.studyIds).toEqual(['s1']);

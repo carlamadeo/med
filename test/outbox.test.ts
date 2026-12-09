@@ -359,8 +359,10 @@ describe('offline outbox', () => {
         expect(await queue.list(owner)).toEqual([]);
     });
 
-    it('does not remove a PDF while another pending study links it', async () => {
-        await queue.enqueueSave(owner, {...draft, driveFileId: 'target', revision: '1', documentIds: ['source']});
+    it('does not remove a PDF while a pending medical event links it', async () => {
+        await queue.enqueueEventSave(owner, {
+            kind: 'consultation', date: '2024-03-01', doctor: 'Dra. Pérez', notes: '', studyIds: [], documentIds: ['source']
+        });
         await expect(queue.enqueueDelete(owner, 'source', '1')).rejects.toThrow('vínculo pendiente');
         expect(await queue.list(owner)).toHaveLength(1);
     });

@@ -111,7 +111,6 @@ export function PrepareAppointment({
             const study = byId.get(id);
             if (!study || deletedStudies.has(id)) continue;
             addAttachment(study);
-            for (const documentId of study.documentIds ?? []) addAttachment(byId.get(documentId));
 
             if (study.viewer && !changedViewers.has(id) && !isSourceUnavailable(study.viewer)) {
                 const key = `viewer:${study.viewer}`;

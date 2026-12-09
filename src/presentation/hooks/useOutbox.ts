@@ -5,8 +5,8 @@ import {
     driveMedicalEventRepo, driveEpisodeRepo, driveAppointmentRepo, driveProfileRepo, googleCalendarRepo, DriveSessionError,
 } from '@data';
 import {
-    pendingChanges, syncMessage, syncing, setStudies, operations, portals, doctors,
-    medicalEvents, episodes, appointments, healthProfile,
+    pendingChanges, syncMessage, syncing, studies, setStudies, operations, portals, doctors,
+    medicalEvents, episodes, appointments, healthProfile, editingStudy, isEditorOpen, deletingStudyId, isSignedIn,
 } from '../state/store';
 
 export function useOutbox(
@@ -15,6 +15,42 @@ export function useOutbox(
     loadDirectories: () => Promise<void>,
 ) {
     const syncTail = useRef<Promise<void>>(Promise.resolve());
+    const cleanupLegacyStudyLinks = useCallback(async (owner: string) => {
+        if (!navigator.onLine || !driveStudyRepo.hasPendingLegacyDocumentLinks()) return;
+        const token = await driveAuth.getAccessToken();
+        const previous = syncTail.current;
+        const {promise: current, resolve: release} = Promise.withResolvers<void>();
+        syncTail.current = current;
+        await previous;
+        try {
+            const run = async () => {
+                if (await driveAuth.getAccessToken() !== token || driveAuth.cachedAccountId() !== owner) return;
+                const remaining = await outbox.list(owner);
+                if (!navigator.locks && remaining.length > 0) return;
+                const skipStudyIds = new Set<string>();
+                for (const entry of remaining) {
+                    if (entry.studyId) skipStudyIds.add(entry.studyId);
+                    if (entry.draft?.driveFileId) skipStudyIds.add(entry.draft.driveFileId);
+                }
+                const shouldSkip = (id: string) => Boolean(
+                    (isEditorOpen.value && (editingStudy.value?.id === id || editingStudy.value?.driveFileId === id))
+                    || deletingStudyId.value === id,
+                );
+                const updated = await driveStudyRepo.unlinkLegacyDocuments({skipStudyIds, shouldSkip}, token);
+                if (updated.length > 0 && await driveAuth.getAccessToken() === token && isSignedIn.value) {
+                    const byId = new Map(updated.map((item) => [item.id, item]));
+                    setStudies(studies.value.map((item) => (!shouldSkip(item.id) && byId.get(item.id)) || item));
+                }
+            };
+            if (navigator.locks) await navigator.locks.request(`mis-estudios-outbox:${owner}`, run);
+            else await run();
+        } catch {
+            // Background cleanup is best-effort; pending study links remain ignored in memory and retry on next sync.
+        } finally {
+            release();
+        }
+    }, [outbox]);
+
     // --- Outbox ---
     const prepareOutbox = useCallback(async () => {
         try {
@@ -32,6 +68,9 @@ export function useOutbox(
             if (await driveAuth.getAccessToken() !== token) return;
             pendingChanges.value = pending;
             if (navigator.onLine && pending.length) await syncOutbox(owner);
+            if (navigator.onLine && driveStudyRepo.hasPendingLegacyDocumentLinks()) {
+                await cleanupLegacyStudyLinks(owner);
+            }
         } catch {
             syncMessage.value = 'No se pudo verificar la cuenta para sincronizar los cambios pendientes.';
         }

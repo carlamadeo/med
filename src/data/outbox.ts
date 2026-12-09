@@ -116,13 +116,13 @@ export class Outbox {
         const db = await dbPromise;
         const tx = db.transaction('entries', 'readwrite');
         const existing = await tx.store.index('owner').getAll(entry.owner);
-        const documentIds = entry.draft?.documentIds ?? entry.eventDraft?.documentIds ?? [];
+        const documentIds = entry.eventDraft?.documentIds ?? [];
         if (documentIds.some((id) => existing.some((item) => item.studyId === id && (item.kind === 'delete' || (item.kind === 'save' && (item.attachment || item.draft?.removeReport)))))) {
             await tx.done;
             throw new Error('Un documento vinculado tiene un cambio pendiente.');
         }
         if (entry.studyId && (entry.kind === 'delete' || (entry.kind === 'save' && (entry.attachment || entry.draft?.removeReport))) &&
-            existing.some((item) => item.draft?.documentIds?.includes(entry.studyId!) || item.eventDraft?.documentIds.includes(entry.studyId!))) {
+            existing.some((item) => item.eventDraft?.documentIds.includes(entry.studyId!))) {
             await tx.done;
             throw new Error('Hay un vínculo pendiente con este documento.');
         }

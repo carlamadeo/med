@@ -52,10 +52,7 @@ export function selectExportSnapshot(
         values?.filter(id => attachmentIds.has(id));
 
     return {
-        studies: selectedStudies.map(study => ({
-            ...study,
-            documentIds: restrictDocuments(study.documentIds),
-        })),
+        studies: selectedStudies,
         operations: snapshot.operations
             .filter(operation => operationIds.has(operation.id))
             .map(operation => ({

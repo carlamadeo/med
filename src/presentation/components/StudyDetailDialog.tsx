@@ -3,7 +3,7 @@ import {driveAuth, DriveConflictError, DriveError, DriveSessionError} from '@dat
 import {readVerifiedStudyAttachment, StudyAttachmentFormatError} from '@data/verified-study-attachment';
 import {formatStudyDate, hasStudyAttachment, reportUrl, studyAttachmentName} from '@domain/library';
 import type {Study} from '@domain/models';
-import {isLocalDemo, isSourceUnavailable, markSourceUnavailable, offline, operations, studies, visibleAppointments} from '../state/store';
+import {isLocalDemo, isSourceUnavailable, markSourceUnavailable, offline, operations, visibleAppointments} from '../state/store';
 import {useBackdropDismiss} from '../utils/dialogBackdrop';
 import {useFocusTrap} from '../utils/focusTrap';
 import {DocumentViewerDialog} from './DocumentViewerDialog';
@@ -41,8 +41,6 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
     const sourceAppointment = study.sourceAppointmentId
         ? visibleAppointments.value.find(item => item.id === study.sourceAppointmentId)
         : undefined;
-    const archive = studies.value;
-    const documentIds = study.documentIds ?? [];
     const syncMessage = study.syncStatus === 'conflict' ? 'Requiere revisión'
         : study.syncStatus === 'failed' ? 'No se puede sincronizar' : 'Pendiente de sincronización';
 
@@ -183,21 +181,6 @@ export function StudyDetailDialog({study, returnFocus, onClose, onEdit, onDelete
                                 {item.reference ? ` (Ref: ${item.reference})` : ''}
                             </li>
                         ))}
-                    </ul>
-                </section>
-            )}
-            {documentIds.length > 0 && (
-                <section className="study-detail-section" aria-labelledby="study-detail-related">
-                    <h3 id="study-detail-related">Estudios relacionados</h3>
-                    <ul>
-                        {documentIds.map(id => {
-                            const document = archive.find(item => item.id === id);
-                            return <li key={id}>{document && hasStudyAttachment(document) && document.driveFileId &&
-                            !isSourceUnavailable(document.driveFileId) ? (
-                                <a href={reportUrl(document.driveFileId)} target="_blank"
-                                   rel="noopener noreferrer">{document.title}</a>
-                            ) : document?.title ?? 'Documento asociado no disponible'}</li>;
-                        })}
                     </ul>
                 </section>
             )}

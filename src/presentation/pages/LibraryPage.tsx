@@ -227,7 +227,6 @@ export function LibraryPage() {
                 driveModifiedTime: '',
                 revision: '',
                 operationId: studyOrDraft.operationId ?? '',
-                documentIds: studyOrDraft.documentIds ?? [],
                 syncStatus: undefined,
                 pendingAttachment: true,
             } as Study);
@@ -247,7 +246,6 @@ export function LibraryPage() {
                 driveModifiedTime: '',
                 revision: '',
                 operationId: '',
-                documentIds: [],
                 sourceAppointmentId: studyOrDraft.sourceAppointmentId,
                 sourceOrderId: studyOrDraft.sourceOrderId,
             });
@@ -302,7 +300,6 @@ export function LibraryPage() {
                     driveModifiedTime: new Date().toISOString(),
                     revision: '1',
                     operationId: draft.operationId || '',
-                    documentIds: draft.documentIds?.length ? [...draft.documentIds] : existing?.documentIds,
                     sourceAppointmentId: draft.sourceAppointmentId ?? existing?.sourceAppointmentId,
                     sourceOrderId: draft.sourceOrderId ?? existing?.sourceOrderId,
                     biomarkers: draft.biomarkers ?? existing?.biomarkers,
@@ -483,14 +480,14 @@ export function LibraryPage() {
     }
 
     function openShare(study: Study): void {
-        const hasShareable = hasStudyAttachment(study) || study.viewer || study.documentIds?.length;
+        const hasShareable = hasStudyAttachment(study) || study.viewer;
         if (!hasShareable) return;
         setSharingStudyId(study.id);
     }
 
     function openShareMultiple(selectedStudies: Study[]): void {
         const shareableIds = selectedStudies
-            .filter((study) => !study.syncStatus && (hasStudyAttachment(study) || study.viewer || study.documentIds?.length))
+            .filter((study) => !study.syncStatus && (hasStudyAttachment(study) || study.viewer))
             .map((study) => study.id);
         if (!shareableIds.length) return;
         setSharingStudyIds(shareableIds);
