@@ -7,7 +7,10 @@ import {appointments, directoriesReady, markSourceUnavailable, studiesReady} fro
 import {$, mountPage} from './page';
 import {SEED_JSON_ID, SEED_PDF_ID, addRemoteRaw, fakeDriveFile} from './fake-drive';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    window.dispatchEvent(new Event('online'));
+});
 
 async function openConsultation(studyIds: string[], newAttachments?: AppointmentDraft['newAttachments']) {
     await mountPage();
@@ -246,13 +249,18 @@ it('offers consultation preparation from both Resumen and Turnos with available 
     expect(card.querySelector('a')).toBeNull();
     await act(() => $('.appointment-prepare', card).click());
     const dialog = $('dialog[open][aria-label="Preparar consulta"]');
-    const sourceLabels = [...dialog.querySelectorAll('.consultation-source label')]
-        .map(label => label.textContent?.trim());
-    expect(sourceLabels).toEqual(expect.arrayContaining([
-        'Ecografía abdominal',
-        'Receta fotografiada',
-        'Ecografía abdominal · Enlace al visor',
+    const studyTitles = [...dialog.querySelectorAll('.consultation-study-title')]
+        .map(el => el.textContent?.trim());
+    expect(studyTitles).toEqual(expect.arrayContaining([
+        expect.stringContaining('Ecografía abdominal'),
+        expect.stringContaining('Receta fotografiada'),
+        expect.stringContaining('Resonancia externa'),
     ]));
+    expect(studyTitles[0]).toMatch(/^\d{1,2} .+ · Ecografía abdominal$/);
+    const ecografiaItem = [...dialog.querySelectorAll('.consultation-study-item')]
+        .find(item => item.textContent?.includes('Ecografía abdominal'))!;
+    expect([...ecografiaItem.querySelectorAll('.consultation-source-option label')].map(l => l.textContent?.trim()))
+        .toEqual(['PDF', 'Enlace al visor']);
     expect($('a[aria-label="Abrir PDF de Ecografía abdominal"]', dialog).getAttribute('href'))
         .toBe(`https://drive.google.com/file/d/${SEED_PDF_ID}/view`);
     expect($('a[aria-label="Abrir imagen de Receta fotografiada"]', dialog).getAttribute('href'))
@@ -285,4 +293,39 @@ it('offers consultation preparation from both Resumen and Turnos with available 
     });
     expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false);
     expect(document.querySelector('#appointment-form')).toBeNull();
+});
+
+it('shows Documentos de la consulta for completed consultations, separates orders/prescriptions from studies, and prepends dates to linked studies', async () => {
+    const order = new File(['%PDF-1.7\norden'], 'orden.pdf', {type: 'application/pdf'});
+    await mountPage();
+    await vi.waitFor(() => expect(directoriesReady.value && studiesReady.value).toBe(true));
+    const appointment = await driveAppointmentRepo.save({
+        date: '2025-05-10', time: '09:00', timeZone: 'UTC', professional: 'Dra. Pereiras',
+        status: 'completed', reminderMinutes: null, cost: null, coverage: null, notes: 'Control',
+        studyIds: [SEED_PDF_ID], newAttachments: [{id: 'order-1', category: 'order', file: order}],
+    });
+    await act(() => {
+        appointments.value = [appointment];
+        $('#nav-turnos').click();
+    });
+
+    const card = $('.appointment-card');
+    const docsBtn = () => [...card.querySelectorAll('button')].find(button => button.textContent === 'Documentos de la consulta');
+    await vi.waitFor(() => expect(docsBtn()).toBeDefined());
+    expect([...card.querySelectorAll('button')].find(button => button.textContent === 'Preparar consulta')).toBeUndefined();
+
+    await act(() => $('.appointment-card-detail', card).click());
+    const detailDialog = $<HTMLDialogElement>('dialog[open][aria-labelledby="appointment-detail-title"]');
+    const linkedStudyText = detailDialog.querySelector('[aria-labelledby="appointment-detail-studies"] li')?.textContent?.trim();
+    expect(linkedStudyText).toMatch(/^\d{1,2} .+ · Ecografía abdominal$/);
+    await act(() => detailDialog.querySelector<HTMLButtonElement>('button[aria-label="Cerrar"]')!.click());
+
+    await act(() => docsBtn()!.click());
+    const dialog = $<HTMLDialogElement>('dialog[open][aria-label="Documentos de la consulta"]');
+    const legends = [...dialog.querySelectorAll('fieldset > legend')].map(legend => legend.textContent?.trim());
+    expect(legends).toEqual(['Estudios vinculados', 'Órdenes y recetas del turno']);
+
+    await act(() => consultationButton(dialog, 'Desmarcar órdenes y recetas').click());
+    expect(dialog.querySelector<HTMLInputElement>('input[data-source="appointment-attachment"]')!.checked).toBe(false);
+    expect(dialog.querySelector<HTMLInputElement>('input[data-source="attachment"]')!.checked).toBe(true);
 });

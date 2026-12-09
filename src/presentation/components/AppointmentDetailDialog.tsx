@@ -39,7 +39,10 @@ export function AppointmentDetailDialog({appointment, returnFocusId, message, on
     const dialog = useRef<HTMLDialogElement>(null);
     const status = appointmentStatus(appointment, new Date());
     const files = appointmentAttachments(appointment);
-    const linkedStudies = appointment.studyIds?.map(id => studies.value.find(study => study.id === id)?.title ?? 'Estudio no disponible');
+    const linkedStudies = appointment.studyIds?.map(id => {
+        const study = studies.value.find(item => item.id === id);
+        return study ? `${formatStudyDate(study.date)} · ${study.title}` : 'Estudio no disponible';
+    });
     const editable = !appointment.syncStatus;
     const hasConsultation = status === 'completed' || Boolean(notes || files.length);
 

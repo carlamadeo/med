@@ -3974,7 +3974,8 @@ label.linked-row {
     line-height: 1.4;
 }
 
-.appointment-dialog .appointment-study-picker {
+.appointment-dialog .appointment-study-picker,
+.consultation-package-dialog .appointment-study-picker {
     min-width: 0;
     margin: 0.5rem 0;
     padding: 0.5rem 0.75rem;
@@ -4011,6 +4012,50 @@ label.linked-row {
     gap: 0 0.75rem;
     align-items: center;
     justify-content: space-between;
+    font-size: 0.8125rem;
+}
+
+.consultation-group-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.25rem;
+}
+
+.consultation-study-list {
+    gap: 0.5rem;
+}
+
+.consultation-study-item {
+    display: grid;
+    gap: 0.25rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.consultation-study-item:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.consultation-study-title {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+}
+
+.consultation-study-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    align-items: center;
+}
+
+.consultation-source-option {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
     font-size: 0.8125rem;
 }
 
@@ -4340,6 +4385,9 @@ label.linked-row {
     .operation-grid,
     .appointment-list {
         grid-template-columns: repeat(auto-fill, min(100%, 24rem));
+    }
+
+    .operation-grid {
         grid-auto-rows: 1fr;
     }
 
@@ -5558,6 +5606,15 @@ fieldset#study-types.study-types {
     font-size: 1rem;
     font-weight: 650;
     overflow-wrap: anywhere;
+}
+
+.doctor-group .portal-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.doctor-group .portal-card-actions {
+    margin-top: auto;
 }
 
 .doctor-address-list {
