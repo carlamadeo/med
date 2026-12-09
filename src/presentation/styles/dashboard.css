@@ -5608,6 +5608,15 @@ fieldset#study-types.study-types {
     overflow-wrap: anywhere;
 }
 
+.doctor-group .portal-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.doctor-group .portal-card-actions {
+    margin-top: auto;
+}
+
 .doctor-address-list {
     display: grid;
     gap: 0.35rem;
