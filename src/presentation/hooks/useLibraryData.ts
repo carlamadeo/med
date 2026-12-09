@@ -1,3 +1,4 @@
+import {batch} from '@preact/signals';
 import {useCallback, useRef} from 'preact/hooks';
 import {
     driveAuth, driveStudyRepo, driveOperationRepo, drivePortalRepo, driveDoctorRepo,
@@ -5,8 +6,8 @@ import {
 } from '@data';
 import {
     isSignedIn, deletingStudyId, isEditorOpen, setLoading, setError, setIsSignedIn,
-    setStudies, operations, portals, doctors, medicalEvents, episodes, appointments, healthProfile, directoryWarning,
-    studiesReady, studyLoadSkipped, directoriesReady, directoryFailures,
+    setStudies, operations, portals, doctors, medicalEvents, episodes, appointments, healthProfile, directoriesLoading,
+    studiesReady, studyLoadSkipped, directoriesReady, directoryFailures, type DirectoryResource,
 } from '../state/store';
 
 export function useLibraryData() {
@@ -44,35 +45,43 @@ export function useLibraryData() {
     const loadDirectories = useCallback(async () => {
         if (!isSignedIn.value) return;
         const seq = ++directorySequence.current;
-        directoriesReady.value = false;
-        directoryWarning.value = false;
-        const token = await driveAuth.getAccessToken().catch(() => null);
-        if (!token) return;
-        const [operationResult, portalResult, doctorResult, eventResult, episodeResult, appointmentResult, profileResult] = await Promise.allSettled([
-            driveOperationRepo.list(),
-            drivePortalRepo.list(),
-            driveDoctorRepo.list(),
-            driveMedicalEventRepo.list(),
-            driveEpisodeRepo.list(),
-            driveAppointmentRepo.list(),
-            driveProfileRepo.getProfile(),
-        ]);
-        if (await driveAuth.getAccessToken().catch(() => null) !== token || seq !== directorySequence.current || !isSignedIn.value) return;
-        if (operationResult.status === 'fulfilled') operations.value = operationResult.value;
-        if (portalResult.status === 'fulfilled') portals.value = portalResult.value;
-        if (doctorResult.status === 'fulfilled') doctors.value = doctorResult.value;
-        if (eventResult.status === 'fulfilled') medicalEvents.value = eventResult.value;
-        if (episodeResult.status === 'fulfilled') episodes.value = episodeResult.value;
-        if (appointmentResult.status === 'fulfilled') appointments.value = appointmentResult.value;
-        if (profileResult.status === 'fulfilled') healthProfile.value = profileResult.value;
-        const results: Array<[string, PromiseSettledResult<unknown>]> = [
-            ['Operaciones', operationResult], ['Portales', portalResult], ['Médicos', doctorResult],
-            ['Consultas y recetas', eventResult], ['Episodios', episodeResult], ['Turnos', appointmentResult],
-            ['Ficha médica', profileResult],
-        ];
-        directoryFailures.value = results.filter(([, result]) => result.status === 'rejected').map(([name]) => name);
-        directoryWarning.value = directoryFailures.value.length > 0;
-        directoriesReady.value = !directoryWarning.value;
+        batch(() => {
+            directoriesLoading.value = true;
+            directoriesReady.value = false;
+        });
+        try {
+            const token = await driveAuth.getAccessToken().catch(() => null);
+            if (!token) return;
+            const [operationResult, portalResult, doctorResult, eventResult, episodeResult, appointmentResult, profileResult] = await Promise.allSettled([
+                driveOperationRepo.list(),
+                drivePortalRepo.list(),
+                driveDoctorRepo.list(),
+                driveMedicalEventRepo.list(),
+                driveEpisodeRepo.list(),
+                driveAppointmentRepo.list(),
+                driveProfileRepo.getProfile(),
+            ]);
+            if (await driveAuth.getAccessToken().catch(() => null) !== token || seq !== directorySequence.current || !isSignedIn.value) return;
+            const results: Array<[DirectoryResource, PromiseSettledResult<unknown>]> = [
+                ['operations', operationResult], ['portals', portalResult], ['doctors', doctorResult],
+                ['events', eventResult], ['episodes', episodeResult], ['appointments', appointmentResult],
+                ['profile', profileResult],
+            ];
+            batch(() => {
+                if (operationResult.status === 'fulfilled') operations.value = operationResult.value;
+                if (portalResult.status === 'fulfilled') portals.value = portalResult.value;
+                if (doctorResult.status === 'fulfilled') doctors.value = doctorResult.value;
+                if (eventResult.status === 'fulfilled') medicalEvents.value = eventResult.value;
+                if (episodeResult.status === 'fulfilled') episodes.value = episodeResult.value;
+                if (appointmentResult.status === 'fulfilled') appointments.value = appointmentResult.value;
+                if (profileResult.status === 'fulfilled') healthProfile.value = profileResult.value;
+                const failures = results.filter(([, result]) => result.status === 'rejected').map(([name]) => name);
+                directoryFailures.value = failures;
+                directoriesReady.value = failures.length === 0;
+            });
+        } finally {
+            if (seq === directorySequence.current) directoriesLoading.value = false;
+        }
     }, []);
 
     const invalidateStudies = useCallback(() => {

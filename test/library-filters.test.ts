@@ -38,7 +38,7 @@ it('shows study type filters directly and filters the library', async () => {
         },
         onOpenCandidate: () => {
         }, typesReady: true, availableTypes: ['Radiografía', 'Análisis'],
-        offline: false, directoryWarning: false, pendingChangesCount: 0,
+        offline: false, onRetryDirectories: async () => {}, pendingChangesCount: 0,
     }), root));
     expect(root.querySelector('.library-views')).toBeNull();
     const trigger = root.querySelector<HTMLElement>('#categories [role="combobox"]')!;
@@ -101,7 +101,7 @@ it('combines multiple selected types with dropdown filters and clears active fil
         },
         onOpenCandidate: () => {
         }, typesReady: true, availableTypes: ['Radiografía', 'Análisis', 'Ecografía'],
-        offline: false, directoryWarning: false, pendingChangesCount: 0,
+        offline: false, onRetryDirectories: async () => {}, pendingChangesCount: 0,
     }), root));
 
     expect(root.querySelector('input[aria-label="Buscar estudios"]')).toBeNull();
@@ -166,7 +166,7 @@ it('shows studies with and without printed copies in the library', async () => {
         },
         onOpenCandidate: () => {
         }, typesReady: true, availableTypes: ['Otro'],
-        offline: false, directoryWarning: false, pendingChangesCount: 0,
+        offline: false, onRetryDirectories: async () => {}, pendingChangesCount: 0,
     }), root));
 
     expect(root.querySelector('.library-advanced')).toBeNull();
@@ -201,7 +201,7 @@ it('filters the library by year, professional, and institution dropdowns and res
         },
         onOpenCandidate: () => {
         }, typesReady: true, availableTypes: ['Ecografía', 'Radiografía', 'Análisis'],
-        offline: false, directoryWarning: false, pendingChangesCount: 0,
+        offline: false, onRetryDirectories: async () => {}, pendingChangesCount: 0,
     }), root));
 
     const yearSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por año"]')!;
@@ -293,7 +293,7 @@ it('allows changing sort order by clicking table headers in the study list', asy
         },
         onOpenCandidate: () => {
         }, typesReady: true, availableTypes: ['Radiografía', 'Análisis', 'Ecografía'],
-        offline: false, directoryWarning: false, pendingChangesCount: 0,
+        offline: false, onRetryDirectories: async () => {}, pendingChangesCount: 0,
     }), root));
 
     expect(root.querySelector('#library-sort')).toBeNull();

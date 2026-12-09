@@ -9,6 +9,8 @@ import {formatStudyDate} from '@domain/library';
 import type {Study, ViewMode} from '@domain/models';
 import {compareOptionLabels} from '@domain/utils';
 import {
+    directoryFailures,
+    type DirectoryResource,
     view,
     visibleAppointments,
     visibleEpisodes,
@@ -18,11 +20,14 @@ import {
 } from '../state/store';
 import {preferences} from '../state/preferencesStore';
 import {StudyDetailDialog} from './StudyDetailDialog';
+import {DirectoryRecovery} from './DirectoryRecovery';
+import {FilterSelect} from './FilterSelect';
 
 interface ClinicalTimelineProps {
     onEditStudy: (study: Study) => void;
     onDeleteStudy: (study: Study) => void;
     onPrintStudy?: (study: Study) => void;
+    onRetryDirectories: () => Promise<void>;
 }
 
 type KindFilter = TimelineKind | 'all';
@@ -63,8 +68,10 @@ const KIND_VIEWS: Record<Exclude<TimelineKind, 'study'>, ViewMode> = {
 };
 
 const PAGE_SIZE = 40;
+const timelineResources: readonly DirectoryResource[] = ['appointments', 'events', 'episodes', 'operations'];
 
-export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy}: ClinicalTimelineProps) {
+export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy, onRetryDirectories}: ClinicalTimelineProps) {
+    const loadFailed = directoryFailures.value.some(resource => timelineResources.includes(resource));
     const [query, setQuery] = useState('');
     const [kind, setKind] = useState<KindFilter>('all');
     const [year, setYear] = useState('');
@@ -128,7 +135,7 @@ export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy}: Cli
             <div className="clinical-timeline-head">
                 <div>
                     <p className="eyebrow">Mi archivo</p>
-                    <h2 id="clinical-timeline-title">Historia clínica</h2>
+                    <h2 id="clinical-timeline-title" tabIndex={-1}>Historia clínica</h2>
                     <p className="clinical-timeline-desc">
                         Estudios, consultas, episodios y operaciones en una sola línea de tiempo.
                     </p>
@@ -148,44 +155,30 @@ export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy}: Cli
                                setLimit(PAGE_SIZE);
                            }}/>
                 </label>
-                <label>Tipo
-                    <span className="select-control">
-                        <select value={kind} onChange={event => {
-                            setKind(event.currentTarget.value as KindFilter);
-                            setLimit(PAGE_SIZE);
-                        }}>
-                            {KIND_OPTIONS.map(option => <option key={option.value}
-                                                                value={option.value}>{option.label}</option>)}
-                        </select>
-                        <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-                    </span>
-                </label>
-                <label>Año
-                    <span className="select-control">
-                        <select value={year} onChange={event => {
-                            setYear(event.currentTarget.value);
-                            setLimit(PAGE_SIZE);
-                        }}>
-                            <option value="">Todos los años</option>
-                            {years.map(item => <option key={item} value={item}>{item}</option>)}
-                        </select>
-                        <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-                    </span>
-                </label>
-                <label>Especialidad
-                    <span className="select-control">
-                        <select value={specialty} onChange={event => {
-                            setSpecialty(event.currentTarget.value);
-                            setLimit(PAGE_SIZE);
-                        }}>
-                            <option value="">Todas</option>
-                            {specialties.map(item => <option key={item} value={item}>{item}</option>)}
-                        </select>
-                        <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-                    </span>
-                </label>
+                <FilterSelect label="Tipo" value={kind} onChange={event => {
+                    setKind(event.currentTarget.value as KindFilter);
+                    setLimit(PAGE_SIZE);
+                }}>
+                    {KIND_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </FilterSelect>
+                <FilterSelect label="Año" value={year} onChange={event => {
+                    setYear(event.currentTarget.value);
+                    setLimit(PAGE_SIZE);
+                }}>
+                    <option value="">Todos los años</option>
+                    {years.map(item => <option key={item} value={item}>{item}</option>)}
+                </FilterSelect>
+                <FilterSelect label="Especialidad" value={specialty} onChange={event => {
+                    setSpecialty(event.currentTarget.value);
+                    setLimit(PAGE_SIZE);
+                }}>
+                    <option value="">Todas</option>
+                    {specialties.map(item => <option key={item} value={item}>{item}</option>)}
+                </FilterSelect>
             </search>
 
+            <DirectoryRecovery resources={timelineResources} onRetry={onRetryDirectories}
+                               focusTargetId="clinical-timeline-title"/>
             {groups.length > 0 ? (
                 <div className="clinical-timeline-groups">
                     {groups.map(group => (
@@ -229,10 +222,10 @@ export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy}: Cli
                         </button>
                     )}
                 </div>
-            ) : (
+            ) : (hasFilters || !loadFailed) && (
                 <div className="clinical-timeline-empty">
                     <p>{hasFilters
-                        ? 'No hay registros que coincidan con los filtros.'
+                        ? `No hay registros${loadFailed ? ' disponibles' : ''} que coincidan con los filtros.`
                         : 'Todavía no hay registros con fecha en tu historia clínica.'}</p>
                     {hasFilters && <button type="button" className="button secondary" onClick={clearFilters}>
                         Limpiar filtros

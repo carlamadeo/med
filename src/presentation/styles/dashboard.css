@@ -3992,6 +3992,9 @@ label.linked-row {
 
 .appointment-study-options {
     display: grid;
+}
+
+.appointment-dialog .appointment-study-options {
     max-height: 12rem;
     overflow: hidden auto;
     overscroll-behavior: none contain;
@@ -4015,10 +4018,27 @@ label.linked-row {
     font-size: 0.8125rem;
 }
 
+.consultation-package-dialog .dialog-scroll-body {
+    scrollbar-width: thin;
+}
+
+.consultation-package-dialog .dialog-heading > .button {
+    flex: none;
+}
+
+.consultation-package-dialog .dialog-heading h2:focus-visible {
+    outline-offset: 0;
+}
+
+.consultation-package-dialog .dialog-actions > :is(.appointment-note, .form-error) {
+    flex: 1 0 100%;
+    min-inline-size: 0;
+}
+
 .consultation-categories {
     display: grid;
     gap: 0.5rem;
-    margin: 1rem 0;
+    margin: var(--space-2) 0;
 }
 
 .consultation-categories .consultation-category {
@@ -4682,8 +4702,7 @@ label.linked-row {
     cursor: pointer;
 }
 
-.offline-notice,
-#directory-warning {
+.offline-notice {
     border-radius: var(--radius-md);
     font-size: 0.75rem;
 }
@@ -4930,19 +4949,6 @@ fieldset#study-types.study-types {
     margin: 0;
     padding: 0;
     border: 0;
-}
-
-.study-types .combobox-tags {
-    min-inline-size: 0;
-}
-
-.study-types .combobox-tag {
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-
-.study-types .combobox-tag-remove {
-    flex-shrink: 0;
 }
 
 .portal-field {

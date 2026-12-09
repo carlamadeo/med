@@ -6,6 +6,7 @@ import {formatStudyDate} from '@domain/library';
 import {matchesWordPrefix, normalize} from '@domain/utils';
 import type {Appointment} from '@domain/models';
 import {
+    directoryFailures,
     pendingAppointmentDetailId,
     pendingAppointmentsQuery,
     setEditingAppointment,
@@ -24,12 +25,14 @@ import {
 } from './AppointmentDetailDialog';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 import {MedicalEvents} from './MedicalEvents';
+import {DirectoryRecovery} from './DirectoryRecovery';
 
 interface AppointmentsProps {
     onLoadOrderResult?: (order: OrderResultRequest) => void;
+    onRetryDirectories: () => Promise<void>;
 }
 
-export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
+export function Appointments({onLoadOrderResult, onRetryDirectories}: AppointmentsProps) {
     const {consultationMode} = preferences.value;
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
@@ -240,7 +243,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
             <div className="appointments-head">
                 <div>
                     <p className="eyebrow">Seguimiento</p>
-                    <h2 id="appointments-title">Turnos, consultas y recetas</h2>
+                    <h2 id="appointments-title" tabIndex={-1}>Turnos, consultas y recetas</h2>
                     <p className="appointments-desc">
                         Agendá un turno y, después de la consulta, guardá notas, recetas y órdenes de estudio.
                     </p>
@@ -368,6 +371,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                 </section>
             )}
 
+            <DirectoryRecovery resources={['appointments']} onRetry={onRetryDirectories} focusTargetId="appointments-title"/>
             {matching.length ? (
                 <div id="appointments-list" className="appointments-groups">
                     {activeAppointments.length > 0 && (
@@ -393,7 +397,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                         </section>
                     )}
                 </div>
-            ) : (
+            ) : !directoryFailures.value.includes('appointments') && (
                 <div className="appointment-empty">
           <span className="appointment-empty-icon">
             <svg className="icon" aria-hidden="true">
@@ -421,7 +425,7 @@ export function Appointments({onLoadOrderResult}: AppointmentsProps = {}) {
                 </div>
             )}
 
-            <MedicalEvents query={normalizedQuery}/>
+            <MedicalEvents query={normalizedQuery} onRetryDirectories={onRetryDirectories}/>
 
             {detail && selectedAppointment && (
                 <AppointmentDetailDialog

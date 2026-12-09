@@ -21,8 +21,10 @@ import {
     studies,
     visibleAppointments,
     visibleDoctors,
+    directoryFailures,
     visibleMedicalEvents,
 } from '../state/store';
+import {DirectoryRecovery} from './DirectoryRecovery';
 import {preferences} from '../state/preferencesStore';
 import {useFocusTrap} from '../utils/focusTrap';
 import {AutocompleteTextField} from './AutocompleteTextField';
@@ -31,7 +33,7 @@ import {EventRelatedPicker} from './EventRelatedPicker';
 
 const outbox = new Outbox();
 
-export function MedicalEvents({query}: { query: string }) {
+export function MedicalEvents({query, onRetryDirectories}: {query: string; onRetryDirectories: () => Promise<void>}) {
     const {consultationMode} = preferences.value;
     const studyAttachments = studies.value.filter(hasStudyAttachment);
     const [editing, setEditing] = useState<MedicalEvent | null>(null);
@@ -234,6 +236,7 @@ export function MedicalEvents({query}: { query: string }) {
     }
 
     const events = visibleMedicalEvents.value;
+    const loadFailed = directoryFailures.value.includes('events');
     const specialties = specialtyNames([...events, ...visibleDoctors.value, ...visibleAppointments.value], COMMON_SPECIALTIES);
     const professionalOptions = buildProfessionalOptions(
         doctorDirectory.value,
@@ -253,11 +256,11 @@ export function MedicalEvents({query}: { query: string }) {
     return <section className="events" aria-labelledby="events-title">
         <div className="events-head">
             <div>
-                <h3 id="events-title">Consultas y recetas sin turno</h3>
+                <h3 id="events-title" tabIndex={-1}>Consultas y recetas sin turno</h3>
                 <p className="events-desc">Consultas, indicaciones o recetas registradas sin turno previo.</p>
             </div>
             <div className="events-head-actions">
-                <span className="count-badge">{events.length}</span>
+                {(events.length > 0 || !loadFailed) && <span className="count-badge">{events.length}</span>}
                 <button className="button secondary" type="button" onClick={openNew}>
                     <svg className="icon">
                         <use href="#i-plus"/>
@@ -269,6 +272,7 @@ export function MedicalEvents({query}: { query: string }) {
 
         {!formOpen && message && <p className="events-message" role="status">{message}</p>}
 
+        <DirectoryRecovery resources={['events']} onRetry={onRetryDirectories} focusTargetId="events-title"/>
         {visible.length > 0 ? (
             <ul id="events-list" className="event-list">
                 {visible.map((event) => {
@@ -344,11 +348,11 @@ export function MedicalEvents({query}: { query: string }) {
                     </li>;
                 })}
             </ul>
-        ) : (
+        ) : (!loadFailed || events.length > 0) && (
             <div className="event-empty">
                 <span className="event-empty-icon"><svg className="icon" aria-hidden="true"><use
                     href="#i-clipboard"/></svg></span>
-                <p>{query ? 'No hay consultas ni recetas que coincidan con la búsqueda.' : 'Todavía no hay consultas ni recetas sin turno.'}</p>
+                <p role="status">{query ? 'No hay consultas ni recetas que coincidan con la búsqueda.' : 'Todavía no hay consultas ni recetas sin turno.'}</p>
             </div>
         )}
 

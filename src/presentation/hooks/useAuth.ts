@@ -17,7 +17,7 @@ import {
     studiesReady,
     studyLoadSkipped,
     directoriesReady,
-    directoryWarning,
+    directoriesLoading,
     directoryFailures,
     resetLibraryFilters,
     isEditorOpen,
@@ -62,7 +62,7 @@ export function useAuth({
             studiesReady.value = false;
             studyLoadSkipped.value = 0;
             directoriesReady.value = false;
-            directoryWarning.value = false;
+            directoriesLoading.value = false;
             directoryFailures.value = [];
             if (!signedIn) {
                 const wasSignedIn = isSignedIn.peek();

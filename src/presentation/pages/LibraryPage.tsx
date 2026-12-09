@@ -36,7 +36,6 @@ import {
     visibleAppointments,
     visibleStudies,
     offline,
-    directoryWarning,
     studiesReady,
     studyLoadSkipped,
     directoriesReady,
@@ -565,7 +564,7 @@ export function LibraryPage() {
                                 availableTypes={availableTypes}
                                 pageSize={preferences.value.pageSize}
                                 offline={offline.value}
-                                directoryWarning={directoryWarning.value}
+                                onRetryDirectories={loadDirectories}
                                 pendingChangesCount={pendingChanges.value.length}
                             />
                         )}

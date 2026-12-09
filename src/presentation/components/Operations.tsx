@@ -8,12 +8,14 @@ import type {Operation, OperationDraft, Study} from '@domain/models';
 import {
     isLocalDemo,
     operations,
+    directoryFailures,
     visibleOperations,
     studies,
     view,
     resetLibraryFilters,
     libraryOperation
 } from '../state/store';
+import {DirectoryRecovery} from './DirectoryRecovery';
 import {useFocusTrap, useModalDialog} from '../utils/focusTrap';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 import {OperationContactFields} from './OperationContactFields';
@@ -46,7 +48,7 @@ async function handleOfflineOperation<T>(
     return action();
 }
 
-export function Operations() {
+export function Operations({onRetryDirectories}: {onRetryDirectories: () => Promise<void>}) {
     const [editing, setEditing] = useState<Operation | null>(null);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
@@ -314,6 +316,7 @@ export function Operations() {
 
     const detail = operations.value.find((op) => op.id === detailId);
     const normalizedQuery = normalize(query);
+    const loadFailed = directoryFailures.value.includes('operations');
     const visible = [...visibleOperations.value]
         .filter((operation) => {
             if (!normalizedQuery) return true;
@@ -338,6 +341,7 @@ export function Operations() {
             <h2 id="operation-detail-title" ref={detailTitleRef} tabIndex={-1}>{detail.name}</h2>
             {!formOpen && message && <p className="operation-message" role="alert">{message}</p>}
 
+            <DirectoryRecovery resources={['operations']} onRetry={onRetryDirectories} focusTargetId="operation-detail-title"/>
             <OperationStudyLinks key={detail.id} operationId={detail.id} linked={linked} busy={busy}
                                  onLinkChange={(study, checked) => void setLink(study, checked ? detail.id : '')}/>
         </section>;
@@ -347,11 +351,12 @@ export function Operations() {
         <div className="operations-head">
             <div>
                 <p className="eyebrow">Historial</p>
-                <h2 id="operations-title">Operaciones</h2>
+                <h2 id="operations-title" tabIndex={-1}>Operaciones</h2>
                 <p className="operations-desc">Cirugías y procedimientos con sus estudios vinculados.</p>
             </div>
             <div className="operations-head-actions">
-                <span className="count-badge">{visibleOperations.value.length}</span>
+                {(visibleOperations.value.length > 0 || !loadFailed) &&
+                    <span className="count-badge">{visibleOperations.value.length}</span>}
                 <button className="button primary" type="button" onClick={openNew}>
                     <svg className="icon">
                         <use href="#i-plus"/>
@@ -375,6 +380,7 @@ export function Operations() {
 
         {!formOpen && message && <p className="operation-message" role="alert">{message}</p>}
 
+        <DirectoryRecovery resources={['operations']} onRetry={onRetryDirectories} focusTargetId="operations-title"/>
         {visible.length ? (
             <ul id="operations-list" className="operation-grid">
                 {visible.map((operation) => {
@@ -445,10 +451,10 @@ export function Operations() {
                     </li>;
                 })}
             </ul>
-        ) : (
+        ) : (!loadFailed || visibleOperations.value.length > 0) && (
             <div className="operation-empty">
                 <span className="operation-empty-icon"><svg className="icon"><use href="#i-clipboard"/></svg></span>
-                <p>{normalizedQuery ? 'No hay operaciones que coincidan con la búsqueda.' : 'Todavía no hay operaciones guardadas.'}</p>
+                <p role="status">{normalizedQuery ? 'No hay operaciones que coincidan con la búsqueda.' : 'Todavía no hay operaciones guardadas.'}</p>
                 {normalizedQuery ? (
                     <button className="button secondary" type="button" onClick={() => setQuery('')}>Limpiar
                         búsqueda</button>

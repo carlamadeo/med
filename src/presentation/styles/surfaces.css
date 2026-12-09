@@ -24,7 +24,7 @@
     .linked-filters :is(input, select),
     .study-batch-dialog :is(input, select),
     .catalog-rename-dialog :is(input, select),
-    .library-select-filter select,
+    .library-classification-filters .filter-field select,
     .study-import-review :is(input, select),
     .study-import-bulk input,
     .share-filename-field input,
@@ -152,7 +152,7 @@ dialog::backdrop {
     border-radius: var(--radius-lg);
 }
 
-.dialog:not(.study-import-dialog, .command-palette, .appointment-detail-dialog) {
+.dialog:not(.study-import-dialog, .command-palette, .dialog-with-scroll) {
     padding: var(--dialog-pad);
 }
 
@@ -164,18 +164,28 @@ dialog::backdrop {
 
 .dialog.appointment-detail-dialog {
     width: 52rem;
+}
+
+.dialog.dialog-with-scroll {
     max-height: calc(100dvh - 2rem);
     padding: 0;
     overflow: hidden;
     overflow-wrap: anywhere;
 }
 
-.appointment-detail-dialog[open] {
+.dialog-with-scroll[open],
+.dialog-with-scroll > .dialog-scroll-layout {
     display: flex;
     flex-direction: column;
 }
 
-.appointment-detail-dialog > .dialog-heading {
+.dialog-with-scroll > .dialog-scroll-layout {
+    min-block-size: 0;
+    gap: 0;
+}
+
+.dialog-with-scroll > .dialog-heading,
+.dialog-scroll-layout > .dialog-heading {
     flex: none;
     padding: var(--dialog-pad) var(--dialog-pad) var(--space-2);
 }
@@ -189,7 +199,7 @@ dialog::backdrop {
     font-size: var(--text-sm);
 }
 
-.appointment-detail-content {
+.dialog-scroll-body {
     min-block-size: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -197,11 +207,12 @@ dialog::backdrop {
     scroll-padding-block: var(--space-2);
 }
 
-.appointment-detail-content:focus-visible {
+.dialog-scroll-body:focus-visible {
     outline-offset: -3px;
 }
 
-.appointment-detail-dialog .dialog-actions {
+.dialog-with-scroll > .dialog-actions,
+.dialog-with-scroll > .dialog-scroll-layout > .dialog-actions {
     flex: none;
     flex-wrap: wrap;
     margin: 0;
@@ -235,6 +246,39 @@ dialog::backdrop {
     display: inline-flex;
     align-items: baseline;
     gap: var(--space-2);
+}
+
+.filter-field {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    font-size: var(--text-sm);
+}
+
+.directory-recovery {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-warning-light);
+    color: var(--color-warning);
+    font-size: var(--text-sm);
+}
+
+.directory-recovery p {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.directory-recovery .button {
+    min-block-size: var(--control-touch-size);
+}
+
+.directory-recovery .button[aria-disabled='true'] {
+    opacity: 0.65;
+    cursor: default;
 }
 
 .select-control {

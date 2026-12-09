@@ -22,7 +22,7 @@ export function MultiSelectCombobox({
                                         placeholder = 'Elegí tipos…',
                                         searchPlaceholder = 'Filtrar o escribir un tipo nuevo…',
                                         label,
-                                        ariaLabel = 'Tipos de estudio',
+                                        ariaLabel,
                                         optionCounts,
                                         required = false,
                                         allowCreate = false,
@@ -61,6 +61,7 @@ export function MultiSelectCombobox({
             : [...value, option];
         onChange(newValue);
         closeDropdown();
+        buttonRef.current?.focus();
     }, [value, onChange, closeDropdown]);
 
     const createOption = useCallback((custom: string) => {
@@ -114,6 +115,7 @@ export function MultiSelectCombobox({
 
     const removeTag = useCallback((option: string) => {
         onChange(value.filter(v => v !== option));
+        buttonRef.current?.focus();
     }, [value, onChange]);
 
     const handleSearchKeyDown = useCallback((event: KeyboardEvent) => {
@@ -129,7 +131,6 @@ export function MultiSelectCombobox({
                 const option = filteredOptions[activeIndex];
                 if (option) {
                     toggleOption(option);
-                    buttonRef.current?.focus();
                 }
             } else if (canCreate) {
                 createOption(trimmedSearch);
@@ -183,8 +184,8 @@ export function MultiSelectCombobox({
                  aria-autocomplete="list"
                  aria-required={required}
                  aria-describedby={ariaDescribedBy}
-                 aria-labelledby={label ? labelId : undefined}
-                 aria-label={label ? undefined : ariaLabel}
+                 aria-labelledby={label && !ariaLabel ? labelId : undefined}
+                 aria-label={ariaLabel ?? (label ? undefined : 'Tipos de estudio')}
                  onClick={() => setIsOpen(!isOpen)}
                  onKeyDown={handleKeyDown}
                  tabIndex={0}

@@ -33,7 +33,7 @@ function seed() {
 
 async function mount() {
     document.body.append(root);
-    await act(() => render(h(ClinicalTimeline, {onEditStudy: vi.fn(), onDeleteStudy: vi.fn()}), root));
+    await act(() => render(h(ClinicalTimeline, {onEditStudy: vi.fn(), onDeleteStudy: vi.fn(), onRetryDirectories: async () => {}}), root));
 }
 
 it('groups records by year, filters them and opens a study', async () => {

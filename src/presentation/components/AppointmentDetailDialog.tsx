@@ -58,7 +58,7 @@ export function AppointmentDetailDialog({appointment, returnFocusId, message, on
     const backdropDismiss = useBackdropDismiss(onClose);
 
     return (
-        <dialog ref={dialog} className="dialog appointment-detail-dialog" aria-labelledby="appointment-detail-title"
+        <dialog ref={dialog} className="dialog dialog-with-scroll appointment-detail-dialog" aria-labelledby="appointment-detail-title"
                 {...backdropDismiss}
                 onCancel={event => {
                     event.preventDefault();
@@ -73,7 +73,7 @@ export function AppointmentDetailDialog({appointment, returnFocusId, message, on
                     <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
                 </button>
             </div>
-            <div className="appointment-detail-content" role="region" aria-label="Datos del turno" tabIndex={0}>
+            <div className="dialog-scroll-body" role="region" aria-label="Datos del turno" tabIndex={0}>
                 {message && <p className="appointment-message" role="status">{message}</p>}
                 <dl className="appointment-detail-fields">
                     <div><dt>Fecha y hora</dt><dd>{formatStudyDate(appointment.date)} · {appointment.time}</dd></div>

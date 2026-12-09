@@ -1,7 +1,7 @@
 /**
  * Store para estado de UI (modales, dialogs, loading, error, offline, etc.)
  */
-import {signal} from '@preact/signals';
+import {computed, signal} from '@preact/signals';
 import type {Appointment, Study} from '@domain/models';
 
 // ------------------------------------------------------------------
@@ -42,8 +42,10 @@ export const isFolderPickerOpen = signal(false);
 export const isBackupRestoreOpen = signal(false);
 
 export const offline = signal(!navigator.onLine);
-export const directoryWarning = signal(false);
-export const directoryFailures = signal<string[]>([]);
+export type DirectoryResource = 'operations' | 'portals' | 'doctors' | 'events' | 'episodes' | 'appointments' | 'profile';
+export const directoriesLoading = signal(false);
+export const directoryFailures = signal<DirectoryResource[]>([]);
+export const directoryWarning = computed(() => !directoriesLoading.value && directoryFailures.value.length > 0);
 
 // ------------------------------------------------------------------
 // Acciones - UI

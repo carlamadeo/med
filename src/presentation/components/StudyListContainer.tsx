@@ -10,10 +10,12 @@ import {
     libraryOperation,
     libraryHasFilters,
     sortOrder,
-    resetLibraryFilters
+    resetLibraryFilters,
+    type DirectoryResource,
 } from '../state/store';
 import {StudyList} from './StudyList';
 import {EmptyState} from './EmptyState';
+import {DirectoryRecovery} from './DirectoryRecovery';
 import {Operations} from './Operations';
 import {Portals} from './Portals';
 import {Doctors} from './Doctors';
@@ -25,7 +27,14 @@ import {HealthProfileView} from './HealthProfileView';
 import {ClinicalTimeline} from './ClinicalTimeline';
 import {LaboratoryView} from './LaboratoryView';
 import type {OrderResultRequest} from './AppointmentDetailDialog';
-import type {Study, StudyDraft} from '@domain/models';
+import type {Study, StudyDraft, ViewMode} from '@domain/models';
+
+const directoryByView: Partial<Record<ViewMode, readonly DirectoryResource[]>> = {
+    portales: ['portals'],
+    medicos: ['doctors'],
+    episodios: ['episodes'],
+    perfil: ['profile'],
+};
 
 interface StudyListContainerProps {
     onLoadOrderResult?: (order: OrderResultRequest) => void;
@@ -41,7 +50,7 @@ interface StudyListContainerProps {
     availableTypes: string[];
     pageSize?: number;
     offline: boolean;
-    directoryWarning: boolean;
+    onRetryDirectories: () => Promise<void>;
     pendingChangesCount: number;
 }
 
@@ -59,20 +68,22 @@ export function StudyListContainer({
                                        availableTypes,
                                        pageSize,
                                        offline,
-                                       directoryWarning,
+                                       onRetryDirectories,
                                        pendingChangesCount
                                    }: StudyListContainerProps) {
     const studiesList = filteredStudies.value;
     const hasFilters = libraryHasFilters.value || sortOrder.value !== 'date-desc';
     const isLoading = loading.value;
     const loadError = error.value;
+    const directories = directoryByView[view.value];
 
     function clearAllFilters() {
         resetLibraryFilters();
         requestAnimationFrame(() => {
-            document.querySelector<HTMLElement>(
-                '#categories [role="combobox"], .library-classification-filters select:not(:disabled), #library-title',
-            )?.focus();
+            const firstFilter = document.querySelector<HTMLElement>(
+                '#categories [role="combobox"], .library-classification-filters select:not(:disabled)',
+            );
+            (firstFilter ?? document.getElementById('library-title'))?.focus();
         });
     }
 
@@ -83,16 +94,16 @@ export function StudyListContainer({
                     este dispositivo.</p>}
             {(pendingChangesCount > 0) && (
                 <div id="pending-changes-placeholder"/>)}
-            {directoryWarning && (
-                <p id="directory-warning" role="status">No se pudieron actualizar las operaciones y portales. Se volverá
-                    a intentar al recuperar la conexión.</p>
-            )}
-            {view.value === 'operaciones' && <Operations/>}
+            {directories && <DirectoryRecovery resources={directories} onRetry={onRetryDirectories}
+                                               focusTargetId="page-title"/>}
+            {view.value === 'operaciones' && <Operations onRetryDirectories={onRetryDirectories}/>}
             {view.value === 'episodios' && <Episodes/>}
-            {view.value === 'turnos' && <Appointments onLoadOrderResult={onLoadOrderResult}/>}
+            {view.value === 'turnos' && <Appointments onLoadOrderResult={onLoadOrderResult}
+                                                      onRetryDirectories={onRetryDirectories}/>}
             {view.value === 'perfil' && <HealthProfileView/>}
             {view.value === 'historia' && (
-                <ClinicalTimeline onEditStudy={onEdit} onDeleteStudy={onDelete} onPrintStudy={onPrint}/>
+                <ClinicalTimeline onEditStudy={onEdit} onDeleteStudy={onDelete} onPrintStudy={onPrint}
+                                  onRetryDirectories={onRetryDirectories}/>
             )}
             {view.value === 'laboratorio' && (
                 <LaboratoryView onEditStudy={onEdit} onDeleteStudy={onDelete} onPrintStudy={onPrint}/>

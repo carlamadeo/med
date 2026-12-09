@@ -8,7 +8,7 @@ import {mockAttachmentMetadata} from './mock-attachment-metadata';
 import type {Study} from '@domain/models';
 import {ExportDialog} from '@presentation/components/ExportDialog';
 import {
-    appointments, categoryTypes, directoryWarning, doctors, episodes, medicalEvents, operations,
+    appointments, categoryTypes, directoryFailures, doctors, episodes, medicalEvents, operations,
     portals, directoriesReady, studiesReady, studyLoadSkipped, setExportError, setExporting, setStudies,
 } from '@presentation/state/store';
 
@@ -73,7 +73,7 @@ afterEach(async () => {
     studiesReady.value = false;
     studyLoadSkipped.value = 0;
     directoriesReady.value = false;
-    directoryWarning.value = false;
+    directoryFailures.value = [];
     operations.value = [];
     portals.value = [];
     doctors.value = [];
@@ -241,7 +241,7 @@ it('omits optional attachments and viewer links from the ZIP when deselected', a
 
 it('blocks download after a partial directory load', async () => {
     setStudies([study('one')]);
-    directoryWarning.value = true;
+    directoryFailures.value = ['operations'];
     const createUrl = captureDownload();
     await openDialog();
     await submit();

@@ -71,7 +71,7 @@ it('renders pluralized non-zero attachment counts and icon action buttons', asyn
         },
     ];
     try {
-        await act(() => render(h(MedicalEvents, {query: ''}), root));
+        await act(() => render(h(MedicalEvents, {query: '', onRetryDirectories: async () => {}}), root));
         const cards = [...root.querySelectorAll('.event-card')];
         expect(cards).toHaveLength(2);
         // Sorted date-desc: ev-empty (2024-02-02) first, ev-one (2024-02-01) second

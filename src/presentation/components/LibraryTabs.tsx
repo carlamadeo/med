@@ -5,6 +5,7 @@ import {compareOptionLabels, normalize} from '@domain/utils';
 import {
     categoryTypes, libraryDoctor, libraryPortal, librarySpecialty, libraryYear, studies, visibleStudies,
 } from '../state/store';
+import {FilterSelect} from './FilterSelect';
 import {MultiSelectCombobox} from './MultiSelectCombobox';
 
 interface LibraryTabsProps {
@@ -48,53 +49,34 @@ export function LibraryTabs(_props: LibraryTabsProps) {
                     }}
                     placeholder="Todos los tipos"
                     searchPlaceholder="Buscar tipo…"
+                    label="Tipo de estudio"
                     ariaLabel="Filtrar por tipo de estudio"
                 />
             </div>}
-            <div className="library-select-filter">
-                <select aria-label="Filtrar por especialidad" value={activeSpecialty}
-                        disabled={!specialties.length}
-                        onChange={event => librarySpecialty.value = event.currentTarget.value}>
-                    <option value="">Todas las especialidades</option>
-                    {specialties.map(name => <option key={name} value={name}>{name}</option>)}
-                </select>
-                <svg className="icon" aria-hidden="true">
-                    <use href="#i-chevron-down"/>
-                </svg>
-            </div>
-            <div className="library-select-filter">
-                <select aria-label="Filtrar por año" value={selectedYear}
-                        disabled={!years.length}
-                        onChange={event => libraryYear.value = event.currentTarget.value}>
-                    <option value="">Todos los años</option>
-                    {years.map(year => <option key={year} value={year}>{year}</option>)}
-                </select>
-                <svg className="icon" aria-hidden="true">
-                    <use href="#i-chevron-down"/>
-                </svg>
-            </div>
-            <div className="library-select-filter">
-                <select aria-label="Filtrar por profesional" value={activeDoctor}
-                        disabled={!doctors.length}
-                        onChange={event => libraryDoctor.value = event.currentTarget.value}>
-                    <option value="">Todos los profesionales</option>
-                    {doctors.map(name => <option key={name} value={name}>{name}</option>)}
-                </select>
-                <svg className="icon" aria-hidden="true">
-                    <use href="#i-chevron-down"/>
-                </svg>
-            </div>
-            <div className="library-select-filter">
-                <select aria-label="Filtrar por institución" value={activePortal}
-                        disabled={!institutions.length}
-                        onChange={event => libraryPortal.value = event.currentTarget.value}>
-                    <option value="">Todas las instituciones</option>
-                    {institutions.map(name => <option key={name} value={name}>{name}</option>)}
-                </select>
-                <svg className="icon" aria-hidden="true">
-                    <use href="#i-chevron-down"/>
-                </svg>
-            </div>
+            <FilterSelect label="Especialidad" aria-label="Filtrar por especialidad" value={activeSpecialty}
+                          active={Boolean(activeSpecialty)} disabled={!specialties.length}
+                          onChange={event => librarySpecialty.value = event.currentTarget.value}>
+                <option value="">Todas</option>
+                {specialties.map(name => <option key={name} value={name}>{name}</option>)}
+            </FilterSelect>
+            <FilterSelect label="Año" aria-label="Filtrar por año" value={selectedYear}
+                          active={Boolean(selectedYear)} disabled={!years.length}
+                          onChange={event => libraryYear.value = event.currentTarget.value}>
+                <option value="">Todos</option>
+                {years.map(year => <option key={year} value={year}>{year}</option>)}
+            </FilterSelect>
+            <FilterSelect label="Profesional" aria-label="Filtrar por profesional" value={activeDoctor}
+                          active={Boolean(activeDoctor)} disabled={!doctors.length}
+                          onChange={event => libraryDoctor.value = event.currentTarget.value}>
+                <option value="">Todos</option>
+                {doctors.map(name => <option key={name} value={name}>{name}</option>)}
+            </FilterSelect>
+            <FilterSelect label="Institución" aria-label="Filtrar por institución" value={activePortal}
+                          active={Boolean(activePortal)} disabled={!institutions.length}
+                          onChange={event => libraryPortal.value = event.currentTarget.value}>
+                <option value="">Todas</option>
+                {institutions.map(name => <option key={name} value={name}>{name}</option>)}
+            </FilterSelect>
         </search>
     );
 }

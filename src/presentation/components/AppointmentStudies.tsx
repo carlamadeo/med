@@ -1,4 +1,4 @@
-import {useState} from 'preact/hooks';
+import {useRef, useState} from 'preact/hooks';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
 import {filterStudiesByQuery, formatStudyDate, hasStudyAttachment, reportUrl} from '@domain/library';
 import type {Appointment, Study} from '@domain/models';
@@ -81,6 +81,7 @@ export function PrepareAppointment({
     appointment?: Appointment;
 }) {
     const [preparing, setPreparing] = useState(false);
+    const trigger = useRef<HTMLButtonElement>(null);
     const actionTitle = 'Documentos';
     const turnAttachments = appointment && !appointment.syncStatus ? appointmentAttachments(appointment) : [];
     if ((!studyIds?.length && !turnAttachments.length) || isLocalDemo.value) return null;
@@ -139,13 +140,18 @@ export function PrepareAppointment({
             {sources.length > 0 && (
                 <button
                     type="button"
+                    ref={trigger}
                     className="button ghost button-sm appointment-prepare"
+                    aria-haspopup="dialog"
                     onClick={() => setPreparing(true)}
                 >
                     {actionTitle}
                 </button>
             )}
-            {preparing && <ConsultationPackageDialog sources={sources} title={actionTitle} onClose={() => setPreparing(false)}/>}
+            {preparing && (
+                <ConsultationPackageDialog sources={sources} title={actionTitle} returnFocus={trigger.current}
+                                           onClose={() => setPreparing(false)}/>
+            )}
         </>
     );
 }
