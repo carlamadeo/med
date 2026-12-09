@@ -371,8 +371,7 @@ test('permite usar acciones rápidas, estudios recientes y búsqueda global desd
         .getByRole('button', {name: 'Agregar estudio', exact: true})).toBeEnabled();
 
     await page.keyboard.press('n');
-    await expect(page.getByRole('dialog', {name: 'Agregar estudio'})).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', {name: 'Agregar estudio'})).toBeHidden();
 
     await page.getByRole('button', {name: 'Nuevo episodio', exact: true}).click();
     await expect(page.getByRole('dialog', {name: 'Nuevo episodio'})).toBeVisible();

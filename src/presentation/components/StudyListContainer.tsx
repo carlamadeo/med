@@ -63,12 +63,14 @@ export function StudyListContainer({
                                        pendingChangesCount
                                    }: StudyListContainerProps) {
     const studiesList = filteredStudies.value;
-    const hasFilters = libraryHasFilters.value || sortOrder.value !== 'date-desc';
+    const hasFilters = libraryHasFilters.value;
     const isLoading = loading.value;
     const loadError = error.value;
 
     function clearAllFilters() {
+        const currentSortOrder = sortOrder.value;
         resetLibraryFilters();
+        sortOrder.value = currentSortOrder;
         requestAnimationFrame(() => {
             document.querySelector<HTMLElement>(
                 '#categories [role="combobox"], .library-classification-filters select:not(:disabled), #library-title',
@@ -153,8 +155,7 @@ export function StudyListContainer({
                         </p>}
                     {categoryTypes.value.length === 1 && !isLoading && !loadError && (
                         <p className="related-heading">Estudios
-                            de {categoryTypes.value[0]} · {studiesList.length} {studiesList.length === 1 ? 'estudio' : 'estudios'},
-                            ordenados por fecha</p>
+                            de {categoryTypes.value[0]} · {studiesList.length} {studiesList.length === 1 ? 'estudio' : 'estudios'}</p>
                     )}
 
                     {isLoading ? (

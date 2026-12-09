@@ -136,15 +136,6 @@ export function LibraryPage() {
                 setPaletteOpen((prev) => !prev);
                 return;
             }
-            if (!typesReady || event.ctrlKey || event.metaKey || event.altKey ||
-                document.querySelector('dialog[open]')) return;
-            const target = event.target;
-            if (target instanceof HTMLElement && !target.closest('dialog:not([open])') &&
-                (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-            if (event.key.toLowerCase() === 'n' && !event.repeat) {
-                event.preventDefault();
-                openEditor(null);
-            }
         };
         document.addEventListener('keydown', handleShortcut);
         return () => document.removeEventListener('keydown', handleShortcut);
