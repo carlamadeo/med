@@ -3,17 +3,16 @@ import {expect, it, vi} from 'vitest';
 import {driveAuth} from '@data';
 import {studiesReady} from '@presentation/state/store';
 import {gis} from './fake-google';
-import {$, mountPage, typeInto} from './page';
+import {$, mountPage} from './page';
 
 it('clears library search and filters when another account signs in', async () => {
     await mountPage();
     await vi.waitFor(() => expect(studiesReady.value).toBe(true));
-    const search = 'input[aria-label="Buscar estudios"]';
+    expect(document.querySelector('input[aria-label="Buscar estudios"]')).toBeNull();
     const year = $<HTMLSelectElement>('select[aria-label="Filtrar por año"]');
     const doctor = $<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]');
     const portal = $<HTMLSelectElement>('select[aria-label="Filtrar por institución"]');
     await act(() => {
-        typeInto(search, 'Informe privado');
         $('#categories [role="combobox"]')?.click();
         year.value = '2024';
         year.dispatchEvent(new Event('change', {bubbles: true}));
@@ -37,7 +36,6 @@ it('clears library search and filters when another account signs in', async () =
     await vi.waitFor(() => expect($('#library').hidden).toBe(false));
     await vi.waitFor(() => expect(studiesReady.value).toBe(true));
 
-    expect($<HTMLInputElement>(search).value).toBe('');
     expect($<HTMLSelectElement>('select[aria-label="Filtrar por año"]').value).toBe('');
     expect($<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]').value).toBe('');
     expect($<HTMLSelectElement>('select[aria-label="Filtrar por institución"]').value).toBe('');

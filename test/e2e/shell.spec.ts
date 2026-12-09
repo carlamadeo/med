@@ -373,9 +373,10 @@ test('permite usar acciones rápidas, estudios recientes y búsqueda global desd
     await page.keyboard.press('Escape');
 
     await navigateTo(page, 'cronologia');
-    const library = page.getByRole('searchbox', {name: 'Buscar estudios'});
-    await library.fill('rodilla');
+    await page.getByRole('combobox', {name: 'Filtrar por profesional'}).selectOption('Dr. Gómez');
     await expect(page.locator('.library-table .study-title')).toHaveText(['Resonancia de rodilla']);
+    await page.getByRole('button', {name: 'Limpiar filtros'}).click();
+    await expect(page.locator('.library-table .study-title')).toHaveCount(3);
 });
 
 test('permite desplazarse solo de arriba abajo al agendar un turno en móvil', async ({page}) => {
@@ -667,7 +668,7 @@ test('busca en la Biblioteca móvil y muestra la fecha y las acciones de acceso'
     const library = page.getByRole('region', {name: 'Biblioteca'});
     const table = library.getByRole('table');
     const rows = table.locator('tbody tr:not(.year-divider-row)');
-    const search = library.getByRole('searchbox', {name: 'Buscar estudios'});
+    await expect(library.getByRole('searchbox', {name: 'Buscar estudios'})).toHaveCount(0);
     await expect(rows).toHaveCount(3);
     await expect(table.getByRole('columnheader', {name: 'Estado'})).toHaveCount(0);
     for (const [label, icon] of [
@@ -691,14 +692,14 @@ test('busca en la Biblioteca móvil y muestra la fecha y las acciones de acceso'
     await library.getByRole('option', {name: /^Mamografía\b/}).click();
     await library.getByRole('combobox', {name: 'Filtrar por tipo de estudio'}).click();
     await library.getByRole('option', {name: /^Resonancia\b/}).click();
-    await search.fill('CLINICA SANTA MARIA');
+    const institution = library.getByRole('combobox', {name: 'Filtrar por institución'});
+    await institution.selectOption('Clínica Santa María');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Resonancia de rodilla');
-
-    await search.fill('sin coincidencia');
-    await expect(library.getByText('No hay resultados')).toBeVisible();
-    await library.getByRole('button', {name: 'Limpiar filtros'}).click();
-    await expect(search).toBeFocused();
+    const clearButton = library.getByRole('button', {name: 'Limpiar filtros'});
+    await expect(clearButton).toBeVisible();
+    await clearButton.click();
+    await expect(institution).toHaveValue('');
     await expect(rows).toHaveCount(3);
 
     const specialty = library.getByRole('combobox', {name: 'Filtrar por especialidad'});
@@ -876,7 +877,7 @@ test('muestra todos los iconos del estudio en un ancho de 320 píxeles', async (
     await expect(page.locator('#resumen')).toBeVisible();
     await navigateTo(page, 'cronologia');
     const library = page.getByRole('region', {name: 'Biblioteca'});
-    await expect(library.getByRole('searchbox', {name: 'Buscar estudios'})).toBeVisible();
+    await expect(library.locator('#library-title')).toBeVisible();
     const row = library.getByRole('row').filter({hasText: 'Mamografía bilateral'});
     const actions = [
         row.getByRole('link', {name: /^Abrir informe de Mamografía bilateral/}),

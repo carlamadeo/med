@@ -1,7 +1,7 @@
 import {
     doctorNames, normalizeDoctorName, portalNames, specialtyNames, studyYears, usedStudyTypeCounts,
 } from '@domain/library';
-import {normalize} from '@domain/utils';
+import {compareOptionLabels, normalize} from '@domain/utils';
 import {
     categoryTypes, libraryDoctor, libraryPortal, librarySpecialty, libraryYear, studies, visibleStudies,
 } from '../state/store';
@@ -20,7 +20,7 @@ export function LibraryTabs(_props: LibraryTabsProps) {
     const selectedPortal = libraryPortal.value;
     const specialties = specialtyNames(records, selectedSpecialty ? [selectedSpecialty] : []);
     const years = studyYears(records, selectedYear ? [selectedYear] : []);
-    const doctors = doctorNames(records, selectedDoctor ? [selectedDoctor] : []);
+    const doctors = doctorNames(records, selectedDoctor ? [selectedDoctor] : []).sort(compareOptionLabels);
     const institutions = portalNames(records, selectedPortal ? [{name: selectedPortal}] : []);
     if (!records.length && !options.length && !specialties.length && !years.length && !doctors.length && !institutions.length) {
         return null;

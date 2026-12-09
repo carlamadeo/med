@@ -1,4 +1,3 @@
-import {useRef} from 'preact/hooks';
 import {
     filteredStudies,
     loading,
@@ -63,11 +62,19 @@ export function StudyListContainer({
                                        directoryWarning,
                                        pendingChangesCount
                                    }: StudyListContainerProps) {
-    const searchInput = useRef<HTMLInputElement>(null);
     const studiesList = filteredStudies.value;
     const hasFilters = libraryHasFilters.value || sortOrder.value !== 'date-desc';
     const isLoading = loading.value;
     const loadError = error.value;
+
+    function clearAllFilters() {
+        resetLibraryFilters();
+        requestAnimationFrame(() => {
+            document.querySelector<HTMLElement>(
+                '#categories [role="combobox"], .library-classification-filters select:not(:disabled), #library-title',
+            )?.focus();
+        });
+    }
 
     return (
         <>
@@ -113,21 +120,26 @@ export function StudyListContainer({
                                 {studiesList.length}<span className="sr-only"> estudios</span>
                             </span>
                         </div>
-                        <div className="search library-search">
-                            <svg className="icon" aria-hidden="true">
-                                <use href="#i-search"/>
-                            </svg>
-                            <input
-                                ref={searchInput}
-                                type="search"
-                                aria-label="Buscar estudios"
-                                placeholder="Nombre, profesional o institución"
-                                value={libraryQuery.value}
-                                onInput={(event) => libraryQuery.value = event.currentTarget.value}
-                            />
-                        </div>
+                        {hasFilters && studiesList.length > 0 && !isLoading && !loadError && (
+                            <button
+                                type="button"
+                                className="button secondary button-sm library-clear-filters"
+                                onClick={clearAllFilters}
+                            >
+                                Limpiar filtros
+                            </button>
+                        )}
                     </div>
                     <LibraryTabs availableTypes={availableTypes}/>
+                    {libraryQuery.value.trim() && (
+                        <p className="active-filter-pill">
+                            Búsqueda: {libraryQuery.value.trim()}{' '}
+                            <button type="button" className="button quiet button-sm"
+                                    onClick={() => libraryQuery.value = ''}>
+                                Quitar filtro
+                            </button>
+                        </p>
+                    )}
                     {libraryPortal.value && <p className="active-filter-pill">Institución: {libraryPortal.value}
                         <button type="button" className="button quiet button-sm"
                                 onClick={() => libraryPortal.value = ''}>Quitar filtro
@@ -193,15 +205,12 @@ export function StudyListContainer({
                         <EmptyState
                             variant="no-results"
                             title="No hay resultados"
-                            description="Probá con otro término o cambiá los filtros."
+                            description="Probá cambiando o limpiando los filtros."
                             action={
                                 <button
                                     className="button secondary"
                                     type="button"
-                                    onClick={() => {
-                                        resetLibraryFilters();
-                                        searchInput.current?.focus();
-                                    }}
+                                    onClick={clearAllFilters}
                                 >
                                     Limpiar filtros
                                 </button>

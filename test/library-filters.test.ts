@@ -61,7 +61,7 @@ it('shows study type filters directly and filters the library', async () => {
     expect(filteredStudies.value).toHaveLength(3);
 });
 
-it('combines accent-insensitive study search with multiple selected types', async () => {
+it('combines multiple selected types with dropdown filters and clears active filters from the header', async () => {
     view.value = 'cronologia';
     const base = {date: '2024-01-01', viewer: '', reportName: '', hasPdf: false, driveModifiedTime: '', revision: '1'};
     setStudies([
@@ -104,20 +104,11 @@ it('combines accent-insensitive study search with multiple selected types', asyn
         offline: false, directoryWarning: false, pendingChangesCount: 0,
     }), root));
 
-    const search = root.querySelector<HTMLInputElement>('input[type="search"][aria-label="Buscar estudios"]');
-    expect(search).not.toBeNull();
-    const searchFor = (query: string) => act(() => {
-        if (!search) throw new Error('Missing search input');
-        search.value = query;
-        search.dispatchEvent(new Event('input', {bubbles: true}));
-    });
-    const button = (label: string) => [...root.querySelectorAll('button')].find((item) => item.textContent?.trim() === label);
+    expect(root.querySelector('input[aria-label="Buscar estudios"]')).toBeNull();
+    expect(root.querySelector('.library-clear-filters')).toBeNull();
+    const doctorSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]')!;
     const titles = () => [...root.querySelectorAll('.study-title')].map((title) => title.textContent);
 
-    await searchFor('  TORAX ');
-    expect(titles()).toEqual(['Radiografía de tórax']);
-    await searchFor('NUNEZ');
-    expect(titles()).toEqual(['Radiografía de tórax', 'Ecografía renal']);
     await act(() => root.querySelector<HTMLElement>('#categories [role="combobox"]')?.click());
     const typeOption = (name: string) =>
         [...root.querySelectorAll<HTMLLIElement>('#categories [role="option"]')]
@@ -125,23 +116,38 @@ it('combines accent-insensitive study search with multiple selected types', asyn
     await act(() => typeOption('Radiografía')?.click());
     await act(() => root.querySelector<HTMLElement>('#categories [role="combobox"]')?.click());
     await act(() => typeOption('Análisis')?.click());
+    await act(() => {
+        doctorSelect.value = 'Dra. Núñez';
+        doctorSelect.dispatchEvent(new Event('change', {bubbles: true}));
+    });
     expect(titles()).toEqual(['Radiografía de tórax']);
+    const headerClear = root.querySelector<HTMLButtonElement>('.library-clear-filters');
+    expect(headerClear?.textContent?.trim()).toBe('Limpiar filtros');
 
-    await searchFor('clinica sur');
-    expect(titles()).toEqual(['Radiografía de tórax', 'Hemograma']);
-    await searchFor('sin coincidencia');
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('No hay resultados');
-    expect(root.textContent).not.toContain('Tu archivo empieza acá');
-
-    await act(() => button('Limpiar filtros')?.click());
-    expect(search?.value).toBe('');
+    await act(() => headerClear?.click());
     expect(titles()).toHaveLength(3);
     expect(categoryTypes.value).toEqual([]);
+    expect(doctorSelect.value).toBe('');
+    expect(root.querySelector('.library-clear-filters')).toBeNull();
+
+    await act(() => root.querySelector<HTMLElement>('#categories [role="combobox"]')?.click());
+    await act(() => typeOption('Ecografía')?.click());
+    await act(() => {
+        doctorSelect.value = 'Dr. Méndez';
+        doctorSelect.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('No hay resultados');
+
+    const emptyClear = [...root.querySelectorAll('button')].find((item) => item.textContent?.trim() === 'Limpiar filtros');
+    await act(() => emptyClear?.click());
+    expect(titles()).toHaveLength(3);
+    expect(categoryTypes.value).toEqual([]);
+    expect(doctorSelect.value).toBe('');
     await act(() => setStudies([]));
     expect(root.textContent).toContain('Tu archivo empieza acá');
 });
 
-it('shows studies with and without printed copies in the same library search', async () => {
+it('shows studies with and without printed copies in the library', async () => {
     view.value = 'cronologia';
     const base = {
         date: '2024-01-01', types: ['Otro'], doctor: '', portal: '', viewer: '', reportName: '',
@@ -164,18 +170,10 @@ it('shows studies with and without printed copies in the same library search', a
     }), root));
 
     expect(root.querySelector('.library-advanced')).toBeNull();
+    expect(root.querySelector('input[aria-label="Buscar estudios"]')).toBeNull();
     expect(filteredStudies.value).toHaveLength(3);
-    const search = root.querySelector<HTMLInputElement>('input[type="search"]')!;
-    await act(() => {
-        search.value = 'radiografía';
-        search.dispatchEvent(new Event('input', {bubbles: true}));
-    });
     expect([...root.querySelectorAll('.study-title')].map(title => title.textContent))
-        .toEqual(['Radiografía de rodilla', 'Radiografía de tórax']);
-    await act(() => {
-        search.value = '';
-        search.dispatchEvent(new Event('input', {bubbles: true}));
-    });
+        .toEqual(['Radiografía de rodilla', 'Radiografía de tórax', 'Ecografía abdominal']);
 });
 
 it('filters the library by year, professional, and institution dropdowns and resets them', async () => {
@@ -216,7 +214,7 @@ it('filters the library by year, professional, and institution dropdowns and res
     const titles = () => [...root.querySelectorAll('.study-title')].map((el) => el.textContent);
 
     expect([...yearSelect.options].map(o => o.value)).toEqual(['', '2025', '2024']);
-    expect([...doctorSelect.options].map(o => o.value)).toEqual(['', 'Dra. Núñez', 'Dr. Méndez']);
+    expect([...doctorSelect.options].map(o => o.value)).toEqual(['', 'Dr. Méndez', 'Dra. Núñez']);
     expect([...portalSelect.options].map(o => o.value)).toEqual(['', 'Clínica Sur', 'Hospital Central']);
 
     await selectValue(yearSelect, '2024');
@@ -228,6 +226,15 @@ it('filters the library by year, professional, and institution dropdowns and res
     await selectValue(portalSelect, 'Hospital Central');
     expect(titles()).toEqual(['Análisis clínico']);
 
+    const activeClear = root.querySelector<HTMLButtonElement>('.library-clear-filters')!;
+    expect(activeClear).not.toBeNull();
+    await act(() => activeClear.click());
+    expect(yearSelect.value).toBe('');
+    expect(doctorSelect.value).toBe('');
+    expect(portalSelect.value).toBe('');
+    expect(titles()).toHaveLength(3);
+
+    await selectValue(yearSelect, '2024');
     await selectValue(portalSelect, 'Clínica Sur');
     expect(root.querySelector('[role="status"]')?.textContent).toContain('No hay resultados');
 
