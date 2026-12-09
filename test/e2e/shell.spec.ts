@@ -276,9 +276,10 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
             : cards.getByRole('button', {name: /^Ver turno de /});
         expect((await actions.first().boundingBox())!.y).toBeCloseTo((await actions.last().boundingBox())!.y);
         await page.setViewportSize({width: 1100, height: 900});
-        for (const card of await cards.all()) {
-            expect((await card.boundingBox())!.width).toBeCloseTo(384);
-        }
+        const grid = cards.first().locator('..');
+        const lastCard = (await cards.last().boundingBox())!;
+        const gridBox = (await grid.boundingBox())!;
+        expect(lastCard.x + lastCard.width).toBeCloseTo(gridBox.x + gridBox.width);
     }
 });
 
@@ -1731,3 +1732,140 @@ test('ordena Biblioteca con rótulos legibles según el ancho de su contenedor',
         await expect(firstStudy).toHaveText(descending);
     }
 });
+
+test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fichas', async ({page, isMobile}) => {
+    test.skip(isMobile, 'Mide una matriz de anchos CSS sobre el mismo navegador de escritorio');
+    let quantity = 1;
+    const longName = 'SeguimientoInterdisciplinarioFicticio'.repeat(3);
+    await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
+        const query = new URL(route.request().url()).searchParams.get('q') ?? '';
+        const marker = ['operacion-v1', 'turno-v1'].find(value => query.includes(`'${value}'`));
+        if (!marker) return route.fallback();
+        const records = Array.from({length: quantity}, (_, index) => {
+            const date = `2099-05-0${index + 1}`;
+            const description = marker === 'operacion-v1'
+                ? {name: index % 2 ? longName : `Operación ficticia ${index}`, date,
+                    notes: index % 2 ? 'Nota de ejemplo para seguimiento. '.repeat(4) : ''}
+                : {professional: index % 2 ? longName : `Profesional ficticio ${index}`, date, time: '10:30',
+                    timeZone: 'America/Argentina/Buenos_Aires', status: 'scheduled', cost: null, coverage: null,
+                    studyIds: index % 2 ? [] : ['study-1'],
+                    location: index % 2 ? 'Consultorio ficticio de seguimiento' : ''};
+            return {id: `${marker}-${index}`, version: '1', mimeType: 'application/json',
+                appProperties: {misEstudios: marker}, description: JSON.stringify(description)};
+        });
+        return route.fulfill({json: {files: records}});
+    });
+
+    for (const count of [1, 2, 4, 7]) {
+        quantity = count;
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`/?fichas=${count}`);
+        for (const [view, selector, footer] of [
+            ['turnos', '.appointment-list', '.appointment-actions'],
+            ['operaciones', '.operation-grid', '.operation-card-foot'],
+        ] as const) {
+            await navigateTo(page, view);
+            const grid = page.locator(selector);
+            const cards = grid.locator(':scope > li');
+            await expect(cards).toHaveCount(count);
+            await page.evaluate(() => document.fonts.ready.then(() => true));
+            for (const [width, height] of [[390, 844], [768, 1024], [1025, 768], [1440, 900], [1920, 1080]] as const) {
+                await page.setViewportSize({width, height});
+                const {available, right} = await grid.evaluate(element => ({
+                    available: element.getBoundingClientRect().width,
+                    right: element.getBoundingClientRect().right,
+                }));
+                const items = await cards.evaluateAll((nodes, selector) => nodes.map(node => {
+                    const box = node.getBoundingClientRect();
+                    const foot = node.querySelector(selector)?.getBoundingClientRect();
+                    return {top: box.top, right: box.right, width: box.width, height: box.height,
+                        overflow: node.scrollWidth - node.clientWidth,
+                        footerBottom: foot?.height ? foot.bottom : undefined};
+                }), footer);
+                const firstRow = items.filter(item => item.top === items[0]!.top);
+                const expectedColumns = width >= 1440 ? Math.min(3, count) : 1;
+                expect(firstRow).toHaveLength(expectedColumns);
+                if (count === 1) expect(items[0]!.width).toBeCloseTo(Math.min(available, 384));
+                else expect(firstRow.at(-1)!.right).toBeCloseTo(right);
+                expect(items.every(item => item.overflow === 0)).toBe(true);
+                expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+                for (const rowTop of new Set(items.map(item => item.top))) {
+                    const row = items.filter(item => item.top === rowTop);
+                    expect(Math.max(...row.map(item => item.height)) - Math.min(...row.map(item => item.height))).toBeLessThan(1);
+                    const feet = row.flatMap(item => item.footerBottom === undefined ? [] : [item.footerBottom]);
+                    if (feet.length > 1) expect(Math.max(...feet) - Math.min(...feet)).toBeLessThan(1);
+                }
+            }
+            if (count === 7 && view === 'turnos') {
+                const withDocs = cards.filter({has: page.getByRole('button', {name: 'Documentos'})}).first();
+                await withDocs.getByRole('button', {name: 'Documentos'}).click();
+                await expect(page.getByRole('dialog', {name: 'Documentos'})).toBeVisible();
+                await page.keyboard.press('Escape');
+                await withDocs.getByRole('button', {name: /^Ver turno de/}).click();
+                await expect(page.getByRole('dialog', {name: 'Detalle del turno'})).toBeVisible();
+                await page.keyboard.press('Escape');
+            }
+            if (count === 7 && view === 'operaciones') {
+                await cards.first().getByRole('button', {name: 'Editar'}).click();
+                await expect(page.getByRole('dialog', {name: 'Editar operación'})).toBeVisible();
+                await page.keyboard.press('Escape');
+                await cards.first().getByRole('button', {name: 'Vincular estudios'}).click();
+                await expect(page.locator('#operation-detail-title')).toBeVisible();
+            }
+        }
+    }
+});
+
+for (const populated of [true, false]) {
+    test(`muestra la actividad en el Resumen inicial ${populated ? 'con datos largos' : 'con el archivo vacío'}`, async ({page, browserName}) => {
+        const longMedication = 'MedicamentoFicticioConNombreExtenso'.repeat(2);
+        const longOperation = 'ProcedimientoInterdisciplinarioFicticio'.repeat(2);
+        await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
+            if (!populated) return route.fulfill({json: {files: []}});
+            const query = new URL(route.request().url()).searchParams.get('q') ?? '';
+            const records = {
+                'operacion-v1': {name: longOperation, date: '2026-10-12'},
+                'perfil-v1': {regularMedications: [{name: longMedication}, {name: 'Otro medicamento ficticio'}]},
+                'turno-v1': {professional: 'Profesional de prueba', date: '2099-05-01', time: '10:30',
+                    timeZone: 'America/Argentina/Buenos_Aires', status: 'scheduled', cost: null, coverage: null},
+            };
+            const marker = (Object.keys(records) as (keyof typeof records)[]).find(value => query.includes(`'${value}'`));
+            if (!marker) return route.fallback();
+            return route.fulfill({json: {files: [{id: marker, version: '1', mimeType: 'application/json',
+                appProperties: {misEstudios: marker}, description: JSON.stringify(records[marker])}]}});
+        });
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto('/');
+        const activity = page.getByRole('heading', {name: 'Actividad de salud'});
+        const kpis = page.locator('.kpi-card');
+        await expect(kpis).toHaveCount(4);
+        if (populated) {
+            await expect(kpis.filter({hasText: 'Medicamentos actuales'})).toContainText(longMedication);
+            await expect(kpis.filter({hasText: 'Operaciones'})).toContainText(longOperation);
+            await expect(page.getByText('Profesional de prueba', {exact: true})).toBeVisible();
+        } else {
+            await expect(page.getByText('No hay turnos próximos.')).toBeVisible();
+            await expect(page.getByText('Todavía no hay actividad de salud en este período.')).toBeVisible();
+        }
+        await expect(activity).toBeInViewport({ratio: 1});
+        await page.setViewportSize({width: 320, height: 700});
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        for (const card of await kpis.all()) {
+            await expect(card.locator('.kpi-label')).toHaveCSS('font-size', '12px');
+            expect(await card.evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+        if (browserName === 'chromium') {
+            await kpis.first().getByRole('button').focus();
+            await page.keyboard.press('Tab');
+            await expect(kpis.nth(1).getByRole('button')).toBeFocused();
+            await expect(kpis.nth(1)).toHaveCSS('outline-style', 'solid');
+        }
+
+        await page.setViewportSize({width: 1440, height: 900});
+        const chart = (await page.locator('.chart-card').boundingBox())!;
+        const recent = (await page.getByRole('heading', {name: 'Estudios recientes'}).boundingBox())!;
+        expect(recent.x).toBeGreaterThan(chart.x + chart.width);
+        expect(chart.y).toBeGreaterThan((await kpis.last().boundingBox())!.y);
+    });
+}

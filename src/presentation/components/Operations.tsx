@@ -382,7 +382,7 @@ export function Operations({onRetryDirectories}: {onRetryDirectories: () => Prom
 
         <DirectoryRecovery resources={['operations']} onRetry={onRetryDirectories} focusTargetId="operations-title"/>
         {visible.length ? (
-            <ul id="operations-list" className="operation-grid">
+            <ul id="operations-list" className="record-card-grid operation-grid">
                 {visible.map((operation) => {
                     const count = studies.value.filter((study) => study.operationId === operation.id).length;
                     const countLabel = count === 1 ? '1 estudio' : `${count} estudios`;

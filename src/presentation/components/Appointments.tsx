@@ -380,7 +380,7 @@ export function Appointments({onLoadOrderResult, onRetryDirectories}: Appointmen
                                 <h3 id="appointments-active-title">Próximos y pendientes de cierre</h3>
                                 <span className="count-badge">{activeAppointments.length}</span>
                             </div>
-                            <ul className="appointment-list">
+                            <ul className="record-card-grid appointment-list">
                                 {activeAppointments.map(renderAppointmentCard)}
                             </ul>
                         </section>
@@ -391,7 +391,7 @@ export function Appointments({onLoadOrderResult, onRetryDirectories}: Appointmen
                                 <h3 id="appointments-history-title">Historial de consultas y turnos</h3>
                                 <span className="count-badge">{historyAppointments.length}</span>
                             </div>
-                            <ul className="appointment-list">
+                            <ul className="record-card-grid appointment-list">
                                 {historyAppointments.map(renderAppointmentCard)}
                             </ul>
                         </section>

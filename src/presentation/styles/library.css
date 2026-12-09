@@ -467,6 +467,45 @@
     content: none;
 }
 
+@media (max-width: 720px) {
+    .kpi-grid {
+        gap: var(--space-2);
+    }
+
+    .kpi-card {
+        padding: var(--space-3);
+    }
+
+    .kpi-top {
+        gap: var(--space-1);
+        align-items: flex-start;
+        overflow-wrap: anywhere;
+    }
+
+    .kpi-label {
+        display: block;
+        line-height: 1.35;
+    }
+
+    .kpi-icon {
+        flex: none;
+        width: var(--space-6);
+        height: var(--space-6);
+    }
+
+    .kpi-value {
+        margin-top: var(--space-2);
+        font-size: var(--text-2xl);
+        overflow-wrap: anywhere;
+    }
+
+    .kpi-foot {
+        flex-wrap: wrap;
+        gap: var(--space-1);
+        margin-top: var(--space-2);
+    }
+}
+
 .kpi-note, .study-title {
     max-width: none;
     overflow: visible;

@@ -94,6 +94,19 @@
     box-shadow: none;
 }
 
+.record-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--record-card-min-width)), 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.record-card-grid > :only-child {
+    max-inline-size: var(--record-card-reading-width);
+}
+
 .portal-card:hover, .operation-card:hover {
     transform: none;
 }

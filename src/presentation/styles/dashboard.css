@@ -1460,10 +1460,6 @@
 }
 
 @media (max-width: 720px) {
-    .kpi-grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
     .resumen-side {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -2269,21 +2265,13 @@
     font-size: 0.75rem;
 }
 
-.operation-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
 .operation-card {
     position: relative;
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 0.65rem;
-    align-content: start;
     padding: 1rem;
+    overflow-wrap: anywhere;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
@@ -2376,6 +2364,7 @@
 
 .operation-card-foot {
     display: flex;
+    margin-block-start: auto;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
@@ -4195,19 +4184,11 @@ label.linked-row {
     letter-spacing: -0.01em;
 }
 
-.appointment-list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
 .appointment-card {
     position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
     gap: 0.5rem 0.75rem;
     align-items: start;
     padding: 0.75rem;
@@ -4439,29 +4420,9 @@ label.linked-row {
 }
 
 @media (width > 720px) {
-    .operation-grid,
-    .appointment-list {
-        grid-template-columns: repeat(auto-fill, min(100%, 24rem));
-    }
-
-    .operation-grid {
-        grid-auto-rows: 1fr;
-    }
-
     .operation-card {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-        padding: 0.75rem;
-        overflow-wrap: anywhere;
-    }
-
-    .operation-card-foot {
-        margin-block-start: auto;
-    }
-
-    .appointment-card {
-        grid-template-rows: 1fr auto;
+        gap: var(--space-2);
+        padding: var(--space-3);
     }
 }
 
