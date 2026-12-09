@@ -9,7 +9,7 @@ export const DEFAULT_APPOINTMENT_TIME_ZONE = 'America/Argentina/Buenos_Aires';
 export const LEGACY_APPOINTMENT_PRESCRIPTION_ID = '0';
 
 export const APPOINTMENT_ATTACHMENT_CATEGORIES = {
-    prescription: 'Recetas de farmacia',
+    prescription: 'Recetas',
     order: 'Órdenes de estudio',
 } as const;
 

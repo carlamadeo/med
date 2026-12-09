@@ -25,10 +25,10 @@ async function openConsultation(studyIds: string[], newAttachments?: Appointment
         $('#nav-turnos').click();
     });
     const card = $('.appointment-card');
-    const prepare = () => [...card.querySelectorAll('button')].find(button => button.textContent === 'Preparar consulta');
+    const prepare = () => [...card.querySelectorAll('button')].find(button => button.textContent === 'Documentos');
     await vi.waitFor(() => expect(prepare()).toBeDefined());
     await act(() => prepare()!.click());
-    return $<HTMLDialogElement>('dialog[open][aria-label="Preparar consulta"]');
+    return $<HTMLDialogElement>('dialog[open][aria-label="Documentos"]');
 }
 
 function captureDownload() {
@@ -41,7 +41,7 @@ function captureDownload() {
 }
 
 function consultationButton(dialog: HTMLDialogElement, label: string) {
-    const button = [...dialog.querySelectorAll('button')].find(item => item.textContent?.trim() === label);
+    const button = [...dialog.querySelectorAll('button')].find(item => item.textContent?.trim() === label || item.querySelector('strong')?.textContent === label);
     expect(button).toBeDefined();
     return button!;
 }
@@ -58,6 +58,21 @@ function mockNativeShare(supported: boolean) {
     return share;
 }
 
+it('selects only the chosen document category and preselects every file', async () => {
+    const order = new File(['%PDF-1.7\norden'], 'orden.pdf', {type: 'application/pdf'});
+    const prescription = new File(['%PDF-1.7\nreceta'], 'receta.pdf', {type: 'application/pdf'});
+    const dialog = await openConsultation([SEED_PDF_ID], [
+        {id: 'order-1', category: 'order', file: order},
+        {id: 'prescription-1', category: 'prescription', file: prescription},
+    ]);
+    await act(() => consultationButton(dialog, 'Recetas').click());
+    const checked = [...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')];
+    expect(checked).toHaveLength(1);
+    expect(checked[0]!.closest('label')?.textContent).toContain('receta.pdf');
+    expect(dialog.textContent).not.toContain('orden.pdf');
+    expect(dialog.textContent).not.toContain('Ecografía abdominal');
+});
+
 it('shares the selected reports as separate attachments and only sends explicitly selected viewer links', async () => {
     fakeDriveFile(SEED_PDF_ID)!.content = '%PDF-ecografia';
     addRemoteRaw('study-report', {
@@ -67,7 +82,8 @@ it('shares the selected reports as separate attachments and only sends explicitl
     fakeDriveFile('study-report')!.content = png;
     const share = mockNativeShare(true);
     const dialog = await openConsultation([SEED_PDF_ID, 'study-report']);
-    await act(() => dialog.querySelectorAll<HTMLInputElement>('[data-source="viewer"]')[1]!.click());
+    await act(() => consultationButton(dialog, 'Estudios').click());
+    await act(() => dialog.querySelectorAll<HTMLInputElement>('[data-source="viewer"]')[0]!.click());
     await act(() => consultationButton(dialog, 'Preparar para compartir').click());
     await vi.waitFor(() => expect(consultationButton(dialog, 'Compartir archivos').disabled).toBe(false));
     expect(share).not.toHaveBeenCalled();
@@ -88,6 +104,7 @@ it('lets the user download a standalone attachment when the browser rejects nati
     fakeDriveFile(SEED_PDF_ID)!.content = '%PDF-ecografia';
     const share = mockNativeShare(false);
     const dialog = await openConsultation([SEED_PDF_ID]);
+    await act(() => consultationButton(dialog, 'Estudios').click());
     const download = captureDownload();
     await act(() => consultationButton(dialog, 'Preparar para compartir').click());
     await vi.waitFor(() => expect(consultationButton(dialog, 'Descargar 2024-01-15 - Ecografía abdominal.pdf').disabled).toBe(false));
@@ -108,14 +125,15 @@ it('downloads one copy of each selected report and only explicitly selected view
         viewer: 'https://portal.example/consulta',
     });
     const dialog = await openConsultation([SEED_PDF_ID, 'study-association']);
+    await act(() => consultationButton(dialog, 'Estudios').click());
     expect(document.querySelectorAll('.appointment-card > .appointment-card-body a')).toHaveLength(0);
     expect(dialog.querySelectorAll(`a[href*="/${SEED_PDF_ID}/"]`)).toHaveLength(1);
     expect(dialog.querySelectorAll('input[type="checkbox"][data-source="attachment"]')).toHaveLength(1);
     const viewers = [...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"][data-source="viewer"]')];
     expect(viewers).toHaveLength(2);
-    expect(viewers.every(viewer => !viewer.checked)).toBe(true);
+    expect(viewers.every(viewer => viewer.checked)).toBe(true);
     expect(dialog.textContent).not.toContain('Análisis de sangre');
-    await act(() => viewers[1]!.click());
+    await act(() => viewers[0]!.click());
     const download = captureDownload();
     await act(() => {
         dialog.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', {
@@ -137,9 +155,10 @@ it('lets the user include an order and leave out a prescription attached to the 
         {id: 'order-1', category: 'order', file: order},
         {id: 'prescription-1', category: 'prescription', file: prescription},
     ]);
+    await act(() => consultationButton(dialog, 'Órdenes').click());
     const sources = [...dialog.querySelectorAll<HTMLInputElement>('input[data-source="appointment-attachment"]')];
-    expect(sources).toHaveLength(2);
-    await act(() => sources.find(input => input.closest('label')?.textContent?.includes('receta.pdf'))!.click());
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.checked).toBe(true);
 
     const download = captureDownload();
     await act(() => {
@@ -156,6 +175,7 @@ it('lets the user include an order and leave out a prescription attached to the 
 
 it('discards a package still being prepared when the account signs out', async () => {
     const dialog = await openConsultation([SEED_PDF_ID]);
+    await act(() => consultationButton(dialog, 'Estudios').click());
     const download = captureDownload();
     const attachment = Promise.withResolvers<File>();
     const read = vi.spyOn(driveStudyRepo, 'getDocumentFile').mockReturnValue(attachment.promise);
@@ -191,7 +211,7 @@ it('does not offer another study attachment when the selected study has no direc
     });
     await vi.waitFor(() => expect(document.querySelector('.appointment-card')).not.toBeNull());
     const prepare = [...$('.appointment-card').querySelectorAll('button')]
-        .find(button => button.textContent === 'Preparar consulta');
+        .find(button => button.textContent === 'Documentos');
     expect(prepare).toBeUndefined();
     expect((await driveAppointmentRepo.list())[0]?.studyIds).toEqual(['study-without-attachment']);
 });
@@ -238,7 +258,8 @@ it('offers consultation preparation from both Resumen and Turnos with available 
     const summaryPrepare = nextAppointment.querySelector<HTMLButtonElement>('.appointment-prepare');
     expect(summaryPrepare).not.toBeNull();
     await act(() => summaryPrepare!.click());
-    const summaryDialog = $<HTMLDialogElement>('dialog[open][aria-label="Preparar consulta"]');
+    const summaryDialog = $<HTMLDialogElement>('dialog[open][aria-label="Documentos"]');
+    await act(() => consultationButton(summaryDialog, 'Estudios').click());
     expect(summaryDialog.textContent).toContain('Ecografía abdominal');
     await act(() => consultationButton(summaryDialog, 'Cerrar').click());
 
@@ -248,7 +269,8 @@ it('offers consultation preparation from both Resumen and Turnos with available 
     expect(card.textContent).not.toContain('Análisis de sangre');
     expect(card.querySelector('a')).toBeNull();
     await act(() => $('.appointment-prepare', card).click());
-    const dialog = $('dialog[open][aria-label="Preparar consulta"]');
+    const dialog = $<HTMLDialogElement>('dialog[open][aria-label="Documentos"]');
+    await act(() => consultationButton(dialog, 'Estudios').click());
     const studyTitles = [...dialog.querySelectorAll('.consultation-study-title')]
         .map(el => el.textContent?.trim());
     expect(studyTitles).toEqual(expect.arrayContaining([
@@ -310,9 +332,8 @@ it('shows Documentos de la consulta for completed consultations, separates order
     });
 
     const card = $('.appointment-card');
-    const docsBtn = () => [...card.querySelectorAll('button')].find(button => button.textContent === 'Documentos de la consulta');
+    const docsBtn = () => [...card.querySelectorAll('button')].find(button => button.textContent === 'Documentos');
     await vi.waitFor(() => expect(docsBtn()).toBeDefined());
-    expect([...card.querySelectorAll('button')].find(button => button.textContent === 'Preparar consulta')).toBeUndefined();
 
     await act(() => $('.appointment-card-detail', card).click());
     const detailDialog = $<HTMLDialogElement>('dialog[open][aria-labelledby="appointment-detail-title"]');
@@ -321,11 +342,12 @@ it('shows Documentos de la consulta for completed consultations, separates order
     await act(() => detailDialog.querySelector<HTMLButtonElement>('button[aria-label="Cerrar"]')!.click());
 
     await act(() => docsBtn()!.click());
-    const dialog = $<HTMLDialogElement>('dialog[open][aria-label="Documentos de la consulta"]');
-    const legends = [...dialog.querySelectorAll('fieldset > legend')].map(legend => legend.textContent?.trim());
-    expect(legends).toEqual(['Estudios vinculados', 'Órdenes y recetas del turno']);
-
-    await act(() => consultationButton(dialog, 'Desmarcar órdenes y recetas').click());
-    expect(dialog.querySelector<HTMLInputElement>('input[data-source="appointment-attachment"]')!.checked).toBe(false);
+    const dialog = $<HTMLDialogElement>('dialog[open][aria-label="Documentos"]');
+    await act(() => consultationButton(dialog, 'Órdenes').click());
+    expect(dialog.querySelector<HTMLInputElement>('input[data-source="appointment-attachment"]')!.checked).toBe(true);
+    expect(dialog.querySelector('input[data-source="attachment"]')).toBeNull();
+    await act(() => consultationButton(dialog, '‹ Volver').click());
+    await act(() => consultationButton(dialog, 'Estudios').click());
     expect(dialog.querySelector<HTMLInputElement>('input[data-source="attachment"]')!.checked).toBe(true);
+    expect(dialog.querySelector('input[data-source="appointment-attachment"]')).toBeNull();
 });

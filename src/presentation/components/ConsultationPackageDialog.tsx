@@ -20,7 +20,6 @@ export type ConsultationSource = {
 interface Props {
     sources: ConsultationSource[];
     title?: string;
-    isPast?: boolean;
     onClose: () => void;
 }
 
@@ -80,10 +79,10 @@ function downloadBlob(blob: Blob, filename: string) {
     }
 }
 
-export function ConsultationPackageDialog({sources, title = 'Preparar consulta', isPast = false, onClose}: Props) {
+export function ConsultationPackageDialog({sources, title = 'Documentos', onClose}: Props) {
     const [preview] = useState(sources);
-    const [selected, setSelected] = useState(() =>
-        new Set(preview.filter(source => source.kind === 'attachment' || source.kind === 'appointment-attachment').map(source => source.key)));
+    const [category, setCategory] = useState<'studies' | 'orders' | 'prescriptions' | null>(null);
+    const [selected, setSelected] = useState<Set<string>>(() => new Set());
     const [action, setAction] = useState<Action | null>(null);
     const [prepared, setPrepared] = useState<PreparedConsultation | null>(null);
     const [error, setError] = useState('');
@@ -230,19 +229,6 @@ export function ConsultationPackageDialog({sources, title = 'Preparar consulta',
         });
     }
 
-    function toggleGroup(keys: string[], checked: boolean) {
-        setPrepared(null);
-        setError('');
-        setSelected(previous => {
-            const next = new Set(previous);
-            for (const key of keys) {
-                if (checked) next.add(key);
-                else next.delete(key);
-            }
-            return next;
-        });
-    }
-
     const studyGroups: StudyGroup[] = [];
     const studyGroupsById = new Map<string, StudyGroup>();
     const turnSources: Extract<ConsultationSource, { kind: 'appointment-attachment' }>[] = [];
@@ -263,12 +249,19 @@ export function ConsultationPackageDialog({sources, title = 'Preparar consulta',
         else group.viewer = source;
     }
 
-    const studyKeys = studyGroups.flatMap(group => [
-        ...(group.attachment ? [group.attachment.key] : []),
-        ...(group.viewer ? [group.viewer.key] : []),
-    ]);
-    const turnKeys = turnSources.map(source => source.key);
-    const hasBothGroups = studyGroups.length > 0 && turnSources.length > 0;
+    const categories = [
+        {id: 'studies' as const, label: 'Estudios', icon: 'i-file', items: preview.filter(source => source.kind !== 'appointment-attachment')},
+        {id: 'orders' as const, label: 'Órdenes', icon: 'i-clipboard', items: turnSources.filter(source => source.attachment.category === 'order')},
+        {id: 'prescriptions' as const, label: 'Recetas', icon: 'i-file', items: turnSources.filter(source => source.attachment.category === 'prescription')},
+    ];
+    const activeCategory = categories.find(item => item.id === category);
+    function selectCategory(id: 'studies' | 'orders' | 'prescriptions') {
+        const choice = categories.find(item => item.id === id)!;
+        setSelected(new Set(choice.items.map(item => item.key)));
+        setPrepared(null);
+        setError('');
+        setCategory(id);
+    }
 
     function renderSourceControl(source: ConsultationSource, label: string) {
         const actionLabel = source.kind === 'attachment' ? studyAttachmentLabel(source.study) : 'Abrir visor';
@@ -301,26 +294,22 @@ export function ConsultationPackageDialog({sources, title = 'Preparar consulta',
             }}>
                 <div className="dialog-heading">
                     <div>
-                        <h2 tabIndex={-1}>{title}</h2>
-                        <p>{isPast
-                            ? 'Elegí los estudios, órdenes o recetas para descargar o compartir.'
-                            : 'Elegí los archivos y enlaces para descargar o compartir.'}</p>
+                        {category && <button type="button" className="button ghost button-sm" disabled={action !== null} onClick={() => { setCategory(null); setSelected(new Set()); setPrepared(null); setError(''); }}>‹ Volver</button>}
+                        <h2 tabIndex={-1}>{category ? `Compartir ${activeCategory?.label.toLowerCase()}` : 'Compartir documentos'}</h2>
+                        <p>{category ? 'Revisá los archivos seleccionados antes de compartir.' : 'Elegí qué tipo de documentos querés compartir.'}</p>
                     </div>
                 </div>
-                {studyGroups.length > 0 && (
+                {!category && <div className="consultation-categories">
+                    {categories.map(item => <button key={item.id} type="button" className="button secondary consultation-category"
+                        disabled={!item.items.length} onClick={() => selectCategory(item.id)}>
+                        <span className="consultation-category-icon" aria-hidden="true"><svg className="icon"><use href={`#${item.icon}`}/></svg></span>
+                        <span className="consultation-category-label"><strong>{item.label}</strong><small>{item.items.length ? `${item.items.length} ${item.items.length === 1 ? 'archivo o enlace' : 'archivos o enlaces'}` : 'Sin archivos'}</small></span>
+                        <svg className="icon consultation-category-arrow" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+                    </button>)}
+                </div>}
+                {category === 'studies' && studyGroups.length > 0 && (
                     <fieldset className="appointment-study-picker" disabled={action !== null}>
                         <legend>Estudios vinculados</legend>
-                        {hasBothGroups && (
-                            <div className="consultation-group-actions">
-                                <button
-                                    type="button"
-                                    className="button ghost button-sm"
-                                    onClick={() => toggleGroup(studyKeys, !studyKeys.some(key => selected.has(key)))}
-                                >
-                                    {studyKeys.some(key => selected.has(key)) ? 'Desmarcar estudios' : 'Marcar estudios'}
-                                </button>
-                            </div>
-                        )}
                         <div className="appointment-study-options consultation-study-list">
                             {studyGroups.map(group => (
                                 <div key={group.id} className="consultation-study-item">
@@ -337,22 +326,11 @@ export function ConsultationPackageDialog({sources, title = 'Preparar consulta',
                         </div>
                     </fieldset>
                 )}
-                {turnSources.length > 0 && (
+                {category !== null && category !== 'studies' && (
                     <fieldset className="appointment-study-picker" disabled={action !== null}>
-                        <legend>Órdenes y recetas del turno</legend>
-                        {hasBothGroups && (
-                            <div className="consultation-group-actions">
-                                <button
-                                    type="button"
-                                    className="button ghost button-sm"
-                                    onClick={() => toggleGroup(turnKeys, !turnKeys.some(key => selected.has(key)))}
-                                >
-                                    {turnKeys.some(key => selected.has(key)) ? 'Desmarcar órdenes y recetas' : 'Marcar órdenes y recetas'}
-                                </button>
-                            </div>
-                        )}
+                        <legend>{activeCategory?.label}</legend>
                         <div className="appointment-study-options">
-                            {turnSources.map(source => (
+                            {turnSources.filter(source => category === 'orders' ? source.attachment.category === 'order' : source.attachment.category === 'prescription').map(source => (
                                 <div key={source.key} className="consultation-source">
                                     <label>
                                         <input type="checkbox" data-source={source.kind}
@@ -365,11 +343,11 @@ export function ConsultationPackageDialog({sources, title = 'Preparar consulta',
                         </div>
                     </fieldset>
                 )}
-                <p className="appointment-note" role="status">
+                {category && <p className="appointment-note" role="status">
                     {action === 'zip' ? 'Verificando los archivos y preparando el ZIP…'
                         : action === 'prepare' ? 'Verificando los archivos para compartir…'
                             : `${selected.size} ${selected.size === 1 ? 'fuente seleccionada' : 'fuentes seleccionadas'}`}
-                </p>
+                </p>}
                 {prepared && (
                     <div>
                         <p className="appointment-note" role="status">
@@ -396,10 +374,10 @@ export function ConsultationPackageDialog({sources, title = 'Preparar consulta',
                 {error && <p className="form-error" role="alert">{error}</p>}
                 <div className="dialog-actions">
                     <button type="button" className="button secondary" onClick={close}>Cerrar</button>
-                    <button type="submit" className="button secondary" disabled={action !== null || !selected.size}>
+                    {category && <button type="submit" className="button secondary" disabled={action !== null || !selected.size}>
                         Descargar ZIP
-                    </button>
-                    {prepared ? canShare && (
+                    </button>}
+                    {category && (prepared ? canShare && (
                         <button type="button" className="button primary" disabled={action !== null}
                                 onClick={() => void share()}>
                             {prepared.files.length ? 'Compartir archivos' : 'Compartir enlaces'}
@@ -409,7 +387,7 @@ export function ConsultationPackageDialog({sources, title = 'Preparar consulta',
                                 onClick={() => void prepare('prepare')}>
                             Preparar para compartir
                         </button>
-                    )}
+                    ))}
                 </div>
             </form>
         </dialog>
