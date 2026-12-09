@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, DriveConflictError, DriveSessionError} from '@data';
 import {readVerifiedStudyAttachment, StudyAttachmentFormatError} from '@data/verified-study-attachment';
-import {studyAttachmentLabel} from '@domain/library';
+import {formatStudyDate, studyAttachmentLabel} from '@domain/library';
 import type {Appointment, AppointmentAttachment, Study} from '@domain/models';
 import {getAppointmentAttachment} from '../utils/appointmentEditor';
 import {deduplicateFilename} from '../utils/filename';
@@ -13,13 +13,22 @@ export type ConsultationSource = {
     href?: string;
 } & (
     | { kind: 'attachment'; study: Study; href: string }
-    | { kind: 'viewer'; href: string }
+    | { kind: 'viewer'; study?: Study; href: string }
     | { kind: 'appointment-attachment'; appointment: Appointment; attachment: AppointmentAttachment }
 );
 
 interface Props {
     sources: ConsultationSource[];
+    title?: string;
+    isPast?: boolean;
     onClose: () => void;
+}
+
+interface StudyGroup {
+    id: string;
+    title: string;
+    attachment?: Extract<ConsultationSource, { kind: 'attachment' }>;
+    viewer?: Extract<ConsultationSource, { kind: 'viewer' }>;
 }
 
 interface PreparedConsultation {
@@ -71,7 +80,7 @@ function downloadBlob(blob: Blob, filename: string) {
     }
 }
 
-export function ConsultationPackageDialog({sources, onClose}: Props) {
+export function ConsultationPackageDialog({sources, title = 'Preparar consulta', isPast = false, onClose}: Props) {
     const [preview] = useState(sources);
     const [selected, setSelected] = useState(() =>
         new Set(preview.filter(source => source.kind === 'attachment' || source.kind === 'appointment-attachment').map(source => source.key)));
@@ -210,8 +219,78 @@ export function ConsultationPackageDialog({sources, onClose}: Props) {
         });
     }
 
+    function toggleSource(key: string, checked: boolean) {
+        setPrepared(null);
+        setError('');
+        setSelected(previous => {
+            const next = new Set(previous);
+            if (checked) next.add(key);
+            else next.delete(key);
+            return next;
+        });
+    }
+
+    function toggleGroup(keys: string[], checked: boolean) {
+        setPrepared(null);
+        setError('');
+        setSelected(previous => {
+            const next = new Set(previous);
+            for (const key of keys) {
+                if (checked) next.add(key);
+                else next.delete(key);
+            }
+            return next;
+        });
+    }
+
+    const studyGroups: StudyGroup[] = [];
+    const studyGroupsById = new Map<string, StudyGroup>();
+    const turnSources: Extract<ConsultationSource, { kind: 'appointment-attachment' }>[] = [];
+    for (const source of preview) {
+        if (source.kind === 'appointment-attachment') {
+            turnSources.push(source);
+            continue;
+        }
+        const id = source.study?.id ?? source.key;
+        const displayTitle = source.study ? `${formatStudyDate(source.study.date)} · ${source.study.title}` : source.title;
+        let group = studyGroupsById.get(id);
+        if (!group) {
+            group = {id, title: displayTitle};
+            studyGroupsById.set(id, group);
+            studyGroups.push(group);
+        }
+        if (source.kind === 'attachment') group.attachment = source;
+        else group.viewer = source;
+    }
+
+    const studyKeys = studyGroups.flatMap(group => [
+        ...(group.attachment ? [group.attachment.key] : []),
+        ...(group.viewer ? [group.viewer.key] : []),
+    ]);
+    const turnKeys = turnSources.map(source => source.key);
+    const hasBothGroups = studyGroups.length > 0 && turnSources.length > 0;
+
+    function renderSourceControl(source: ConsultationSource, label: string) {
+        const actionLabel = source.kind === 'attachment' ? studyAttachmentLabel(source.study) : 'Abrir visor';
+        const href = source.href && currentSources.get(source.key)?.href === source.href ? source.href : undefined;
+        return (
+            <span key={source.key} className="consultation-source-option">
+                <label>
+                    <input type="checkbox" data-source={source.kind}
+                           checked={selected.has(source.key)}
+                           onChange={event => toggleSource(source.key, event.currentTarget.checked)}/>
+                    <span>{label}</span>
+                </label>
+                {href && (
+                    <a href={href} target="_blank" rel="noopener noreferrer"
+                       aria-label={`${actionLabel} de ${source.title}`}>{actionLabel}</a>
+                )}
+            </span>
+        );
+    }
+
     return (
-        <dialog ref={dialog} className="dialog" aria-label="Preparar consulta"
+        <dialog ref={dialog} className="dialog consultation-package-dialog" aria-label={title}
                 onCancel={event => {
                     event.preventDefault();
                     close();
@@ -222,44 +301,70 @@ export function ConsultationPackageDialog({sources, onClose}: Props) {
             }}>
                 <div className="dialog-heading">
                     <div>
-                        <h2 tabIndex={-1}>Preparar consulta</h2>
-                        <p>Elegí los archivos y enlaces para descargar o compartir.</p>
+                        <h2 tabIndex={-1}>{title}</h2>
+                        <p>{isPast
+                            ? 'Elegí los estudios, órdenes o recetas para descargar o compartir.'
+                            : 'Elegí los archivos y enlaces para descargar o compartir.'}</p>
                     </div>
                 </div>
-                <fieldset className="appointment-study-picker" disabled={action !== null}>
-                    <legend>Archivos y enlaces para la consulta</legend>
-                    <div className="appointment-study-options">
-                        {preview.map(source => {
-                            const actionLabel = source.kind === 'attachment' ? studyAttachmentLabel(source.study) : 'Abrir visor';
-                            return (
+                {studyGroups.length > 0 && (
+                    <fieldset className="appointment-study-picker" disabled={action !== null}>
+                        <legend>Estudios vinculados</legend>
+                        {hasBothGroups && (
+                            <div className="consultation-group-actions">
+                                <button
+                                    type="button"
+                                    className="button ghost button-sm"
+                                    onClick={() => toggleGroup(studyKeys, !studyKeys.some(key => selected.has(key)))}
+                                >
+                                    {studyKeys.some(key => selected.has(key)) ? 'Desmarcar estudios' : 'Marcar estudios'}
+                                </button>
+                            </div>
+                        )}
+                        <div className="appointment-study-options consultation-study-list">
+                            {studyGroups.map(group => (
+                                <div key={group.id} className="consultation-study-item">
+                                    <p className="consultation-study-title">{group.title}</p>
+                                    <div className="consultation-study-controls">
+                                        {group.attachment && renderSourceControl(
+                                            group.attachment,
+                                            group.attachment.study.attachmentMime ? 'Imagen' : 'PDF',
+                                        )}
+                                        {group.viewer && renderSourceControl(group.viewer, 'Enlace al visor')}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </fieldset>
+                )}
+                {turnSources.length > 0 && (
+                    <fieldset className="appointment-study-picker" disabled={action !== null}>
+                        <legend>Órdenes y recetas del turno</legend>
+                        {hasBothGroups && (
+                            <div className="consultation-group-actions">
+                                <button
+                                    type="button"
+                                    className="button ghost button-sm"
+                                    onClick={() => toggleGroup(turnKeys, !turnKeys.some(key => selected.has(key)))}
+                                >
+                                    {turnKeys.some(key => selected.has(key)) ? 'Desmarcar órdenes y recetas' : 'Marcar órdenes y recetas'}
+                                </button>
+                            </div>
+                        )}
+                        <div className="appointment-study-options">
+                            {turnSources.map(source => (
                                 <div key={source.key} className="consultation-source">
                                     <label>
                                         <input type="checkbox" data-source={source.kind}
                                                checked={selected.has(source.key)}
-                                               onChange={event => {
-                                                   const checked = event.currentTarget.checked;
-                                                   setPrepared(null);
-                                                   setError('');
-                                                   setSelected(previous => {
-                                                       const next = new Set(previous);
-                                                       if (checked) next.add(source.key);
-                                                       else next.delete(source.key);
-                                                       return next;
-                                                   });
-                                               }}/>
-                                        <span>
-                                            {source.title}{source.kind === 'viewer' && ' · Enlace al visor'}
-                                        </span>
+                                               onChange={event => toggleSource(source.key, event.currentTarget.checked)}/>
+                                        <span>{source.title}</span>
                                     </label>
-                                    {source.href && currentSources.get(source.key)?.href === source.href && (
-                                        <a href={source.href} target="_blank" rel="noopener noreferrer"
-                                           aria-label={`${actionLabel} de ${source.title}`}>{actionLabel}</a>
-                                    )}
                                 </div>
-                            );
-                        })}
-                    </div>
-                </fieldset>
+                            ))}
+                        </div>
+                    </fieldset>
+                )}
                 <p className="appointment-note" role="status">
                     {action === 'zip' ? 'Verificando los archivos y preparando el ZIP…'
                         : action === 'prepare' ? 'Verificando los archivos para compartir…'

@@ -1,5 +1,5 @@
 import {useState} from 'preact/hooks';
-import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
 import {filterStudiesByQuery, formatStudyDate, hasStudyAttachment, reportUrl} from '@domain/library';
 import type {Appointment, Study} from '@domain/models';
 import {isLocalDemo, isSourceUnavailable, offline, pendingChanges, studies} from '../state/store';
@@ -48,7 +48,7 @@ export function AppointmentStudyPicker({studyIds = [], disabled}: AppointmentStu
                             <input type="checkbox" name="studyId" value={study.id}
                                    checked={selected.has(study.id)}
                                    onChange={event => toggle(study.id, event.currentTarget.checked)}/>
-                            <span>{study.title} · {formatStudyDate(study.date)}</span>
+                            <span>{formatStudyDate(study.date)} · {study.title}</span>
                         </label>
                     ))}
                     {missing.map(id => (
@@ -81,6 +81,9 @@ export function PrepareAppointment({
     appointment?: Appointment;
 }) {
     const [preparing, setPreparing] = useState(false);
+    const status = appointment ? appointmentStatus(appointment, new Date()) : 'upcoming';
+    const isPast = status !== 'upcoming' && status !== 'overdue';
+    const actionTitle = isPast ? 'Documentos de la consulta' : 'Preparar consulta';
     const turnAttachments = appointment && !appointment.syncStatus ? appointmentAttachments(appointment) : [];
     if ((!studyIds?.length && !turnAttachments.length) || isLocalDemo.value) return null;
 
@@ -115,7 +118,7 @@ export function PrepareAppointment({
             if (study.viewer && !changedViewers.has(id) && !isSourceUnavailable(study.viewer)) {
                 const key = `viewer:${study.viewer}`;
                 if (!viewers.has(key)) {
-                    viewers.set(key, {key, kind: 'viewer', title: study.title, href: study.viewer});
+                    viewers.set(key, {key, kind: 'viewer', study, title: study.title, href: study.viewer});
                 }
             }
         }
@@ -141,10 +144,10 @@ export function PrepareAppointment({
                     className="button ghost button-sm appointment-prepare"
                     onClick={() => setPreparing(true)}
                 >
-                    Preparar consulta
+                    {actionTitle}
                 </button>
             )}
-            {preparing && <ConsultationPackageDialog sources={sources} onClose={() => setPreparing(false)}/>}
+            {preparing && <ConsultationPackageDialog sources={sources} title={actionTitle} isPast={isPast} onClose={() => setPreparing(false)}/>}
         </>
     );
 }
