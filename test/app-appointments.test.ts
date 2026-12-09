@@ -2,7 +2,8 @@ import {http, HttpResponse} from 'msw';
 import {render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
-import {driveAppointmentRepo, driveAuth} from '@data';
+import {driveAppointmentRepo, driveAuth, driveDoctorRepo} from '@data';
+import {Outbox} from '@data/outbox';
 import {defaultPreferences, preferences, setPreferences} from '@presentation/state/preferencesStore';
 import {appointments} from '@presentation/state/store';
 import {fakeCalendarEvents, fakeCalendars} from './fake-calendar';
@@ -51,6 +52,62 @@ it('creates a turn and preserves a zero cost', async () => {
         status: 'confirmed',
         reminders: {useDefault: false, overrides: [{method: 'popup', minutes: 60}]},
     });
+});
+
+it('creates a doctor profile for a new appointment without studies', async () => {
+    await mountPage();
+    act(() => $('#nav-turnos').click());
+    act(() => $('.appointments-head button').click());
+    const form = $<HTMLFormElement>('#appointment-form');
+    (form.elements.namedItem('date') as HTMLInputElement).value = '2026-11-20';
+    (form.elements.namedItem('time') as HTMLInputElement).value = '10:30';
+    (form.elements.namedItem('professional') as HTMLInputElement).value = 'Dra. Nueva';
+    (form.elements.namedItem('specialty') as HTMLInputElement).value = 'Cardiología';
+    await act(() => form.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    expect(await driveDoctorRepo.list()).toEqual(expect.arrayContaining([
+        expect.objectContaining({name: 'Dra. Nueva', specialty: 'Cardiología'}),
+    ]));
+});
+
+it('does not duplicate an existing doctor when saving an appointment', async () => {
+    await mountPage();
+    const existing = await driveDoctorRepo.save({name: 'Dra. Existente', specialty: 'Pediatría', addresses: []});
+    const {doctors} = await import('@presentation/state/store');
+    doctors.value = [existing];
+    act(() => $('#nav-turnos').click());
+    act(() => $('.appointments-head button').click());
+    const form = $<HTMLFormElement>('#appointment-form');
+    (form.elements.namedItem('date') as HTMLInputElement).value = '2026-11-20';
+    (form.elements.namedItem('time') as HTMLInputElement).value = '10:30';
+    (form.elements.namedItem('professional') as HTMLInputElement).value = 'DRA. EXISTENTE';
+    await act(() => form.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    expect(await driveDoctorRepo.list()).toHaveLength(1);
+});
+
+it('queues the new doctor alongside an offline appointment', async () => {
+    Object.defineProperty(navigator, 'locks', {configurable: true, value: {
+        request: async (_name: string, callback: () => Promise<void>) => callback(),
+    }});
+    await mountPage();
+    await vi.waitFor(() => expect(driveAuth.cachedAccountId()).toBe('account-one'));
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const queue = new Outbox();
+    try {
+        act(() => $('#nav-turnos').click());
+        act(() => $('.appointments-head button').click());
+        const form = $<HTMLFormElement>('#appointment-form');
+        (form.elements.namedItem('date') as HTMLInputElement).value = '2026-11-20';
+        (form.elements.namedItem('time') as HTMLInputElement).value = '10:30';
+        (form.elements.namedItem('professional') as HTMLInputElement).value = 'Dra. Sin conexión';
+        await act(() => form.requestSubmit());
+        await vi.waitFor(async () => expect((await queue.list('account-one')).map(item => item.kind))
+            .toEqual(expect.arrayContaining(['appointment-save', 'doctor-save'])));
+    } finally {
+        online.mockRestore();
+        for (const item of await queue.list('account-one')) await queue.discard('account-one', item.id!);
+    }
 });
 
 it('uses the selected zone for new appointments and preserves the original zone when editing', async () => {

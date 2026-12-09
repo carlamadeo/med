@@ -1,13 +1,13 @@
-import {DriveSessionError, driveAppointmentRepo, driveAuth, googleCalendarRepo} from '@data';
+import {DriveSessionError, driveAppointmentRepo, driveAuth, driveDoctorRepo, googleCalendarRepo} from '@data';
 import {prepareAppointmentAttachments} from '@data/appointment-attachments';
 import {Outbox} from '@data/outbox';
 import {validateDocument} from '@data/pdf-analysis';
 import {appointmentAttachments, appointmentDetails, appointmentInstant, LEGACY_APPOINTMENT_PRESCRIPTION_ID, validateAppointment} from '@domain/appointments';
-import {findDoctorByName, type DoctorDirectoryEntry} from '@domain/doctors';
+import {cleanDoctorName, findDoctorByName, type DoctorDirectoryEntry} from '@domain/doctors';
 import {cleanSpecialty, doctorNames, normalizeDoctorName} from '@domain/library';
 import type {Appointment, AppointmentDraft, MedicalEvent, Operation} from '@domain/models';
 import type {AutocompleteOption} from '../components/AutocompleteTextField';
-import {appointments, isLocalDemo} from '../state/store';
+import {appointments, doctors, isLocalDemo, visibleDoctors} from '../state/store';
 import {enqueueOffline} from './enqueueOffline';
 
 const outbox = new Outbox();
@@ -123,6 +123,13 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
     if (validation.length) return {error: validation[0]!};
     if (!appointmentInstant(draft)) return {error: 'La hora elegida no existe en esa zona horaria.'};
 
+    const doctorName = cleanDoctorName(draft.professional);
+    const doctorKey = normalizeDoctorName(doctorName);
+    const needsDoctor = () => Boolean(doctorKey) && !visibleDoctors.value.some(
+        doctor => normalizeDoctorName(doctor.name) === doctorKey,
+    );
+    const doctorDraft = {name: doctorName, specialty: cleanSpecialty(draft.specialty), addresses: []};
+
     if (isLocalDemo.value) {
         const {prescriptionFile, removePrescription, newAttachments, removeAttachmentIds, ...fields} = draft;
         const existing = appointments.value.find(item => item.id === draft.id);
@@ -148,6 +155,7 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
         };
         if (files.size) demoAttachments.set(saved, files);
         appointments.value = [...appointments.value.filter((item) => item.id !== saved.id), saved];
+        if (needsDoctor()) doctors.value = [...doctors.value, {...doctorDraft, id: `demo-doctor-${crypto.randomUUID()}`, revision: '1'}];
         return {appointment: saved};
     }
 
@@ -160,7 +168,13 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
         if (!navigator.locks) return {error: 'Este navegador no admite la sincronización segura de cambios sin conexión.'};
         if (draft.prescriptionFile) await validateDocument(draft.prescriptionFile);
         await prepareAppointmentAttachments(draft.newAttachments ?? []);
-        await enqueueOffline(accountId, () => outbox.enqueueAppointmentSave(accountId, draft), token);
+        await enqueueOffline(accountId, async () => {
+            await outbox.enqueueAppointmentSave(accountId, draft);
+            const pending = await outbox.list(accountId);
+            const alreadyQueued = pending.some(item => item.kind === 'doctor-save' &&
+                normalizeDoctorName(item.doctorDraft?.name ?? '') === doctorKey);
+            if (needsDoctor() && !alreadyQueued) await outbox.enqueueDoctorSave(accountId, doctorDraft);
+        }, token);
         if (await driveAuth.getAccessToken() !== token) {
             return {message: 'La cuenta cambió mientras se guardaba. El turno quedó retenido con la cuenta anterior.'};
         }
@@ -179,6 +193,17 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
     const saved = await driveAppointmentRepo.save(draft, token, editing ?? undefined);
     if (await driveAuth.getAccessToken() !== token) return {};
     appointments.value = [...appointments.value.filter((item) => item.id !== saved.id), saved];
+    let doctorWarning: string | undefined;
+    if (needsDoctor()) {
+        try {
+            const doctor = await driveDoctorRepo.save(doctorDraft);
+            if (await driveAuth.getAccessToken() !== token) return {};
+            doctors.value = [...doctors.value, doctor];
+        } catch (error) {
+            if (error instanceof DriveSessionError || await driveAuth.getAccessToken() !== token) return {};
+            doctorWarning = 'El turno se guardó, pero no se pudo crear la ficha del médico. Agregala desde Médicos.';
+        }
+    }
     if (driveAuth.hasCalendarAccess()) {
         try {
             await googleCalendarRepo.syncAppointment(saved, token, {preferUpdate: Boolean(editing)});
@@ -186,11 +211,11 @@ export async function saveAppointment(draft: AppointmentDraft, editing: Appointm
             if (error instanceof DriveSessionError) return {};
             return {
                 appointment: saved,
-                message: 'El turno se guardó en Drive, pero no se pudo sincronizar con Google Calendar. Revisá tu conexión y que Google Calendar API esté habilitada.',
+                message: [doctorWarning, 'El turno se guardó en Drive, pero no se pudo sincronizar con Google Calendar. Revisá tu conexión y que Google Calendar API esté habilitada.'].filter(Boolean).join(' '),
             };
         }
     }
-    return {appointment: saved};
+    return {appointment: saved, message: doctorWarning};
 }
 
 export async function deleteAppointment(appointment: Appointment): Promise<AppointmentDeleteResult> {
