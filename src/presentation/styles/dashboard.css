@@ -4015,10 +4015,22 @@ label.linked-row {
     font-size: 0.8125rem;
 }
 
-.consultation-group-actions {
+.consultation-categories {
+    display: grid;
+    gap: 0.5rem;
+    margin: 1rem 0;
+}
+
+.consultation-categories .consultation-category {
     display: flex;
-    justify-content: flex-end;
-    margin-bottom: 0.25rem;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.5rem;
+    text-align: left;
+}
+
+.consultation-category small {
+    color: var(--color-text-secondary);
 }
 
 .consultation-study-list {

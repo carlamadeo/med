@@ -1317,7 +1317,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     await dialog.getByRole('button', {name: 'Guardar consulta'}).click();
     await expect(dialog).toBeHidden();
-    const prescriptions = detail.getByRole('region', {name: 'Recetas de farmacia'});
+    const prescriptions = detail.getByRole('region', {name: 'Recetas'});
     const orders = detail.getByRole('region', {name: 'Órdenes de estudio'});
     await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(3);
     await expect(prescriptions.getByRole('button', {name: 'Descargar 2024-03-01 Pérez Receta 3.pdf'})).toBeVisible();

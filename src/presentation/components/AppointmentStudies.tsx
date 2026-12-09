@@ -1,5 +1,5 @@
 import {useState} from 'preact/hooks';
-import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from '@domain/appointments';
+import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments} from '@domain/appointments';
 import {filterStudiesByQuery, formatStudyDate, hasStudyAttachment, reportUrl} from '@domain/library';
 import type {Appointment, Study} from '@domain/models';
 import {isLocalDemo, isSourceUnavailable, offline, pendingChanges, studies} from '../state/store';
@@ -81,9 +81,7 @@ export function PrepareAppointment({
     appointment?: Appointment;
 }) {
     const [preparing, setPreparing] = useState(false);
-    const status = appointment ? appointmentStatus(appointment, new Date()) : 'upcoming';
-    const isPast = status !== 'upcoming' && status !== 'overdue';
-    const actionTitle = isPast ? 'Documentos de la consulta' : 'Preparar consulta';
+    const actionTitle = 'Documentos';
     const turnAttachments = appointment && !appointment.syncStatus ? appointmentAttachments(appointment) : [];
     if ((!studyIds?.length && !turnAttachments.length) || isLocalDemo.value) return null;
 
@@ -147,7 +145,7 @@ export function PrepareAppointment({
                     {actionTitle}
                 </button>
             )}
-            {preparing && <ConsultationPackageDialog sources={sources} title={actionTitle} isPast={isPast} onClose={() => setPreparing(false)}/>}
+            {preparing && <ConsultationPackageDialog sources={sources} title={actionTitle} onClose={() => setPreparing(false)}/>}
         </>
     );
 }
