@@ -22,10 +22,9 @@ import type {
 import {buildDoctorDirectory, cleanDoctorAddresses, cleanDoctorName} from '@domain/doctors';
 import {LEGACY_APPOINTMENT_PRESCRIPTION_ID} from '@domain/appointments';
 import {
-    cleanSpecialty, matchStudies, normalizeDoctorName, sortStudies,
+    cleanSpecialty, matchStudies, sortStudies,
     type StudySortOrder,
 } from '@domain/library';
-import {normalize} from '@domain/utils';
 import {pendingChanges} from './outboxStore';
 
 export interface IntakeCandidate {
@@ -54,12 +53,10 @@ export const view = signal<ViewMode>('resumen');
 export const sortOrder = signal<StudySortOrder>('date-desc');
 export const categoryTypes = signal<string[]>([]);
 export const librarySpecialty = signal('');
+export const libraryYear = signal('');
 export const libraryQuery = signal('');
 export const libraryPortal = signal('');
 export const libraryDoctor = signal('');
-const defaultAdvancedFilters = {from: '', to: '', onlyPdf: false, onlyViewer: false, onlyPrinted: false};
-export const libraryAdvancedFilters = signal(defaultAdvancedFilters);
-export const libraryHasAdvancedFilters = computed(() => Object.values(libraryAdvancedFilters.value).some(Boolean));
 export const libraryOperation = signal<{ id: string; name: string } | null>(null);
 
 effect(() => {
@@ -143,29 +140,23 @@ export const visibleDoctors = computed<Doctor[]>(() => {
 
 export const doctorDirectory = computed(() => buildDoctorDirectory(visibleStudies.value, visibleDoctors.value));
 export const libraryHasFilters = computed(() => Boolean(
-    libraryQuery.value.trim() || libraryPortal.value || libraryDoctor.value || libraryOperation.value ||
-    categoryTypes.value.length || librarySpecialty.value || libraryHasAdvancedFilters.value,
+    libraryQuery.value.trim() || libraryYear.value || libraryPortal.value || libraryDoctor.value ||
+    libraryOperation.value || categoryTypes.value.length || librarySpecialty.value,
 ));
-export const libraryResults = computed(() => {
-    const selectedSpecialty = normalize(librarySpecialty.value);
-    const selectedDoctor = normalizeDoctorName(libraryDoctor.value);
-    const items = visibleStudies.value.filter(study =>
-        (!selectedSpecialty || normalize(study.specialty ?? '') === selectedSpecialty) &&
-        (!selectedDoctor || normalizeDoctorName(study.doctor) === selectedDoctor),
-    );
-    return matchStudies(items, {
-        ...libraryAdvancedFilters.value,
-        query: libraryQuery.value,
-        type: '',
-        portal: libraryPortal.value,
-        operationId: libraryOperation.value?.id ?? '',
-    }, categoryTypes.value);
-});
+export const libraryResults = computed(() => matchStudies(visibleStudies.value, {
+    query: libraryQuery.value,
+    type: '',
+    year: libraryYear.value,
+    specialty: librarySpecialty.value,
+    doctor: libraryDoctor.value,
+    portal: libraryPortal.value,
+    operationId: libraryOperation.value?.id ?? '',
+}, categoryTypes.value));
 export const filteredStudies = computed(() => sortStudies(libraryResults.value.matches, sortOrder.value));
 
 export function resetLibraryFilters(): void {
-    libraryAdvancedFilters.value = defaultAdvancedFilters;
     libraryQuery.value = '';
+    libraryYear.value = '';
     libraryPortal.value = '';
     libraryDoctor.value = '';
     libraryOperation.value = null;

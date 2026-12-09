@@ -163,17 +163,8 @@ it('shows studies with and without printed copies in the same library search', a
         offline: false, directoryWarning: false, pendingChangesCount: 0,
     }), root));
 
+    expect(root.querySelector('.library-advanced')).toBeNull();
     expect(filteredStudies.value).toHaveLength(3);
-    const printed = [...root.querySelectorAll('label')].find(label => label.textContent === 'Con copia impresa')
-        ?.querySelector<HTMLInputElement>('input');
-    expect(printed).toBeDefined();
-    const filterPrinted = (checked: boolean) => {
-        printed!.checked = checked;
-        printed!.dispatchEvent(new Event('change', {bubbles: true}));
-    };
-    await act(() => filterPrinted(true));
-    expect(filteredStudies.value.map(study => study.id)).toEqual(['1', '3']);
-    await act(() => filterPrinted(false));
     const search = root.querySelector<HTMLInputElement>('input[type="search"]')!;
     await act(() => {
         search.value = 'radiografía';
@@ -185,6 +176,67 @@ it('shows studies with and without printed copies in the same library search', a
         search.value = '';
         search.dispatchEvent(new Event('input', {bubbles: true}));
     });
+});
+
+it('filters the library by year, professional, and institution dropdowns and resets them', async () => {
+    view.value = 'cronologia';
+    const base = {viewer: '', reportName: '', hasPdf: false, driveModifiedTime: '', revision: '1', driveFileId: 'drive-id'};
+    setStudies([
+        {
+            ...base, id: '1', date: '2025-05-10', title: 'Ecografía abdominal',
+            doctor: 'Dra. Núñez', portal: 'Clínica Sur', types: ['Ecografía'],
+        },
+        {
+            ...base, id: '2', date: '2024-03-20', title: 'Radiografía de tórax',
+            doctor: 'Dr. Méndez', portal: 'Hospital Central', types: ['Radiografía'],
+        },
+        {
+            ...base, id: '3', date: '2024-08-01', title: 'Análisis clínico',
+            doctor: 'Dra. Núñez', portal: 'Hospital Central', types: ['Análisis'],
+        },
+    ]);
+    await act(() => render(h(StudyListContainer, {
+        onEdit: () => {
+        }, onDelete: () => {
+        }, onRetryLoad: () => {
+        }, onAddStudy: () => {
+        },
+        onOpenCandidate: () => {
+        }, typesReady: true, availableTypes: ['Ecografía', 'Radiografía', 'Análisis'],
+        offline: false, directoryWarning: false, pendingChangesCount: 0,
+    }), root));
+
+    const yearSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por año"]')!;
+    const doctorSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]')!;
+    const portalSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por institución"]')!;
+    const selectValue = (select: HTMLSelectElement, value: string) => act(() => {
+        select.value = value;
+        select.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    const titles = () => [...root.querySelectorAll('.study-title')].map((el) => el.textContent);
+
+    expect([...yearSelect.options].map(o => o.value)).toEqual(['', '2025', '2024']);
+    expect([...doctorSelect.options].map(o => o.value)).toEqual(['', 'Dra. Núñez', 'Dr. Méndez']);
+    expect([...portalSelect.options].map(o => o.value)).toEqual(['', 'Clínica Sur', 'Hospital Central']);
+
+    await selectValue(yearSelect, '2024');
+    expect(titles()).toEqual(['Análisis clínico', 'Radiografía de tórax']);
+
+    await selectValue(doctorSelect, 'Dra. Núñez');
+    expect(titles()).toEqual(['Análisis clínico']);
+
+    await selectValue(portalSelect, 'Hospital Central');
+    expect(titles()).toEqual(['Análisis clínico']);
+
+    await selectValue(portalSelect, 'Clínica Sur');
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('No hay resultados');
+
+    const clearButton = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Limpiar filtros')!;
+    await act(() => clearButton.click());
+    expect(yearSelect.value).toBe('');
+    expect(doctorSelect.value).toBe('');
+    expect(portalSelect.value).toBe('');
+    expect(titles()).toHaveLength(3);
 });
 
 it('allows changing sort order by clicking table headers in the study list', async () => {

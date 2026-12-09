@@ -65,9 +65,14 @@ export function useAuth({
             directoryWarning.value = false;
             directoryFailures.value = [];
             if (!signedIn) {
+                const wasSignedIn = isSignedIn.peek();
                 setIsSignedIn(false);
                 view.value = 'cronologia';
                 resetLibraryFilters();
+                if (wasSignedIn && (location.hash.includes('?') || history.state?.archiveEntry)) {
+                    const [hashPath = ''] = location.hash.split('?', 1);
+                    history.replaceState(null, '', `${location.pathname}${location.search}${hashPath}`);
+                }
                 setApprovedFolderId(null);
                 setIntakeCandidates([]);
                 setIntakeError(null);

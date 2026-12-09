@@ -2,10 +2,9 @@ import {batch, effect} from '@preact/signals';
 import {useLayoutEffect, useRef} from 'preact/hooks';
 import type {ViewMode} from '@domain/models';
 import type {StudySortOrder} from '@domain/library';
-import {isValidDate} from '@domain/utils';
 import {
-    categoryTypes, isSignedIn, libraryAdvancedFilters, libraryDoctor, libraryOperation, libraryPortal,
-    libraryQuery, librarySpecialty, sortOrder, view,
+    categoryTypes, isSignedIn, libraryDoctor, libraryOperation, libraryPortal,
+    libraryQuery, librarySpecialty, libraryYear, sortOrder, view,
 } from '../state/store';
 
 const archiveViews: Record<ViewMode, true> = {
@@ -28,12 +27,7 @@ function routeFromHash() {
 function buildHash(target: ViewMode): string {
     if (!inLibrary(target)) return `#/${target}`;
     const params = new URLSearchParams();
-    const {from, to, onlyPdf, onlyViewer, onlyPrinted} = libraryAdvancedFilters.value;
-    if (from) params.set('desde', from);
-    if (to) params.set('hasta', to);
-    if (onlyPdf) params.set('adjunto', '1');
-    if (onlyViewer) params.set('visor', '1');
-    if (onlyPrinted) params.set('impreso', '1');
+    if (/^\d{4}$/.test(libraryYear.value)) params.set('anio', libraryYear.value);
     if (sortOrder.value !== 'date-desc') params.set('orden', sortOrder.value);
     const query = params.toString();
     return `#/${target}${query ? `?${query}` : ''}`;
@@ -63,19 +57,12 @@ export function useArchiveNavigation(active: boolean, initialView: ViewMode) {
             if (!route) return false;
             const {target, params} = route;
             const local = privateByEntry.get(history.state?.archiveEntry);
-            const from = params.get('desde');
-            const to = params.get('hasta');
+            const year = params.get('anio') ?? '';
             const order = params.get('orden') ?? '';
             restoring = true;
             batch(() => {
                 view.value = target;
-                libraryAdvancedFilters.value = {
-                    from: inLibrary(target) && isValidDate(from) ? from : '',
-                    to: inLibrary(target) && isValidDate(to) ? to : '',
-                    onlyPdf: inLibrary(target) && params.get('adjunto') === '1',
-                    onlyViewer: inLibrary(target) && params.get('visor') === '1',
-                    onlyPrinted: inLibrary(target) && params.get('impreso') === '1',
-                };
+                libraryYear.value = inLibrary(target) && /^\d{4}$/.test(year) ? year : '';
                 sortOrder.value = inLibrary(target) && Object.hasOwn(sortOrders, order) ? order as StudySortOrder : 'date-desc';
                 categoryTypes.value = local?.types ?? [];
                 librarySpecialty.value = local?.specialty ?? '';

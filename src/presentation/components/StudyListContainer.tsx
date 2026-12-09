@@ -21,7 +21,6 @@ import {Doctors} from './Doctors';
 import {IntakeCandidates} from './IntakeCandidates';
 import {Episodes} from './Episodes';
 import {Appointments} from './Appointments';
-import {LibraryAdvancedFilters} from './LibraryAdvancedFilters';
 import {LibraryTabs} from './LibraryTabs';
 import {HealthProfileView} from './HealthProfileView';
 import {ClinicalTimeline} from './ClinicalTimeline';
@@ -108,14 +107,11 @@ export function StudyListContainer({
             {(view.value === 'cronologia' || view.value === 'categoria') && (
                 <>
                     <div className="section-head library-search-head">
-                        <div className="library-head-main">
-                            <div className="section-title">
-                                <h2 id="library-title" tabIndex={-1}>Estudios guardados</h2>
-                                <span id="count" className="count" aria-live="polite" aria-atomic="true">
-                                    {studiesList.length}<span className="sr-only"> estudios</span>
-                                </span>
-                            </div>
-                            <LibraryTabs availableTypes={availableTypes}/>
+                        <div className="section-title">
+                            <h2 id="library-title" tabIndex={-1}>Estudios guardados</h2>
+                            <span id="count" className="count" aria-live="polite" aria-atomic="true">
+                                {studiesList.length}<span className="sr-only"> estudios</span>
+                            </span>
                         </div>
                         <div className="search library-search">
                             <svg className="icon" aria-hidden="true">
@@ -131,7 +127,7 @@ export function StudyListContainer({
                             />
                         </div>
                     </div>
-                    <LibraryAdvancedFilters/>
+                    <LibraryTabs availableTypes={availableTypes}/>
                     {libraryPortal.value && <p className="active-filter-pill">Institución: {libraryPortal.value}
                         <button type="button" className="button quiet button-sm"
                                 onClick={() => libraryPortal.value = ''}>Quitar filtro

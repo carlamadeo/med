@@ -24,7 +24,7 @@
     .linked-filters :is(input, select),
     .study-batch-dialog :is(input, select),
     .catalog-rename-dialog :is(input, select),
-    .library-advanced-dates input,
+    .library-select-filter select,
     .study-import-review :is(input, select),
     .study-import-bulk input,
     .share-filename-field input,

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {doctorNames, filterStudies, groupStudiesByDoctor, portalNames, studyTypeNames} from '@domain/library';
+import {doctorNames, filterStudies, groupStudiesByDoctor, portalNames, studyTypeNames, studyYears} from '@domain/library';
 import type {Filters, Study} from '@domain/models';
 
 function study(id: string, over: Partial<Study> = {}): Study {
@@ -23,12 +23,8 @@ function study(id: string, over: Partial<Study> = {}): Study {
 const none: Filters = {
     query: '',
     type: '',
-    from: '',
-    to: '',
     operationId: '',
     portal: '',
-    onlyPdf: false,
-    onlyViewer: false
 };
 
 describe('filterStudies', () => {
@@ -54,7 +50,6 @@ describe('filterStudies', () => {
 
         expect(result.matches.map((s) => s.id)).toEqual(['b', 'a', 'c']);
         expect(result.filtered).toBe(false);
-        expect(result.invalidRange).toBe(false);
     });
 
     it('orders studies of the same day alphabetically (es-AR), not by insertion', () => {
@@ -97,35 +92,46 @@ describe('filterStudies', () => {
         expect(filterStudies(all, {...none, type: 'PAP'}).matches).toEqual([]);
     });
 
-    it('filters by an inclusive date range', () => {
-        const ids = (from: string, to: string) => filterStudies(all, {...none, from, to}).matches.map((s) => s.id);
+    it('filters by year, specialty and doctor', () => {
+        const records = [
+            study('a', {date: '2024-01-15', specialty: 'Endocrinología', doctor: 'Dra. Ana Pérez'}),
+            study('b', {date: '2024-03-10', specialty: 'ENDOCRINOLOGIA', doctor: ' DRA. ANA  PEREZ '}),
+            study('c', {date: '2023-12-01', specialty: 'Cardiología', doctor: 'Dr. Juan López'}),
+        ];
 
-        expect(ids('2024-01-15', '2024-03-10')).toEqual(['b', 'a']);
-        expect(ids('2024-01-16', '')).toEqual(['b']);
-        expect(ids('', '2023-12-01')).toEqual(['c']);
+        expect(filterStudies(records, {...none, year: '2024'}).matches.map((s) => s.id)).toEqual(['b', 'a']);
+        expect(filterStudies(records, {...none, specialty: 'endocrinologia'}).matches.map((s) => s.id)).toEqual(['b', 'a']);
+        expect(filterStudies(records, {...none, doctor: 'dra. ana perez'}).matches.map((s) => s.id)).toEqual(['b', 'a']);
     });
 
-    it('combines search, type and date filters', () => {
-        const result = filterStudies(all, {...none, query: 'eco', type: 'Ecografía', from: '2024-03-11'});
-        expect(result.matches.map((s) => s.id)).toEqual([]);
+    it('combines search, type, year, doctor and portal filters', () => {
+        const result = filterStudies(all, {
+            ...none,
+            query: 'eco',
+            type: 'Ecografía',
+            year: '2024',
+            doctor: 'Dra. Ana Pérez',
+            portal: 'Hospital Central',
+        });
+        expect(result.matches.map((s) => s.id)).toEqual(['a']);
         expect(filterStudies(all, {
             ...none,
             query: 'mamo',
             type: 'Ecografía',
-            from: '2024-02-01'
-        }).matches.map((s) => s.id)).toEqual(['b']);
+            year: '2023',
+        }).matches.map((s) => s.id)).toEqual([]);
     });
 
     it.each([
         [{operationId: 'op-1'}, ['b', 'a']],
         [{portal: 'CLINICA SUR'}, ['a']],
-        [{onlyPdf: true}, ['c', 'a']],
-        [{onlyViewer: true}, ['b']],
+        [{year: '2024'}, ['b', 'a']],
+        [{doctor: 'Dr. Juan López'}, ['c']],
     ] as const)('filters by %o', (filters, expectedIds) => {
         const studies = [
-            study('a', {date: '2024-01-01', operationId: 'op-1', portal: 'Clínica Sur', hasPdf: true}),
-            study('b', {date: '2024-02-01', operationId: 'op-1', viewer: 'https://example.test/view'}),
-            study('c', {date: '2024-03-01', operationId: 'op-2', hasPdf: true}),
+            study('a', {date: '2024-01-01', operationId: 'op-1', portal: 'Clínica Sur'}),
+            study('b', {date: '2024-02-01', operationId: 'op-1'}),
+            study('c', {date: '2023-03-01', operationId: 'op-2', doctor: 'Dr. Juan López'}),
         ];
 
         const result = filterStudies(studies, {...none, ...filters});
@@ -137,11 +143,11 @@ describe('filterStudies', () => {
     it('matches any selected category alongside the other filters', () => {
         const categories = ['MAMOGRAFIA', 'analisis de laboratorio'];
         const result = filterStudies(all, none, categories);
-        const withDate = filterStudies(all, {...none, from: '2024-01-01'}, categories);
+        const withYear = filterStudies(all, {...none, year: '2024'}, categories);
 
         expect(result.matches.map((study) => study.id)).toEqual(['b', 'c']);
         expect(result.filtered).toBe(true);
-        expect(withDate.matches.map((study) => study.id)).toEqual(['b']);
+        expect(withYear.matches.map((study) => study.id)).toEqual(['b']);
     });
 
     it.each([
@@ -159,17 +165,18 @@ describe('filterStudies', () => {
         expect(filterStudies(studies, none, [], order).matches.map((study) => study.id)).toEqual(expectedIds);
     });
 
-    it('flags a reversed range and matches nothing', () => {
-        const result = filterStudies(all, {...none, from: '2024-06-01', to: '2024-01-01'});
-
-        expect(result.invalidRange).toBe(true);
-        expect(result.matches).toEqual([]);
-        expect(result.filtered).toBe(true);
-    });
-
     it('counts a search as an active filter only when it contains searchable text', () => {
         expect(filterStudies(all, {...none, query: '   '}).filtered).toBe(false);
         expect(filterStudies(all, {...none, query: 'a'}).filtered).toBe(true);
+    });
+});
+
+describe('studyYears', () => {
+    it('returns distinct 4-digit years sorted newest first and includes valid defaults', () => {
+        expect(studyYears(
+            [study('1', {date: '2023-05-01'}), study('2', {date: '2025-01-10'}), study('3', {date: '2023-11-20'}), study('4', {date: 'invalid'})],
+            ['2024', 'bad'],
+        )).toEqual(['2025', '2024', '2023']);
     });
 });
 

@@ -512,9 +512,7 @@ test('muestra y permite usar los controles de ordenamiento en Biblioteca compact
     const dateSort = header.getByRole('button', {name: 'Fecha'});
     expect((await dateSort.boundingBox())?.y).toBe((await sort.boundingBox())?.y);
     if (browserName === 'chromium') {
-        await page.getByRole('searchbox', {name: 'Buscar estudios'}).focus();
-        await page.keyboard.press('Tab');
-        await expect(page.getByText('Filtros avanzados', {exact: true})).toBeFocused();
+        await page.getByRole('combobox', {name: 'Filtrar por institución'}).focus();
         await page.keyboard.press('Tab');
         await expect(sort).toBeFocused();
     }
@@ -1527,20 +1525,25 @@ test('elige y guarda una especialidad al editar un estudio anterior', async ({pa
     await expect(specialty).toHaveValue('Cardiología');
 });
 
-test('filtra Biblioteca por fecha y adjunto y restaura los filtros al volver', async ({page}) => {
+test('filtra Biblioteca por año, profesional e institución y restaura los filtros al volver', async ({page}) => {
     await page.goto('/');
     await expect(page.locator('#resumen')).toBeVisible();
     await navigateTo(page, 'cronologia');
-    await page.getByText('Filtros avanzados', {exact: true}).click();
-    await page.getByLabel('Desde', {exact: true}).fill('2026-11-01');
-    await page.getByLabel('Solo con adjunto').check();
-    await expect(page.locator('.library-table .study-title')).toHaveText(['Mamografía bilateral', 'Orden de laboratorio']);
-    await expect(page).toHaveURL(/#\/cronologia\?.*adjunto=1/);
+    const year = page.getByRole('combobox', {name: 'Filtrar por año'});
+    const doctor = page.getByRole('combobox', {name: 'Filtrar por profesional'});
+    const institution = page.getByRole('combobox', {name: 'Filtrar por institución'});
+    await year.selectOption('2026');
+    await doctor.selectOption('Dra. Pérez');
+    await institution.selectOption('Hospital Italiano');
+    await expect(page.locator('.library-table .study-title')).toHaveText(['Mamografía bilateral']);
+    await expect(page).toHaveURL(/#\/cronologia\?.*anio=2026/);
 
     await navigateTo(page, 'turnos');
     await page.goBack();
-    await expect(page.getByLabel('Solo con adjunto')).toBeChecked();
-    await expect(page.locator('.library-table .study-title')).toHaveCount(2);
+    await expect(year).toHaveValue('2026');
+    await expect(doctor).toHaveValue('Dra. Pérez');
+    await expect(institution).toHaveValue('Hospital Italiano');
+    await expect(page.locator('.library-table .study-title')).toHaveCount(1);
     await page.goForward();
     await expect(page.locator('#appointments-title')).toBeVisible();
 });

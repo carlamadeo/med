@@ -175,13 +175,11 @@ export type ViewMode =
 export interface Filters {
     query: string;
     type: string;
-    from: string;
-    to: string;
+    year?: string;
+    specialty?: string;
+    doctor?: string;
     operationId: string;
     portal: string;
-    onlyPdf: boolean;
-    onlyViewer: boolean;
-    onlyPrinted?: boolean;
 }
 
 export interface SymptomObservation {

@@ -50,8 +50,6 @@ interface ListResult {
     matches: Study[];
     /** Any search text or filter is active. */
     filtered: boolean;
-    /** "Hasta" is earlier than "Desde": nothing can match, and the user should be told why. */
-    invalidRange: boolean;
 }
 
 export function hasStudyAttachment(study: Study): boolean {
@@ -148,27 +146,29 @@ export function matchStudies(
     categoryTypes: readonly string[] = [],
 ): ListResult {
     const query = normalize(filters.query);
-    const {type, from, to, operationId, portal, onlyPdf, onlyViewer, onlyPrinted} = filters;
-    const filtered = Boolean(query || type || from || to || operationId || portal || onlyPdf || onlyViewer || onlyPrinted || categoryTypes.length);
-    const invalidRange = Boolean(from && to && from > to);
-    if (invalidRange) return {matches: [], filtered, invalidRange};
-
+    const {type, operationId, portal} = filters;
+    const year = (filters.year ?? '').trim();
     const normalizedType = normalize(type);
+    const normalizedSpecialty = normalize(filters.specialty ?? '');
+    const normalizedDoctor = normalizeDoctorName(filters.doctor ?? '');
     const normalizedPortal = normalize(portal);
     const categories = new Set(categoryTypes.map(normalize));
+    const filtered = Boolean(
+        query || type || year || normalizedSpecialty || normalizedDoctor ||
+        operationId || normalizedPortal || categoryTypes.length,
+    );
+
     const matches = studies.filter((study) => {
-        if (from && study.date < from) return false;
-        if (to && study.date > to) return false;
+        if (year && study.date.slice(0, 4) !== year) return false;
+        if (normalizedSpecialty && normalize(study.specialty ?? '') !== normalizedSpecialty) return false;
+        if (normalizedDoctor && normalizeDoctorName(study.doctor) !== normalizedDoctor) return false;
         if (operationId && study.operationId !== operationId) return false;
-        if (portal && normalize(study.portal) !== normalizedPortal) return false;
-        if (onlyPdf && !hasStudyAttachment(study) && !study.pendingAttachment) return false;
-        if (onlyViewer && !study.viewer) return false;
-        if (onlyPrinted && !study.printed?.report && !study.printed?.image) return false;
+        if (normalizedPortal && normalize(study.portal) !== normalizedPortal) return false;
         if (type && !study.types.some((value) => normalize(value) === normalizedType)) return false;
         if (categories.size && !study.types.some((value) => categories.has(normalize(value)))) return false;
         return !query || studyMatchesQuery(study, query);
     });
-    return {matches, filtered, invalidRange};
+    return {matches, filtered};
 }
 
 export function filterStudies(
@@ -197,6 +197,18 @@ export function specialtyNames(records: readonly { specialty?: string }[], defau
     for (const name of defaults) addNormalizedName(names, name);
     for (const record of records) addNormalizedName(names, record.specialty);
     return sortDisplayNames(names);
+}
+
+export function studyYears(records: readonly { date: string }[], defaults: readonly string[] = []): string[] {
+    const years = new Set<string>();
+    for (const value of defaults) {
+        if (/^\d{4}$/.test(value)) years.add(value);
+    }
+    for (const record of records) {
+        const year = record.date.slice(0, 4);
+        if (/^\d{4}$/.test(year)) years.add(year);
+    }
+    return [...years].sort().reverse();
 }
 
 /** Distinct institutions already used, ignoring case/accents/extra spaces, sorted for display. */
