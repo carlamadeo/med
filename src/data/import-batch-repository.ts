@@ -1,3 +1,4 @@
+import {environmentKey} from '@core/environment';
 import {openDB, type DBSchema} from 'idb';
 import type {StudyDraft} from '@domain/models';
 
@@ -36,7 +37,7 @@ interface ImportDB extends DBSchema {
 }
 
 function openImportDB() {
-    return openDB<ImportDB>('mis-estudios-study-import', 1, {
+    return openDB<ImportDB>(environmentKey('mis-estudios-study-import'), 1, {
         upgrade(db) {
             db.createObjectStore('batches');
             db.createObjectStore('hashes');

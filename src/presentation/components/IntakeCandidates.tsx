@@ -1,3 +1,4 @@
+import {environmentKey} from '@core/environment';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {clearIntakeReservation, listIntakeReservationSources, readIntakeReservation} from '@data/intake-reservations';
 import {matchesWordPrefix, normalize} from '@domain/utils';
@@ -28,7 +29,7 @@ interface IntakeCandidatesProps {
 function readDiscarded(owner: string | null): string[] {
     if (!owner) return [];
     try {
-        const parsed: unknown = JSON.parse(localStorage.getItem(`mis-estudios:intake-discarded:${owner}`) ?? '[]');
+        const parsed: unknown = JSON.parse(localStorage.getItem(environmentKey(`mis-estudios:intake-discarded:${owner}`)) ?? '[]');
         return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
     } catch {
         return [];
@@ -201,7 +202,7 @@ export function IntakeCandidates({onOpenEditor}: IntakeCandidatesProps) {
         const owner = driveAuth.cachedAccountId();
         if (owner) {
             const discarded = readDiscarded(owner);
-            localStorage.setItem(`mis-estudios:intake-discarded:${owner}`, JSON.stringify([...new Set([...discarded, candidate.id])]));
+            localStorage.setItem(environmentKey(`mis-estudios:intake-discarded:${owner}`), JSON.stringify([...new Set([...discarded, candidate.id])]));
         }
         updateCandidateStatus(candidate.id, 'discarded');
     };
@@ -210,7 +211,7 @@ export function IntakeCandidates({onOpenEditor}: IntakeCandidatesProps) {
         const owner = driveAuth.cachedAccountId();
         if (owner) {
             const discarded = readDiscarded(owner).filter(id => id !== candidate.id);
-            localStorage.setItem(`mis-estudios:intake-discarded:${owner}`, JSON.stringify(discarded));
+            localStorage.setItem(environmentKey(`mis-estudios:intake-discarded:${owner}`), JSON.stringify(discarded));
         }
         updateCandidateStatus(candidate.id, 'new');
     };

@@ -1,5 +1,6 @@
 import './presentation/styles/index.css';
 import {render} from 'preact';
+import {isStaging} from '@core/environment';
 import {LibraryPage} from '@presentation/pages/LibraryPage';
 
 const root = document.documentElement;
@@ -28,7 +29,7 @@ document.addEventListener('keydown', event => {
     }
 }, true);
 
-render(<LibraryPage/>, document.getElementById('app')!);
+render(<>{isStaging && <div class="staging-banner" role="status">STAGING · Ambiente de pruebas</div>}<LibraryPage/></>, document.getElementById('app')!);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {

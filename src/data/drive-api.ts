@@ -1,3 +1,4 @@
+import {environmentKey} from '@core/environment';
 import {cleanBiomarkers} from '@domain/health-tracking';
 import {CONFIG, type Config} from '@core/config';
 import {storage} from '@core/storage';
@@ -25,7 +26,7 @@ function parsePrintedCopies(value: unknown): PrintedCopies | undefined {
 }
 
 function getSessionKey(clientId: string): string {
-    return `mis-estudios:drive-session:${clientId}`;
+    return environmentKey(`mis-estudios:drive-session:${clientId}`);
 }
 
 export interface DriveFileResponse {

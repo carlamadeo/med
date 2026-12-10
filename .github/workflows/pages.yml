@@ -2,34 +2,73 @@ name: Publicar Mis estudios
 
 on:
   push:
-    branches: [ main ]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Pages replaces the entire site on every deployment. Serialize both branches and
+# rebuild both environments from their current branch tips for every deployment.
 concurrency:
   group: github-pages
   cancel-in-progress: false
 
 jobs:
   verificar:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     uses: ./.github/workflows/ci.yml
-    with:
-      pages_artifact: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
   publicar:
     needs: verificar
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: production
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          path: staging
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^24.15.0'
+      - name: Compilar producción
+        working-directory: production
+        run: |
+          npm ci
+          npm run build
+        env:
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_API_KEY: ${{ vars.GOOGLE_API_KEY }}
+      - name: Compilar staging
+        working-directory: staging
+        run: |
+          npm ci
+          npm run build
+        env:
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_API_KEY: ${{ vars.GOOGLE_API_KEY }}
+          VITE_APP_ENV: staging
+      - name: Preparar sitio completo
+        run: |
+          test ! -e production/dist/staging
+          mkdir production/dist/staging
+          cp -a staging/dist/. production/dist/staging/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: production/dist
+          include-hidden-files: true
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
-        with:
-          artifact_name: ${{ needs.verificar.outputs.pages_artifact }}

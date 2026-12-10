@@ -1,3 +1,4 @@
+import {environmentKey} from '@core/environment';
 import {signal} from '@preact/signals';
 import {DEFAULT_APPOINTMENT_TIME_ZONE, isAppointmentTimeZone} from '@domain/appointments';
 import type {ViewMode} from '@domain/models';
@@ -12,7 +13,7 @@ export interface Preferences {
     consultationMode: boolean;
 }
 
-const STORAGE_KEY = 'mis-estudios-preferences';
+const STORAGE_KEY = environmentKey('mis-estudios-preferences');
 export const PAGE_SIZE_OPTIONS = [25, 50, 100];
 export const INITIAL_VIEW_OPTIONS: ReadonlyArray<{value: ViewMode; label: string}> = [
     {value: 'resumen', label: 'Resumen'},
@@ -54,7 +55,7 @@ function load(): Preferences {
     try {
         const stored = localStorage.getItem(STORAGE_KEY);
         if (stored) return validate(JSON.parse(stored) ?? {});
-        const theme = localStorage.getItem('mis-estudios-theme');
+        const theme = localStorage.getItem(environmentKey('mis-estudios-theme'));
         if (theme === 'light' || theme === 'dark') return {...defaultPreferences, theme};
     } catch {
         // The browser can block or clear local storage.

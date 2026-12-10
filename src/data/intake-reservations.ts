@@ -1,3 +1,4 @@
+import {environmentKey} from '@core/environment';
 import {openDB, type DBSchema, type IDBPDatabase} from 'idb';
 import type {StudyDraft} from '@domain/models';
 
@@ -19,7 +20,7 @@ interface IntakeReservationDB extends DBSchema {
 let database: Promise<IDBPDatabase<IntakeReservationDB>> | undefined;
 
 function getDB() {
-    database ??= openDB<IntakeReservationDB>('mis-estudios-intake-reservations', 1, {
+    database ??= openDB<IntakeReservationDB>(environmentKey('mis-estudios-intake-reservations'), 1, {
         upgrade(db) {
             db.createObjectStore('reservations', {keyPath: ['owner', 'sourceId']}).createIndex('owner', 'owner');
         },
@@ -31,7 +32,7 @@ function getDB() {
 }
 
 function legacyPrefix(owner: string): string {
-    return `mis-estudios:intake-reservation:${encodeURIComponent(owner)}:`;
+    return environmentKey(`mis-estudios:intake-reservation:${encodeURIComponent(owner)}:`);
 }
 
 async function putIfAbsent(owner: string, sourceId: string, value: IntakeReservation): Promise<StoredIntakeReservation> {
