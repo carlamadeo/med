@@ -325,14 +325,13 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
 
     await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir'));
     expect(root.querySelector('[role="status"]')?.textContent).not.toContain('https://visor.test/1');
-    const downloadLabels = [...root.querySelectorAll('button')]
-        .map((button) => button.textContent)
-        .filter((text) => text?.startsWith('Descargar '));
+    const downloadLabels = [...root.querySelectorAll('.dialog-scroll-body [aria-label="Descargas individuales"] button')]
+        .map((button) => button.textContent);
     expect(downloadLabels).toEqual([
-        'Descargar todo en ZIP',
         'Descargar 2024-03-10 Análisis.pdf',
         'Descargar 2024-03-10 Análisis-2.pdf',
     ]);
+    expect(root.querySelector('#share-download-zip')?.textContent).toBe('Descargar todo en ZIP');
 
     await act(async () => root.querySelector<HTMLButtonElement>('#share-send')!.click());
 

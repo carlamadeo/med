@@ -66,6 +66,10 @@ function formatViewerLinksText(links: readonly ViewerLink[]): string {
 
 export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: ShareDialogProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const titleRef = useRef<HTMLHeadingElement>(null);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const warningRef = useRef<HTMLParagraphElement>(null);
+    const readyRef = useRef<HTMLParagraphElement>(null);
     const activeIds = sharingStudyIds.value.length > 0
         ? sharingStudyIds.value
         : (sharingStudyId.value ? [sharingStudyId.value] : []);
@@ -157,7 +161,8 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             }
 
             if (!element.open) element.showModal();
-            element.querySelector<HTMLElement>('#share-title')?.focus();
+            if (bodyRef.current) bodyRef.current.scrollTop = 0;
+            titleRef.current?.focus();
         } else {
             setPreviewItems([]);
             if (element.open) element.close();
@@ -195,6 +200,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
 
     const handleConfirm = async () => {
         if (!isOpen) return;
+        setFilenameError('');
         if (isMulti) {
             await handleConfirmMultiple();
             return;
@@ -409,7 +415,27 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const directViewerText = isMulti
         ? (!prepared && !multiAttachments.length ? formatViewerLinksText(currentMultiViewerLinks) : '')
         : (!prepared && !includeAttachment && includeViewer && study?.viewer ? study.viewer : '');
-    const preparedViewerText = prepared ? formatViewerLinksText(preparedViewerLinks) : '';
+    const viewerText = prepared ? formatViewerLinksText(preparedViewerLinks) : directViewerText;
+    const message = error || filenameError;
+
+    useEffect(() => {
+        if (isOpen && preparing) titleRef.current?.focus({preventScroll: true});
+    }, [isOpen, preparing]);
+
+    useEffect(() => {
+        if (prepared) readyRef.current?.focus();
+    }, [prepared]);
+
+    useEffect(() => {
+        if (isOpen && message) warningRef.current?.focus();
+    }, [isOpen, message]);
+
+    function backToSelection() {
+        setPrepared(null);
+        setPreparedViewerLinks([]);
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
+        titleRef.current?.focus();
+    }
     const multiFileCount = multiAttachments.length;
     const confirmLabel = preparing
         ? 'Preparando…'
@@ -418,24 +444,20 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             : (includeAttachment ? 'Preparar archivo' : 'Compartir');
 
     return (
-        <dialog id="share" ref={dialogRef} className="dialog" aria-labelledby="share-title"
+        <dialog id="share" ref={dialogRef} className="dialog dialog-with-scroll"
+                aria-labelledby="share-title" aria-describedby="share-copy"
                 data-busy={String(busy || preparing || zipping)}
                 onCancel={(event) => {
                     if (busy) event.preventDefault(); else handleCancel();
                 }}>
-            <form id="share-form" onSubmit={(event) => {
+            <form id="share-form" className="dialog-scroll-layout" onSubmit={(event) => {
                 event.preventDefault();
                 if (isOpen && !busy && !preparing && !zipping) void handleConfirm();
             }}>
                 <div className="dialog-heading">
                     <div>
                         <p className="eyebrow">Biblioteca</p>
-                        <h2 id="share-title" tabIndex={-1}>{isMulti ? 'Compartir estudios' : 'Compartir estudio'}</h2>
-                        <p id="share-copy">
-                            {isMulti
-                                ? `${previewItems.length} estudios seleccionados`
-                                : (study ? `«${study.title}»` : '')}
-                        </p>
+                        <h2 id="share-title" tabIndex={-1} ref={titleRef}>{isMulti ? 'Compartir estudios' : 'Compartir estudio'}</h2>
                     </div>
                     <button type="button" className="icon-button" aria-label="Cerrar" disabled={busy}
                             onClick={handleCancel}>
@@ -444,151 +466,178 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                         </svg>
                     </button>
                 </div>
-                <p className="form-error" id="share-error" role="alert"
-                   hidden={!error && !filenameError}>{error || filenameError}</p>
-                <button type="button" className="button secondary reconnect" hidden={!sessionLost}
-                        onClick={onReconnect}>Reconectar Google Drive
-                </button>
-                <fieldset disabled={busy || sessionLost || preparing || zipping || Boolean(prepared)}>
-                    <legend>Qué compartir</legend>
-                    {isMulti ? (
-                        <div className="share-options">
-                            {previewItems.map((item) => {
-                                const itemAttachmentAvailable = hasStudyAttachment(item) && !item.pendingAttachment;
-                                const itemViewerAvailable = Boolean(item.viewer);
-                                const itemHasContent = itemAttachmentAvailable || itemViewerAvailable;
-                                return (
-                                    <div key={item.id} className="share-study-group">
-                                        <div className="share-study-heading">
-                                            <strong>{item.title}</strong>
-                                            <span className="share-study-date">{formatStudyDate(item.date)}</span>
+                <div className="dialog-scroll-body archive-dialog-body" ref={bodyRef}>
+                    <p id="share-copy">
+                        {isMulti ? `${previewItems.length} estudios seleccionados` : (study ? `«${study.title}»` : '')}
+                    </p>
+                    <p className="form-error" id="share-error" role="alert" tabIndex={-1} ref={warningRef}
+                       hidden={!message}>{message}</p>
+                    <button type="button" className="button secondary reconnect" hidden={!sessionLost}
+                            onClick={onReconnect}>Reconectar Google Drive
+                    </button>
+                    <fieldset hidden={Boolean(prepared)} disabled={busy || sessionLost || preparing || zipping || Boolean(prepared)}>
+                        <legend>Qué compartir</legend>
+                        {isMulti ? (
+                            <div className="share-options">
+                                {previewItems.map((item) => {
+                                    const itemAttachmentAvailable = hasStudyAttachment(item) && !item.pendingAttachment;
+                                    const itemViewerAvailable = Boolean(item.viewer);
+                                    const itemHasContent = itemAttachmentAvailable || itemViewerAvailable;
+                                    return (
+                                        <div key={item.id} className="share-study-group">
+                                            <div className="share-study-heading">
+                                                <strong>{item.title}</strong>
+                                                <span className="share-study-date">{formatStudyDate(item.date)}</span>
+                                            </div>
+                                            {itemAttachmentAvailable && (
+                                                <label className="share-option-row">
+                                                    <input
+                                                        type="checkbox"
+                                                        data-share-study={item.id}
+                                                        data-share-kind="attachment"
+                                                        checked={multiAttachments.includes(item.id)}
+                                                        onChange={(e) => {
+                                                            const checked = e.currentTarget.checked;
+                                                            setMultiAttachments((prev) => checked
+                                                                ? (prev.includes(item.id) ? prev : [...prev, item.id])
+                                                                : prev.filter((value) => value !== item.id));
+                                                            setFilenameError('');
+                                                        }}
+                                                    />
+                                                    <svg className="icon" aria-hidden="true">
+                                                        <use href="#i-file"/>
+                                                    </svg>
+                                                    <span>{item.attachmentMime ? 'Imagen del informe' : 'Informe PDF'} ({studyAttachmentName(item)})</span>
+                                                </label>
+                                            )}
+                                            {!itemAttachmentAvailable && item.pendingAttachment && (
+                                                <label className="share-option-row share-option-disabled">
+                                                    <input type="checkbox" disabled/>
+                                                    <svg className="icon" aria-hidden="true">
+                                                        <use href="#i-file"/>
+                                                    </svg>
+                                                    <span>Informe pendiente de sincronización</span>
+                                                </label>
+                                            )}
+                                            {itemViewerAvailable && (
+                                                <label className="share-option-row">
+                                                    <input
+                                                        type="checkbox"
+                                                        data-share-study={item.id}
+                                                        data-share-kind="viewer"
+                                                        checked={multiViewers.includes(item.id)}
+                                                        onChange={(e) => {
+                                                            const checked = e.currentTarget.checked;
+                                                            setMultiViewers((prev) => checked
+                                                                ? (prev.includes(item.id) ? prev : [...prev, item.id])
+                                                                : prev.filter((value) => value !== item.id));
+                                                            setFilenameError('');
+                                                        }}
+                                                    />
+                                                    <svg className="icon" aria-hidden="true">
+                                                        <use href="#i-external"/>
+                                                    </svg>
+                                                    <span>Enlace al visor</span>
+                                                </label>
+                                            )}
+                                            {!itemHasContent && (
+                                                <span className="share-doc-hint">Este estudio no tiene archivos ni enlaces para compartir</span>
+                                            )}
                                         </div>
-                                        {itemAttachmentAvailable && (
-                                            <label className="share-option-row">
-                                                <input
-                                                    type="checkbox"
-                                                    data-share-study={item.id}
-                                                    data-share-kind="attachment"
-                                                    checked={multiAttachments.includes(item.id)}
-                                                    onChange={(e) => {
-                                                        const checked = e.currentTarget.checked;
-                                                        setMultiAttachments((prev) => checked
-                                                            ? (prev.includes(item.id) ? prev : [...prev, item.id])
-                                                            : prev.filter((value) => value !== item.id));
-                                                        setFilenameError('');
-                                                    }}
-                                                />
-                                                <svg className="icon" aria-hidden="true">
-                                                    <use href="#i-file"/>
-                                                </svg>
-                                                <span>{item.attachmentMime ? 'Imagen del informe' : 'Informe PDF'} ({studyAttachmentName(item)})</span>
-                                            </label>
-                                        )}
-                                        {!itemAttachmentAvailable && item.pendingAttachment && (
-                                            <label className="share-option-row share-option-disabled">
-                                                <input type="checkbox" disabled/>
-                                                <svg className="icon" aria-hidden="true">
-                                                    <use href="#i-file"/>
-                                                </svg>
-                                                <span>Informe pendiente de sincronización</span>
-                                            </label>
-                                        )}
-                                        {itemViewerAvailable && (
-                                            <label className="share-option-row">
-                                                <input
-                                                    type="checkbox"
-                                                    data-share-study={item.id}
-                                                    data-share-kind="viewer"
-                                                    checked={multiViewers.includes(item.id)}
-                                                    onChange={(e) => {
-                                                        const checked = e.currentTarget.checked;
-                                                        setMultiViewers((prev) => checked
-                                                            ? (prev.includes(item.id) ? prev : [...prev, item.id])
-                                                            : prev.filter((value) => value !== item.id));
-                                                        setFilenameError('');
-                                                    }}
-                                                />
-                                                <svg className="icon" aria-hidden="true">
-                                                    <use href="#i-external"/>
-                                                </svg>
-                                                <span>Enlace al visor</span>
-                                            </label>
-                                        )}
-                                        {!itemHasContent && (
-                                            <span className="share-doc-hint">Este estudio no tiene archivos ni enlaces para compartir</span>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                            {!hasShareableContent && (
-                                <span className="share-doc-hint">Los estudios seleccionados no tienen archivos ni enlaces para compartir</span>
+                                    );
+                                })}
+                                {!hasShareableContent && (
+                                    <span className="share-doc-hint">Los estudios seleccionados no tienen archivos ni enlaces para compartir</span>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="share-options">
+                                {study && attachmentAvailable && (
+                                    <label className="share-option-row">
+                                        <input
+                                            type="checkbox"
+                                            checked={includeAttachment}
+                                            onChange={(e) => {
+                                                setIncludeAttachment(e.currentTarget.checked);
+                                                setFilenameError('');
+                                            }}
+                                            disabled={!attachmentAvailable}
+                                        />
+                                        <svg className="icon" aria-hidden="true">
+                                            <use href="#i-file"/>
+                                        </svg>
+                                        <span>{study.attachmentMime ? 'Imagen del informe' : 'Informe PDF'} ({studyAttachmentName(study)})</span>
+                                    </label>
+                                )}
+                                {!attachmentAvailable && study?.pendingAttachment && (
+                                    <label className="share-option-row share-option-disabled">
+                                        <input type="checkbox" disabled/>
+                                        <svg className="icon" aria-hidden="true">
+                                            <use href="#i-file"/>
+                                        </svg>
+                                        <span>Informe pendiente de sincronización</span>
+                                    </label>
+                                )}
+                                {viewerAvailable && (
+                                    <label className="share-option-row">
+                                        <input
+                                            type="checkbox"
+                                            checked={includeViewer}
+                                            onChange={(e) => {
+                                                setIncludeViewer(e.currentTarget.checked);
+                                                setFilenameError('');
+                                            }}
+                                        />
+                                        <svg className="icon" aria-hidden="true">
+                                            <use href="#i-external"/>
+                                        </svg>
+                                        <span>Enlace al visor</span>
+                                    </label>
+                                )}
+                                {!hasShareableContent && (
+                                    <span className="share-doc-hint">Este estudio no tiene archivos ni enlaces para compartir</span>
+                                )}
+                            </div>
+                        )}
+                    </fieldset>
+                    {!prepared && !isMulti && includeAttachment && <label className="share-filename-field">
+                        Nombre del archivo
+                        <input
+                            type="text"
+                            value={filename}
+                            onInput={(e) => {
+                                setFilename(e.currentTarget.value);
+                                setFilenameError('');
+                            }}
+                            placeholder="ej. 2024-01-15 Ecografía abdominal.pdf"
+                            maxLength={120}
+                            disabled={busy || sessionLost || preparing || zipping || Boolean(prepared)}
+                        />
+                        <p className="hint">El nombre se usará para la copia que compartís.</p>
+                    </label>}
+                    {prepared && (
+                        <>
+                            <p role="status" className="share-prepared-note" tabIndex={-1} ref={readyRef}>Listo para compartir</p>
+                            {Boolean(prepared.files?.length) && (
+                                <div className="share-links" role="group" aria-label="Descargas individuales">
+                                    {prepared.files?.map(file => (
+                                        <button type="button" className="button secondary button-multiline" key={file.name}
+                                                onClick={() => downloadPrepared(file)}>Descargar {file.name}</button>
+                                    ))}
+                                </div>
                             )}
-                        </div>
-                    ) : (
-                        <div className="share-options">
-                            {study && attachmentAvailable && (
-                                <label className="share-option-row">
-                                    <input
-                                        type="checkbox"
-                                        checked={includeAttachment}
-                                        onChange={(e) => {
-                                            setIncludeAttachment(e.currentTarget.checked);
-                                            setFilenameError('');
-                                        }}
-                                        disabled={!attachmentAvailable}
-                                    />
-                                    <svg className="icon" aria-hidden="true">
-                                        <use href="#i-file"/>
-                                    </svg>
-                                    <span>{study.attachmentMime ? 'Imagen del informe' : 'Informe PDF'} ({studyAttachmentName(study)})</span>
-                                </label>
-                            )}
-                            {!attachmentAvailable && study?.pendingAttachment && (
-                                <label className="share-option-row share-option-disabled">
-                                    <input type="checkbox" disabled/>
-                                    <svg className="icon" aria-hidden="true">
-                                        <use href="#i-file"/>
-                                    </svg>
-                                    <span>Informe pendiente de sincronización</span>
-                                </label>
-                            )}
-                            {viewerAvailable && (
-                                <label className="share-option-row">
-                                    <input
-                                        type="checkbox"
-                                        checked={includeViewer}
-                                        onChange={(e) => {
-                                            setIncludeViewer(e.currentTarget.checked);
-                                            setFilenameError('');
-                                        }}
-                                    />
-                                    <svg className="icon" aria-hidden="true">
-                                        <use href="#i-external"/>
-                                    </svg>
-                                    <span>Enlace al visor</span>
-                                </label>
-                            )}
-                            {!hasShareableContent && (
-                                <span className="share-doc-hint">Este estudio no tiene archivos ni enlaces para compartir</span>
-                            )}
+                        </>
+                    )}
+                    {viewerText && (
+                        <div className="share-links">
+                            <a className="button secondary button-sm button-multiline"
+                               href={`https://wa.me/?text=${encodeURIComponent(viewerText)}`} target="_blank"
+                               rel="noopener noreferrer">Abrir WhatsApp con enlace</a>
+                            <a className="button secondary button-sm button-multiline"
+                               href={`mailto:?body=${encodeURIComponent(viewerText)}`}>Abrir correo con enlace</a>
                         </div>
                     )}
-                </fieldset>
-                {!isMulti && includeAttachment && <label className="share-filename-field">
-                    Nombre del archivo
-                    <input
-                        type="text"
-                        value={filename}
-                        onInput={(e) => {
-                            setFilename(e.currentTarget.value);
-                            setFilenameError('');
-                        }}
-                        placeholder="ej. 2024-01-15 Ecografía abdominal.pdf"
-                        maxLength={120}
-                        disabled={busy || sessionLost || preparing || zipping || Boolean(prepared)}
-                    />
-                    <p className="hint">El nombre se usará para la copia que compartís.</p>
-                </label>}
+                </div>
                 <div className="dialog-actions">
                     <button type="button" className="button secondary" disabled={busy}
                             onClick={handleCancel}>Cancelar
@@ -605,22 +654,8 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                             </svg>
                             Imprimir archivo</button>
                     )}
-                    {directViewerText && (
-                        <div className="share-links">
-                            <a className="button secondary button-sm"
-                               href={`https://wa.me/?text=${encodeURIComponent(directViewerText)}`} target="_blank"
-                               rel="noopener noreferrer">Abrir WhatsApp con enlace</a>
-                            <a className="button secondary button-sm"
-                               href={`mailto:?body=${encodeURIComponent(directViewerText)}`}>Abrir correo con enlace</a>
-                        </div>
-                    )}
                     {prepared ? <>
-                        <p role="status" className="share-prepared-note">Listo para compartir</p>
-                        <button type="button" className="button secondary" onClick={() => {
-                            setPrepared(null);
-                            setPreparedViewerLinks([]);
-                        }}>Volver
-                        </button>
+                        <button type="button" className="button secondary" onClick={backToSelection}>Volver</button>
                         {prepared.files && prepared.files.length > 1 && (
                             <button
                                 type="button"
@@ -631,21 +666,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                             >
                                 {zipping ? 'Creando ZIP…' : 'Descargar todo en ZIP'}
                             </button>
-                        )}
-                        {prepared.files?.map((file, index) => (
-                            <button type="button" className="button secondary" key={index}
-                                    onClick={() => downloadPrepared(file)}>Descargar {file.name}</button>
-                        ))}
-                        {preparedViewerText && (
-                            <div className="share-links">
-                                <a className="button secondary button-sm"
-                                   href={`https://wa.me/?text=${encodeURIComponent(preparedViewerText)}`}
-                                   target="_blank"
-                                   rel="noopener noreferrer">Abrir WhatsApp con enlace</a>
-                                <a className="button secondary button-sm"
-                                   href={`mailto:?body=${encodeURIComponent(preparedViewerText)}`}>Abrir correo con
-                                    enlace</a>
-                            </div>
                         )}
                         <button type="button" className="button primary" id="share-send"
                                 onClick={() => void sendShare(prepared)}>Compartir

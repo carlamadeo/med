@@ -94,6 +94,8 @@ function downloadBlob(blob: Blob, filename: string): void {
 
 export function ExportDialog({onReconnect, error, sessionLost}: ExportDialogProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const warningRef = useRef<HTMLParagraphElement>(null);
     const previewRef = useRef('');
     const isExporting = exporting.value;
     const expError = exportError.value;
@@ -114,6 +116,7 @@ export function ExportDialog({onReconnect, error, sessionLost}: ExportDialogProp
             setScope(initialScope);
             previewRef.current = JSON.stringify([readExportSnapshot(), initialScope === 'filtered' ? filteredStudies.value : null]);
             element.showModal();
+            if (bodyRef.current) bodyRef.current.scrollTop = 0;
             element.querySelector<HTMLElement>('#export-title')?.focus();
         } else if (!isExporting && element.open) element.close();
     }, [isExporting]);
@@ -154,6 +157,7 @@ export function ExportDialog({onReconnect, error, sessionLost}: ExportDialogProp
         const current = readExportSnapshot();
         const snapshot = selectExportSnapshot(current, scope, new Set(selectedStudies.map(study => study.id)));
         try {
+            dialogRef.current?.querySelector<HTMLElement>('#export-title')?.focus({preventScroll: true});
             setBusy(true);
             if (isLocalDemo.value) {
                 const zip = await createExportZip(snapshot, scope, false, includeViewerLinks, '');
@@ -186,11 +190,15 @@ export function ExportDialog({onReconnect, error, sessionLost}: ExportDialogProp
     const blocker = isExporting && !sessionLost ? getExportBlocker() : null;
     const message = error || expError || blocker;
 
+    useEffect(() => {
+        if (isExporting && (error || expError)) warningRef.current?.focus();
+    }, [isExporting, error, expError]);
+
     return (
         <dialog
             id="export"
             ref={dialogRef}
-            className="dialog export-dialog"
+            className="dialog dialog-with-scroll export-dialog"
             aria-labelledby="export-title"
             aria-describedby="export-copy export-summary"
             data-busy={String(busy)}
@@ -198,7 +206,7 @@ export function ExportDialog({onReconnect, error, sessionLost}: ExportDialogProp
                 if (busy) event.preventDefault(); else handleClose();
             }}
         >
-            <form id="export-form" onSubmit={(event) => {
+            <form id="export-form" className="dialog-scroll-layout" onSubmit={(event) => {
                 event.preventDefault();
                 if (!busy) void handleConfirm();
             }}>
@@ -216,75 +224,78 @@ export function ExportDialog({onReconnect, error, sessionLost}: ExportDialogProp
                     </button>
                 </div>
 
-                <p className="form-error export-error" id="export-error" role="alert"
-                   hidden={!message}>{message}</p>
+                <div className="dialog-scroll-body archive-dialog-body" ref={bodyRef}>
+                    <p className="form-error export-error" id="export-error" role="alert" tabIndex={-1}
+                       ref={warningRef}
+                       hidden={!message}>{message}</p>
 
-                <button type="button" className="button secondary export-reconnect" hidden={!sessionLost}
-                        onClick={onReconnect}>
-                    Reconectar Google Drive
-                </button>
+                    <button type="button" className="button secondary export-reconnect" hidden={!sessionLost}
+                            onClick={onReconnect}>
+                        Reconectar Google Drive
+                    </button>
 
-                <div className="export-summary" id="export-summary">
-                    <span className="export-summary-icon"><svg className="icon"><use href="#i-download"/></svg></span>
-                    <div>
-                        <strong>{studyCount} {studyCount === 1 ? 'estudio' : 'estudios'}</strong>
-                        <span>{includeAttachments ? attachmentCount : 0} archivos adjuntos · {preview.operations.length} operaciones · {preview.portals.length} portales · {preview.doctors?.length ?? 0} médicos · {preview.medicalEvents.length} consultas y recetas · {preview.episodes.length} episodios · {preview.appointments.length} turnos.</span>
+                    <div className="export-summary" id="export-summary">
+                        <span className="export-summary-icon"><svg className="icon"><use href="#i-download"/></svg></span>
+                        <div>
+                            <strong>{studyCount} {studyCount === 1 ? 'estudio' : 'estudios'}</strong>
+                            <span>{includeAttachments ? attachmentCount : 0} archivos adjuntos · {preview.operations.length} operaciones · {preview.portals.length} portales · {preview.doctors?.length ?? 0} médicos · {preview.medicalEvents.length} consultas y recetas · {preview.episodes.length} episodios · {preview.appointments.length} turnos.</span>
+                        </div>
                     </div>
-                </div>
 
-                <fieldset className="export-section" disabled={busy || sessionLost}>
-                    <legend>Qué exportar</legend>
-                    <div className="export-options">
-                        <label className="export-option">
-                            <input type="radio" name="export-scope" value="all" checked={scope === 'all'}
-                                   onChange={() => {
-                                       setScope('all');
-                                       previewRef.current = JSON.stringify([readExportSnapshot(), null]);
-                                   }}/>
-                            <span>Todos los estudios <small>{studies.value.length}</small></span>
-                        </label>
-                        {libraryHasFilters.value && (view.value === 'cronologia' || view.value === 'categoria') &&
+                    <fieldset className="export-section" disabled={busy || sessionLost}>
+                        <legend>Qué exportar</legend>
+                        <div className="export-options">
                             <label className="export-option">
-                                <input type="radio" name="export-scope" value="filtered" checked={scope === 'filtered'}
+                                <input type="radio" name="export-scope" value="all" checked={scope === 'all'}
                                        onChange={() => {
-                                           setScope('filtered');
-                                           previewRef.current = JSON.stringify([readExportSnapshot(), filteredStudies.value]);
+                                           setScope('all');
+                                           previewRef.current = JSON.stringify([readExportSnapshot(), null]);
                                        }}/>
-                                <span>Resultados filtrados <small>{filteredStudies.value.length}</small></span>
-                            </label>}
-                    </div>
-                </fieldset>
+                                <span>Todos los estudios <small>{studies.value.length}</small></span>
+                            </label>
+                            {libraryHasFilters.value && (view.value === 'cronologia' || view.value === 'categoria') &&
+                                <label className="export-option">
+                                    <input type="radio" name="export-scope" value="filtered" checked={scope === 'filtered'}
+                                           onChange={() => {
+                                               setScope('filtered');
+                                               previewRef.current = JSON.stringify([readExportSnapshot(), filteredStudies.value]);
+                                           }}/>
+                                    <span>Resultados filtrados <small>{filteredStudies.value.length}</small></span>
+                                </label>}
+                        </div>
+                    </fieldset>
 
-                <p className="export-note">{scope === 'all' ? 'La exportación incluye todos los estudios y sus entidades relacionadas.' : 'Incluye los estudios filtrados y los registros vinculados directamente.'}</p>
+                    <p className="export-note">{scope === 'all' ? 'La exportación incluye todos los estudios y sus entidades relacionadas.' : 'Incluye los estudios filtrados y los registros vinculados directamente.'}</p>
 
-                <fieldset className="export-section" disabled={busy || sessionLost}>
-                    <legend>Contenido a incluir</legend>
-                    <div className="export-options">
-                        <label className="export-option">
-                            <input type="checkbox" checked={includeAttachments}
-                                   onChange={(e) => setIncludeAttachments(e.currentTarget.checked)}/>
-                            <svg className="icon">
-                                <use href="#i-file"/>
-                            </svg>
-                            <span>Archivos PDF e imágenes (JPEG y PNG)</span>
-                        </label>
-                        <label className="export-option">
-                            <input type="checkbox" checked={includeViewerLinks}
-                                   onChange={(e) => setIncludeViewerLinks(e.currentTarget.checked)}/>
-                            <svg className="icon">
-                                <use href="#i-external"/>
-                            </svg>
-                            <span>Enlaces a visores y portales</span>
-                        </label>
-                    </div>
-                </fieldset>
+                    <fieldset className="export-section" disabled={busy || sessionLost}>
+                        <legend>Contenido a incluir</legend>
+                        <div className="export-options">
+                            <label className="export-option">
+                                <input type="checkbox" checked={includeAttachments}
+                                       onChange={(e) => setIncludeAttachments(e.currentTarget.checked)}/>
+                                <svg className="icon">
+                                    <use href="#i-file"/>
+                                </svg>
+                                <span>Archivos PDF e imágenes (JPEG y PNG)</span>
+                            </label>
+                            <label className="export-option">
+                                <input type="checkbox" checked={includeViewerLinks}
+                                       onChange={(e) => setIncludeViewerLinks(e.currentTarget.checked)}/>
+                                <svg className="icon">
+                                    <use href="#i-external"/>
+                                </svg>
+                                <span>Enlaces a visores y portales</span>
+                            </label>
+                        </div>
+                    </fieldset>
 
-                <label className="export-filename">
-                    Nombre del archivo
-                    <input type="text" value={filename} onInput={(e) => setFilename(e.currentTarget.value)}
-                           placeholder="mis-estudios-2024-01-15.zip" maxLength={120} disabled={busy || sessionLost}/>
-                    <span className="hint">La exportación se descargará como un archivo ZIP.</span>
-                </label>
+                    <label className="export-filename">
+                        Nombre del archivo
+                        <input type="text" value={filename} onInput={(e) => setFilename(e.currentTarget.value)}
+                               placeholder="mis-estudios-2024-01-15.zip" maxLength={120} disabled={busy || sessionLost}/>
+                        <span className="hint">La exportación se descargará como un archivo ZIP.</span>
+                    </label>
+                </div>
 
                 <div className="dialog-actions">
                     <button type="button" className="button secondary" disabled={busy} onClick={handleClose}>Cancelar

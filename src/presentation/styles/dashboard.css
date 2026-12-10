@@ -3735,9 +3735,6 @@ label.linked-row {
 
 .export-dialog {
     width: min(calc(100vw - 2rem), 40rem);
-    max-height: 90vh;
-    padding: 1.25rem;
-    overflow-y: auto;
 }
 
 .export-desc {
@@ -5271,12 +5268,12 @@ fieldset#study-types.study-types {
 #confirm,
 #recovery {
     width: min(calc(100vw - 2rem), 40rem);
-    max-height: 90vh;
-    overflow-y: auto;
 }
 
-#share form {
-    grid-template-columns: minmax(0, 1fr);
+#confirm,
+#recovery {
+    max-height: 90vh;
+    overflow-y: auto;
 }
 
 #share .dialog-heading h2,
@@ -5287,7 +5284,7 @@ fieldset#study-types.study-types {
     letter-spacing: -0.025em;
 }
 
-#share .dialog-heading p:not(.eyebrow),
+#share-copy,
 #confirm .dialog-heading p:not(.eyebrow),
 #recovery .dialog-heading p:not(.eyebrow) {
     margin-top: 0.2rem;
@@ -5317,7 +5314,6 @@ fieldset#study-types.study-types {
     font-size: 0.8125rem;
 }
 
-#share .dialog-actions,
 #confirm .dialog-actions {
     position: sticky;
     bottom: 0;
@@ -5327,13 +5323,6 @@ fieldset#study-types.study-types {
     border-top: 1px solid var(--color-border);
     background: var(--color-surface);
     z-index: 1;
-}
-
-#share .dialog-actions .button {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: center;
 }
 
 .dialog.folder-picker {
