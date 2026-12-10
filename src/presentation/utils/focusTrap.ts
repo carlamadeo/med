@@ -69,8 +69,11 @@ export function trapFocus(container: HTMLElement): () => void {
     return () => {
         container.removeEventListener('keydown', handleKeyDown);
         container.removeEventListener('focusin', handleFocusIn);
-        // Restore focus to previously focused element
-        previouslyFocused?.focus?.();
+        // Restore focus only if it has not already moved to another element outside the trap
+        const active = document.activeElement;
+        if (!active || active === document.body || active === container || container.contains(active)) {
+            previouslyFocused?.focus?.();
+        }
         if (container.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
             document.activeElement.blur();
         }

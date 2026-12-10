@@ -199,6 +199,9 @@
 }
 
 .library-table .study-types .type-badge {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     overflow-wrap: anywhere;
     white-space: normal;
 }

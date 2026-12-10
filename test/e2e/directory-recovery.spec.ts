@@ -110,12 +110,14 @@ test('identifica los cinco filtros en móvil y permite restablecer una selecció
     const type = filters.getByRole('combobox', {name: 'Filtrar por tipo de estudio'});
     const doctor = filters.getByRole('combobox', {name: 'Filtrar por profesional'});
     const institution = filters.getByRole('combobox', {name: 'Filtrar por institución'});
-    const title = page.locator('.library-table .study-title');
+    const table = page.locator('.library-table');
+    const title = table.locator('.study-title');
     const captions = ['Tipo de estudio', 'Especialidad', 'Año', 'Profesional', 'Institución'];
 
     for (const [width, height] of [[320, 700], [390, 844]] as const) {
         await page.setViewportSize({width, height});
         for (const caption of captions) await expect(filters.getByText(caption, {exact: true})).toBeVisible();
+        expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
     await page.setViewportSize({width: 320, height: 700});
@@ -139,6 +141,8 @@ test('identifica los cinco filtros en móvil y permite restablecer una selecció
     await expect(doctor).toHaveAttribute('data-active', 'true');
     await expect(title).toHaveText(['Informe ficticio de seguimiento']);
     for (const caption of captions) await expect(filters.getByText(caption, {exact: true})).toBeVisible();
+    expect(await filters.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+    expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.setViewportSize({width: 390, height: 844});
     await institution.selectOption('Centro de prueba');

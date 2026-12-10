@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'preact/hooks';
+import {useEffect, useLayoutEffect, useRef, useState} from 'preact/hooks';
 import type {ComponentChildren} from 'preact';
 import {appointmentStatus} from '@domain/appointments';
 import type {ViewMode} from '@domain/models';
@@ -17,7 +17,7 @@ import {
 } from '../state/store';
 import {DriveSessionNotice, PreferencesDialog} from './PreferencesDialog';
 import {ThemeToggle} from './ThemeToggle';
-import {useFocusTrap} from '../utils/focusTrap';
+import {trapFocus} from '../utils/focusTrap';
 import {FolderPickerDialog} from './FolderPickerDialog';
 
 interface AppShellProps {
@@ -71,8 +71,6 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
     const pendingCount = pendingChanges.value.length;
     const showArchiveActions = isSignedIn;
 
-    useFocusTrap(sidebarRef, open);
-
     useEffect(() => {
         setOpen(false);
     }, [view.value, isSignedIn]);
@@ -87,13 +85,23 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
         return () => desktop.removeEventListener('change', closeOnDesktop);
     }, [open]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (open) {
+            const release = sidebarRef.current ? trapFocus(sidebarRef.current) : undefined;
             closeRef.current?.focus();
-        } else if (wasOpen.current && window.innerWidth <= 1024) {
-            menuRef.current?.focus();
+            wasOpen.current = true;
+            return () => {
+                release?.();
+            };
         }
-        wasOpen.current = open;
+        if (wasOpen.current && window.innerWidth <= 1024 && !document.querySelector('dialog[open]')) {
+            const active = document.activeElement;
+            if (!active || active === document.body || sidebarRef.current?.contains(active)) {
+                menuRef.current?.focus();
+            }
+        }
+        wasOpen.current = false;
+        return undefined;
     }, [open]);
 
     useEffect(() => {

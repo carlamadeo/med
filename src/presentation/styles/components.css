@@ -172,6 +172,7 @@
     border-radius: var(--radius-sm);
     background-color: var(--color-brand-light);
     color: var(--color-brand);
+    min-inline-size: 0;
     max-inline-size: 100%;
     overflow-wrap: anywhere;
     white-space: normal;
@@ -296,6 +297,10 @@
 .combobox-option.combobox-create {
     color: var(--color-brand);
     font-weight: var(--font-weight-medium);
+}
+
+.combobox-option > span:first-child {
+    min-inline-size: 0;
 }
 
 .combobox-option-count {
