@@ -269,6 +269,64 @@ export function EditorDialog({
                             </button>
                         </div>
 
+                        <div className="form-section">
+                            <h3 className="form-section-title">Datos del estudio</h3>
+                            <div className="two form-grid-2">
+                                <label>
+                                    Nombre del estudio
+                                    <input
+                                        id="editor-title-field"
+                                        name="title"
+                                        value={title}
+                                        onInput={(e: Event) => {
+                                            setTitle((e.currentTarget as HTMLInputElement).value);
+                                        }}
+                                        maxLength={160}
+                                        placeholder="Ej. Ecografía abdominal"
+                                        required
+                                    />
+                                </label>
+                                <label>
+                                    Fecha del estudio
+                                    <input
+                                        id="editor-date-field"
+                                        name="date"
+                                        type="date"
+                                        value={date}
+                                        onInput={(e: Event) => {
+                                            setDate((e.currentTarget as HTMLInputElement).value);
+                                        }}
+                                        min="1900-01-01"
+                                        max={todayLocal()}
+                                        required
+                                    />
+                                </label>
+                            </div>
+                            <fieldset id="study-types" className="study-types" aria-describedby="types-hint">
+                                <legend>Tipos de estudio</legend>
+                                <p className="hint" id="types-hint">Elegí uno o varios para clasificar y filtrar en tu
+                                    archivo.</p>
+                                <MultiSelectCombobox
+                                    options={studyTypeNames(availableTypes, studies.value)}
+                                    value={types}
+                                    onChange={next => { changed.current = true; setTypes(next); }}
+                                    placeholder="Elegí o agregá tipos…"
+                                    required
+                                    allowCreate
+                                    ariaDescribedBy="types-hint"
+                                />
+                            </fieldset>
+                            <AutocompleteTextField
+                                name="specialty"
+                                label="Especialidad"
+                                value={specialty}
+                                onChange={setSpecialty}
+                                options={availableSpecialties}
+                                placeholder="Elegí o escribí una especialidad"
+                                listId="study-specialty-options"
+                            />
+                        </div>
+
                         <div
                             className={`attachments report-upload dropzone ${isDragging ? 'is-dragover' : ''}`}
                             onDragOver={(e) => {
@@ -462,80 +520,6 @@ export function EditorDialog({
                         </div>
 
                         <div className="form-section">
-                            <fieldset className="study-printed-fields">
-                                <legend className="form-section-title">Copias impresas</legend>
-                                <label>
-                                    <input type="checkbox" name="printedReport" checked={printed.report}
-                                           onChange={event => setPrinted('report', event.currentTarget.checked)}/>
-                                    Tengo el informe impreso
-                                </label>
-                                <label>
-                                    <input type="checkbox" name="printedImage" checked={printed.image}
-                                           onChange={event => setPrinted('image', event.currentTarget.checked)}/>
-                                    Tengo la imagen impresa
-                                </label>
-                            </fieldset>
-                        </div>
-
-                        <div className="form-section">
-                            <h3 className="form-section-title">Datos del estudio</h3>
-                            <div className="two form-grid-2">
-                                <label>
-                                    Nombre del estudio
-                                    <input
-                                        id="editor-title-field"
-                                        name="title"
-                                        value={title}
-                                        onInput={(e: Event) => {
-                                            setTitle((e.currentTarget as HTMLInputElement).value);
-                                        }}
-                                        maxLength={160}
-                                        placeholder="Ej. Ecografía abdominal"
-                                        required
-                                    />
-                                </label>
-                                <label>
-                                    Fecha del estudio
-                                    <input
-                                        id="editor-date-field"
-                                        name="date"
-                                        type="date"
-                                        value={date}
-                                        onInput={(e: Event) => {
-                                            setDate((e.currentTarget as HTMLInputElement).value);
-                                        }}
-                                        min="1900-01-01"
-                                        max={todayLocal()}
-                                        required
-                                    />
-                                </label>
-                            </div>
-                            <fieldset id="study-types" className="study-types" aria-describedby="types-hint">
-                                <legend>Tipos de estudio</legend>
-                                <p className="hint" id="types-hint">Elegí uno o varios para clasificar y filtrar en tu
-                                    archivo.</p>
-                                <MultiSelectCombobox
-                                    options={studyTypeNames(availableTypes, studies.value)}
-                                    value={types}
-                                    onChange={next => { changed.current = true; setTypes(next); }}
-                                    placeholder="Elegí o agregá tipos…"
-                                    required
-                                    allowCreate
-                                    ariaDescribedBy="types-hint"
-                                />
-                            </fieldset>
-                            <AutocompleteTextField
-                                name="specialty"
-                                label="Especialidad"
-                                value={specialty}
-                                onChange={setSpecialty}
-                                options={availableSpecialties}
-                                placeholder="Elegí o escribí una especialidad"
-                                listId="study-specialty-options"
-                            />
-                        </div>
-
-                        <div className="form-section">
                             <h3 className="form-section-title">Profesional e institución</h3>
                             <div className="two form-grid-2">
                                 <AutocompleteTextField
@@ -569,6 +553,25 @@ export function EditorDialog({
 
                         <div className="form-section">
                             <h3 className="form-section-title">Opciones adicionales</h3>
+                            <details className="editor-advanced" open={printed.report || printed.image || undefined}>
+                                <summary className="editor-advanced-summary">
+                                    <span>Copias impresas</span>
+                                    <span className="editor-advanced-indicator" aria-hidden="true"/>
+                                </summary>
+                                <fieldset className="study-printed-fields">
+                                    <legend>Copias impresas</legend>
+                                    <label>
+                                        <input type="checkbox" name="printedReport" checked={printed.report}
+                                               onChange={event => setPrinted('report', event.currentTarget.checked)}/>
+                                        Tengo el informe impreso
+                                    </label>
+                                    <label>
+                                        <input type="checkbox" name="printedImage" checked={printed.image}
+                                               onChange={event => setPrinted('image', event.currentTarget.checked)}/>
+                                        Tengo la imagen impresa
+                                    </label>
+                                </fieldset>
+                            </details>
                             <label className="viewer-link-field">
                                 <span className="field-label">Enlace al visor web <small>Opcional</small></span>
                                 <input

@@ -217,7 +217,7 @@ export function useEditor({
                 setStatusState('');
                 suggested.current = new Map();
                 // Focus the appropriate field (sync, before next paint)
-                (current ? formRef.current?.querySelector<HTMLInputElement>('[name=title]') : reportInputRef.current)?.focus();
+                formRef.current?.querySelector<HTMLInputElement>('[name=title]')?.focus();
                 // Sync checkboxes
                 for (const input of formRef.current?.querySelectorAll<HTMLInputElement>('[name=types]') ?? []) {
                     input.checked = current?.types.includes(input.value) ?? false;

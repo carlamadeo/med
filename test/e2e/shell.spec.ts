@@ -928,6 +928,7 @@ test('marca y desmarca una copia física desde el detalle y elimina el estudio',
     const unavailableImage = row.getByRole('img', {name: 'Imagen sin impresión registrada. Sin enlace al visor.'});
     await expect(unavailableImage).toHaveCSS('opacity', /^0\./);
     await edit();
+    await editor.locator('summary').filter({hasText: 'Copias impresas'}).click();
     await image.check();
     await editor.getByRole('button', {name: 'Guardar cambios'}).click();
     await expect(editor).toBeHidden();
@@ -1255,6 +1256,22 @@ test('protege los cambios y el archivo al cerrar el editor', async ({page}) => {
     await editor.getByRole('button', {name: 'Cancelar', exact: true}).click();
     await confirmation.getByRole('button', {name: 'Descartar cambios'}).click();
     await expect(editor).toBeHidden();
+});
+
+test('presenta los datos obligatorios al abrir el editor en móvil', async ({page}) => {
+    await page.setViewportSize({width: 320, height: 700});
+    await page.goto('/');
+    await navigateTo(page, 'cronologia');
+    await page.getByRole('button', {name: 'Nuevo estudio'}).click();
+    const editor = page.getByRole('dialog', {name: 'Agregar estudio'});
+    await expect(editor.getByRole('textbox', {name: 'Nombre del estudio'})).toBeInViewport();
+    await expect(editor.getByRole('textbox', {name: 'Fecha del estudio'})).toBeInViewport();
+    await expect(editor.getByRole('combobox', {name: 'Tipos de estudio'})).toBeInViewport();
+    const copies = editor.locator('details').filter({hasText: 'Copias impresas'});
+    await expect(copies).not.toHaveAttribute('open', '');
+    await copies.locator('summary').click();
+    await copies.getByRole('checkbox', {name: 'Tengo el informe impreso'}).check();
+    await expect(copies.getByRole('checkbox', {name: 'Tengo el informe impreso'})).toBeChecked();
 });
 
 test('permite desplazar el editor solo en vertical y mantiene visibles sus acciones', async ({page, isMobile}) => {

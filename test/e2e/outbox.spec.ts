@@ -54,6 +54,7 @@ test('guarda sin conexión y sincroniza una vez al reconectar la cuenta', async 
     await editor.getByRole('combobox', {name: 'Tipos de estudio'}).click();
     await editor.getByRole('option', {name: 'Ecografía', exact: true}).click();
     await editor.getByRole('textbox', {name: /Especialidad/}).fill('Endocrinología pediátrica');
+    await editor.getByText('Copias impresas', {exact: true}).first().click();
     await editor.getByRole('checkbox', {name: 'Tengo la imagen impresa'}).check();
     await editor.getByRole('textbox', {name: 'Nombre del estudio'}).click();
     await editor.getByRole('button', {name: 'Guardar estudio'}).click();
