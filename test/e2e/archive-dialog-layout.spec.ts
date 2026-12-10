@@ -11,12 +11,14 @@ const report = Buffer.from(pdf([
 ]), 'base64');
 
 const reports = Array.from({length: 8}, (_, index) => {
-    const name = `InformeFicticioDeSeguimientoInterdisciplinarioSinSeparadores${index + 1}.pdf`;
+    const name = `InformeFicticioDeSeguimientoInterdisciplinarioSinSeparadoresDiagnosticoComplementarioDeLargaDuracion${index + 1}.pdf`;
     return {
         id: `informe-ficticio-${index}`, name, version: '1', trashed: false, mimeType: 'application/pdf',
         appProperties: {misEstudios: 'estudio-v1'},
         description: JSON.stringify({
-            title: `Informe ficticio ${index + 1}`, date: `2026-08-0${index + 1}`, types: ['Laboratorio'],
+            title: index === 7 ? `SeguimientoInterdisciplinarioFicticioSinSeparadores${'DiagnosticoComplementario'.repeat(4)}`
+                : `Informe ficticio ${index + 1}`,
+            date: `2026-08-0${index + 1}`, types: ['Laboratorio'],
             reportName: name, hasPdf: true, viewer: 'https://example.invalid/visor',
         }),
     };
@@ -65,6 +67,58 @@ async function mockArchive(page: Page, startSignedIn = true) {
 }
 
 test.use({serviceWorkers: 'block'});
+
+for (const multiple of [false, true]) {
+    test(`muestra completos los nombres largos al compartir ${multiple ? 'ocho estudios' : 'un estudio'}`, async ({page}) => {
+        await mockArchive(page);
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto('/#/cronologia');
+        const rows = page.locator('.study-row');
+        await expect(rows).toHaveCount(8);
+        if (multiple) {
+            for (const checkbox of await rows.getByRole('checkbox').all()) await checkbox.check();
+            await page.getByRole('button', {name: 'Compartir seleccionados', exact: true}).click();
+        } else {
+            await rows.first().getByRole('button', {name: /^Compartir SeguimientoInterdisciplinario/}).click();
+        }
+
+        const title = multiple ? 'Compartir estudios' : 'Compartir estudio';
+        const dialog = page.getByRole('dialog', {name: title, exact: true});
+        const body = dialog.locator('.dialog-scroll-body');
+        const heading = dialog.getByRole('heading', {name: title, exact: true});
+        const prepare = dialog.getByRole('button', {name: multiple ? 'Preparar archivos' : 'Preparar archivo', exact: true});
+        for (const [width, height] of [[320, 700], [390, 844], [667, 375]] as const) {
+            await page.setViewportSize({width, height});
+            const label = `${width}×${height}`;
+            await expect(heading).toBeInViewport({ratio: 1});
+            await expect(prepare).toBeInViewport({ratio: 1});
+            const overflow = await body.evaluate(element => {
+                const regions = [element, ...element.querySelectorAll('.share-options, .share-study-group')];
+                return Math.max(...regions.map(region => region.scrollWidth - region.clientWidth));
+            });
+            expect(overflow, `Desborde en el selector a ${label}`).toBe(0);
+            const clippedText = await body.evaluate(element => {
+                const {left, right} = element.getBoundingClientRect();
+                const range = document.createRange();
+                return [...element.querySelectorAll('#share-copy, .share-study-heading strong, .share-study-date, .share-option-row > span')]
+                    .some(node => {
+                        range.selectNodeContents(node);
+                        return [...range.getClientRects()].some(rect => rect.left < left || rect.right > right);
+                    });
+            });
+            expect(clippedText, `Texto recortado en el selector a ${label}`).toBe(false);
+        }
+        const lastAttachment = dialog.getByRole('checkbox', {name: /Informe PDF/}).last();
+        await lastAttachment.press('Space');
+        await expect(lastAttachment).not.toBeChecked();
+        await expect(lastAttachment).toBeInViewport({ratio: 1});
+        await lastAttachment.press('Space');
+        await expect(lastAttachment).toBeChecked();
+        await expect(prepare).toBeInViewport({ratio: 1});
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+    });
+}
 
 test('mantiene el título y el pie al preparar ocho informes de Biblioteca', async ({page, hasTouch}) => {
     await mockArchive(page);
