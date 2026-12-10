@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {normalizeSearch, searchArchive} from '@domain/search';
-import {formatStudyDate} from '@domain/library';
+import {filterStudiesByQuery, formatStudyDate} from '@domain/library';
 import type {Appointment, Portal, Study} from '@domain/models';
 
 function study(id: string, over: Partial<Study> = {}): Study {
@@ -50,6 +50,18 @@ describe('normalizeSearch', () => {
 });
 
 describe('searchArchive', () => {
+    it('uses the same study matches as the library for dates and terms across fields', () => {
+        const studies = [
+            study('a', {title: 'Ecografía abdominal', doctor: 'Dra. Pérez', date: '2024-03-15'}),
+            study('b', {title: 'Hemograma', doctor: 'Dr. López', date: '2024-01-20'}),
+            study('c', {title: 'Ecografía', doctor: 'Dr. López', date: '2023-03-15'}),
+        ];
+        for (const query of ['2024', '15 mar 2024', 'perez eco', 'ecografía', 'sin resultados']) {
+            const globalIds = searchArchive({studies, portals: [], appointments: [], query}).map(result => result.study?.id).sort();
+            const libraryIds = filterStudiesByQuery(studies, query).map(result => result.id).sort();
+            expect(libraryIds).toEqual(globalIds);
+        }
+    });
     it('matches the start of a word in single- and multi-term queries', () => {
         const input = {
             studies: [], portals: [], appointments: [],

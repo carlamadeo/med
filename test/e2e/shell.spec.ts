@@ -1205,6 +1205,23 @@ test('Escape cierra el selector de tipos y conserva el borrador', async ({page})
     await expect(editor.getByRole('textbox', {name: 'Nombre del estudio'})).toHaveValue('Borrador de prueba');
 });
 
+test('mantiene los resultados de búsqueda global en Biblioteca', async ({page}) => {
+    await page.goto('/');
+    await page.getByRole('button', {name: 'Buscar en el archivo'}).click();
+    const globalSearch = page.getByRole('dialog', {name: 'Búsqueda global'});
+    await globalSearch.getByRole('combobox', {name: 'Buscar en el archivo'}).fill('2026');
+    await expect(globalSearch.getByRole('option', {name: /Mamografía bilateral/})).toBeVisible();
+    await globalSearch.getByRole('option', {name: 'Buscar «2026» en la biblioteca'}).click();
+    const search = page.getByRole('searchbox', {name: 'Buscar estudios'});
+    await expect(search).toHaveValue('2026');
+    await expect(page.getByRole('button', {name: 'Ver detalle de Mamografía bilateral'})).toBeVisible();
+    await search.fill('inexistente');
+    await expect(page.getByRole('heading', {name: 'No hay resultados'})).toBeVisible();
+    await page.getByRole('button', {name: 'Limpiar filtros'}).click();
+    await expect(search).toHaveValue('');
+    await expect(page.getByRole('button', {name: 'Ver detalle de Mamografía bilateral'})).toBeVisible();
+});
+
 test('el modo local conserva la biblioteca al cancelar el editor', async ({page}) => {
     await page.goto('/?sin-sesion');
     await page.getByRole('button', {name: 'Probar en modo local (sin cuenta)'}).click();

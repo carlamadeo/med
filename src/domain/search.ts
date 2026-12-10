@@ -1,7 +1,8 @@
 import type {Appointment, Doctor, Episode, MedicalEvent, Medication, Operation, Portal, Study, ViewMode} from './models';
-import {formatStudyDate} from './library';
+import {formatStudyDate, studyMatchesQuery} from './library';
 import {APPOINTMENT_ATTACHMENT_CATEGORIES, appointmentAttachments, appointmentStatus} from './appointments';
-import {matchesFormattedDate, matchesWordPrefix} from './utils';
+import {matchesFormattedDate, matchesWordPrefix, normalizeSearch} from './utils';
+export {normalizeSearch} from './utils';
 
 export type ArchiveSearchKind = 'study' | 'portal' | 'appointment' | 'doctor' | 'episode' | 'medication' | 'operation' | 'event';
 
@@ -39,10 +40,6 @@ const statusLabels: Record<ReturnType<typeof appointmentStatus>, string> = {
     absent: 'No asistí',
 };
 
-export function normalizeSearch(value: string): string {
-    return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-}
-
 export function searchArchive({
                                   studies,
                                   portals,
@@ -70,9 +67,8 @@ export function searchArchive({
     const privateField = (value?: string) => consultationMode ? '' : value ?? '';
     const studyResults: ArchiveSearchResult[] = [];
     for (const study of studies) {
-        const fields = [study.title, study.doctor, study.specialty ?? '', study.portal, study.types.join(' '), study.reportName, study.date];
         const date = formatStudyDate(study.date);
-        if (!matches(fields, date)) continue;
+        if (!studyMatchesQuery(study, query)) continue;
         studyResults.push({
             key: `study:${study.id}`,
             kind: 'study',

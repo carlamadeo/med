@@ -141,16 +141,13 @@ export function StudyListContainer({
                             </button>
                         )}
                     </div>
+                    <label className="library-search-field">
+                        <span>Buscar estudios</span>
+                        <input type="search" value={libraryQuery.value}
+                               placeholder="Nombre, fecha, profesional o institución"
+                               onInput={event => libraryQuery.value = event.currentTarget.value}/>
+                    </label>
                     <LibraryTabs availableTypes={availableTypes}/>
-                    {libraryQuery.value.trim() && (
-                        <p className="active-filter-pill">
-                            Búsqueda: {libraryQuery.value.trim()}{' '}
-                            <button type="button" className="button quiet button-sm"
-                                    onClick={() => libraryQuery.value = ''}>
-                                Quitar filtro
-                            </button>
-                        </p>
-                    )}
                     {libraryPortal.value && <p className="active-filter-pill">Institución: {libraryPortal.value}
                         <button type="button" className="button quiet button-sm"
                                 onClick={() => libraryPortal.value = ''}>Quitar filtro

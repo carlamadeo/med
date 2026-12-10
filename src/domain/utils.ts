@@ -7,6 +7,10 @@ export function normalize(str: string): string {
         .trim();
 }
 
+export function normalizeSearch(value: string): string {
+    return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+}
+
 /** Matches a normalized query at the beginning of a word in normalized text. */
 export function matchesWordPrefix(value: string, query: string): boolean {
     const literal = query.replace(/[.*+?^${}|[\]\\]/g, '\\$&');

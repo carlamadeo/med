@@ -3,7 +3,7 @@
  * what matches a search, how matches are ordered, and which institutions the editor suggests.
  */
 import type {Filters, Study} from './models';
-import {compareOptionLabels, matchesWordPrefix, normalize} from './utils';
+import {compareOptionLabels, matchesFormattedDate, matchesWordPrefix, normalize, normalizeSearch} from './utils';
 
 export const COMMON_SPECIALTIES = [
     'Cardiología', 'Clínica médica', 'Dermatología', 'Endocrinología', 'Gastroenterología',
@@ -99,14 +99,19 @@ function compareStudies(a: Study, b: Study): number {
     return b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'es-AR');
 }
 
-function studyMatchesQuery(study: Study, normalizedQuery: string): boolean {
-    return [study.title, study.doctor, study.specialty ?? '', study.portal, study.reportName, ...study.types].some(
-        (value) => matchesWordPrefix(normalize(value), normalizedQuery),
+export function studyMatchesQuery(study: Study, query: string): boolean {
+    const normalizedQuery = normalizeSearch(query);
+    if (!normalizedQuery) return true;
+    const terms = normalizedQuery.split(/\s+/);
+    const fields = [study.title, study.doctor, study.specialty ?? '', study.portal, study.types.join(' '), study.reportName, study.date].map(normalizeSearch);
+    const date = normalizeSearch(formatStudyDate(study.date));
+    return (terms.length > 1 && matchesFormattedDate(date, normalizedQuery)) || terms.every(term =>
+        fields.some(value => matchesWordPrefix(value, term)) || matchesFormattedDate(date, term),
     );
 }
 
 export function filterStudiesByQuery(studies: Study[], query: string): Study[] {
-    const normalizedQuery = normalize(query);
+    const normalizedQuery = normalizeSearch(query);
     return normalizedQuery ? studies.filter((study) => studyMatchesQuery(study, normalizedQuery)) : studies;
 }
 
@@ -145,7 +150,7 @@ export function matchStudies(
     filters: Filters,
     categoryTypes: readonly string[] = [],
 ): ListResult {
-    const query = normalize(filters.query);
+    const query = normalizeSearch(filters.query);
     const {type, operationId, portal} = filters;
     const year = (filters.year ?? '').trim();
     const normalizedType = normalize(type);
