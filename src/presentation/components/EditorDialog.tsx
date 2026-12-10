@@ -55,7 +55,8 @@ import {DocumentPreviewPane} from './DocumentPreviewPane';
 import {OperationContactFields} from './OperationContactFields';
 import {MultiSelectCombobox} from './MultiSelectCombobox';
 import {PhotoPagesPicker} from './PhotoPagesPicker';
-import {useEffect, useState} from 'preact/hooks';
+import {ConfirmActionDialog} from './ConfirmActionDialog';
+import {useEffect, useRef, useState} from 'preact/hooks';
 import {
     appointments,
     doctorDirectory,
@@ -119,6 +120,8 @@ export function EditorDialog({
 
     const [isDragging, setIsDragging] = useState(false);
     const [splitView, setSplitView] = useState(false);
+    const [confirmDiscard, setConfirmDiscard] = useState(false);
+    const changed = useRef(false);
 
     const {
         dialogRef,
@@ -199,20 +202,31 @@ export function EditorDialog({
         ...extraDoctorNames.filter((name) => !seenDoctors.has(normalizeDoctorName(name))),
     ];
 
-    useFocusTrap(dialogRef, isEditorOpen.value);
+    useEffect(() => {
+        if (isEditorOpen.value) changed.current = false;
+    }, [isEditorOpen.value]);
+
+    const requestClose = () => {
+        if (busy || operationBusy) return;
+        if (changed.current) setConfirmDiscard(true);
+        else handleClose();
+    };
+
+    useFocusTrap(dialogRef, isEditorOpen.value && !confirmDiscard);
 
     useEffect(() => {
         if (!selectedReport || !isEditorOpen.value) setSplitView(false);
     }, [selectedReport, isEditorOpen.value]);
 
     const applyAllSuggestions = () => {
+        changed.current = true;
         for (const name of ['date', 'types', 'doctor', 'portal'] as const) {
             const val = candidates[name];
             if (val) applySuggestion(name, val);
         }
     };
 
-    return (
+    return (<>
         <dialog
             id="editor"
             ref={dialogRef}
@@ -221,10 +235,13 @@ export function EditorDialog({
             data-busy={busy ? 'true' : 'false'}
             data-split={splitView && Boolean(selectedReport) ? 'true' : 'false'}
             onCancel={(event) => {
-                if (busy || operationBusy) event.preventDefault();
+                event.preventDefault();
+                requestClose();
             }}
         >
-            <form ref={formRef} id="editor-form" onSubmit={handleSubmit}>
+            <form ref={formRef} id="editor-form" onSubmit={handleSubmit}
+                  onInputCapture={() => { changed.current = true; }}
+                  onChangeCapture={() => { changed.current = true; }}>
                 <div className="editor-workspace">
                 <div className="editor-content">
                     <fieldset disabled={busy || operationBusy}
@@ -244,7 +261,7 @@ export function EditorDialog({
                                 className="icon-button"
                                 data-close
                                 aria-label="Cerrar"
-                                onClick={handleClose}
+                                onClick={requestClose}
                             >
                                 <svg className="icon">
                                     <use href="#i-close"/>
@@ -275,6 +292,7 @@ export function EditorDialog({
                                 setIsDragging(false);
                                 const file = e.dataTransfer?.files?.[0];
                                 if (file) {
+                                    changed.current = true;
                                     void handleFileDrop(file);
                                 }
                             }}
@@ -315,7 +333,7 @@ export function EditorDialog({
 
                             {isEditorOpen.value &&
                                 <PhotoPagesPicker key={study?.id ?? 'new'} disabled={checkingReport}
-                                                  onCreate={handlePhotoPages}/>}
+                                                  onCreate={pages => { changed.current = true; return handlePhotoPages(pages); }}/>}
 
                             {selectedReport && (
                                 <div id="selected-report" className="selected-report-card">
@@ -350,7 +368,7 @@ export function EditorDialog({
                                             type="button"
                                             className="button quiet"
                                             data-remove-selected-report
-                                            onClick={resetForm}
+                                            onClick={() => { changed.current = true; resetForm(); }}
                                             aria-label="Quitar archivo seleccionado"
                                         >
                                             Quitar archivo seleccionado
@@ -404,7 +422,7 @@ export function EditorDialog({
                                                             type="button"
                                                             className="button secondary sm-btn"
                                                             data-accept-suggestion={name}
-                                                            onClick={() => applySuggestion(name, value)}
+                                                            onClick={() => { changed.current = true; applySuggestion(name, value); }}
                                                         >
                                                             Aceptar {label.toLowerCase()}
                                                         </button>
@@ -499,7 +517,7 @@ export function EditorDialog({
                                 <MultiSelectCombobox
                                     options={studyTypeNames(availableTypes, studies.value)}
                                     value={types}
-                                    onChange={setTypes}
+                                    onChange={next => { changed.current = true; setTypes(next); }}
                                     placeholder="Elegí o agregá tipos…"
                                     required
                                     allowCreate
@@ -671,7 +689,7 @@ export function EditorDialog({
                                             type="button"
                                             className="icon-button episode-row-remove"
                                             aria-label={`Quitar indicador ${row.indicator || index + 1}`}
-                                            onClick={() => setBiomarkers(prev => prev.filter((_, i) => i !== index))}
+                                            onClick={() => { changed.current = true; setBiomarkers(prev => prev.filter((_, i) => i !== index)); }}
                                         >
                                             <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
                                         </button>
@@ -680,7 +698,7 @@ export function EditorDialog({
                                 <button
                                     type="button"
                                     className="button secondary button-sm"
-                                    onClick={() => setBiomarkers(prev => [...prev, {indicator: '', value: Number.NaN, unit: ''}])}
+                                    onClick={() => { changed.current = true; setBiomarkers(prev => [...prev, {indicator: '', value: Number.NaN, unit: ''}]); }}
                                 >
                                     + Indicador
                                 </button>
@@ -722,7 +740,7 @@ export function EditorDialog({
                         onClick={onReconnect}>Reconectar Google Drive
                 </button>
                 <div className="dialog-actions">
-                    <button type="button" className="button secondary" data-close onClick={handleClose}>
+                    <button type="button" className="button secondary" data-close onClick={requestClose}>
                         Cancelar
                     </button>
                     <button type="submit" className="button primary" id="save"
@@ -732,5 +750,11 @@ export function EditorDialog({
                 </div>
             </form>
         </dialog>
+        <ConfirmActionDialog open={confirmDiscard} title="¿Descartar cambios?"
+                             message="Los cambios de este estudio todavía no se guardaron."
+                             confirmLabel="Descartar cambios" cancelLabel="Seguir editando"
+                             onCancel={() => setConfirmDiscard(false)}
+                             onConfirm={() => { setConfirmDiscard(false); handleClose(); }}/>
+        </> 
     );
 }

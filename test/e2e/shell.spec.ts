@@ -1216,6 +1216,30 @@ test('el modo local conserva la biblioteca al cancelar el editor', async ({page}
     await expect(page.getByText('Ecografía abdominal completa')).toBeVisible();
 });
 
+test('protege los cambios y el archivo al cerrar el editor', async ({page}) => {
+    await page.goto('/');
+    await navigateTo(page, 'cronologia');
+    await page.getByRole('button', {name: 'Agregar estudio'}).click();
+    const editor = page.getByRole('dialog', {name: 'Agregar estudio'});
+    await editor.getByRole('textbox', {name: 'Nombre del estudio'}).fill('Estudio de prueba');
+    const attachment = Buffer.from(pdf([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+    ]), 'base64');
+    await editor.locator('input[name="report"]').setInputFiles({name: 'prueba.pdf', mimeType: 'application/pdf', buffer: attachment});
+    await expect(editor.locator('#selected-report')).toContainText('prueba.pdf');
+    await page.keyboard.press('Escape');
+    const confirmation = page.getByRole('dialog', {name: '¿Descartar cambios?'});
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole('button', {name: 'Seguir editando'}).click();
+    await expect(editor.getByRole('textbox', {name: 'Nombre del estudio'})).toHaveValue('Estudio de prueba');
+    await expect(editor.locator('#selected-report')).toContainText('prueba.pdf');
+    await editor.getByRole('button', {name: 'Cancelar', exact: true}).click();
+    await confirmation.getByRole('button', {name: 'Descartar cambios'}).click();
+    await expect(editor).toBeHidden();
+});
+
 test('permite desplazar el editor solo en vertical y mantiene visibles sus acciones', async ({page, isMobile}) => {
     await page.setViewportSize({width: isMobile ? 320 : 800, height: 600});
     await page.goto('/');
