@@ -23,6 +23,7 @@
 body {
     margin: 0;
     background: var(--color-bg);
+    color: var(--color-text-primary);
     transition: background-color var(--transition-normal), color var(--transition-normal);
 }
 
@@ -74,6 +75,7 @@ h1, h2, h3, h4, p {
 }
 
 h1, h2 {
+    color: var(--color-text-primary);
     font-family: var(--font-heading);
     font-weight: var(--font-weight-semibold);
     font-synthesis-weight: none;

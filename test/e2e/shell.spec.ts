@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test';
 import {navigateTo} from './nav';
 import {pdf} from './pdf-fixture';
+import axe from 'axe-core';
 
 const sessionKey = 'mis-estudios:drive-session:123-test.apps.googleusercontent.com';
 const files = [
@@ -1279,7 +1280,6 @@ test('protege los cambios y el archivo al cerrar el editor', async ({page}) => {
 });
 
 test('permite conservar y descartar el borrador con teclado', async ({page, browserName}) => {
-    test.skip(browserName === 'webkit', 'WebKit emulado usa la configuración predeterminada de tabulación de macOS.');
     await page.setViewportSize({width: 320, height: 700});
     await page.goto('/');
     await navigateTo(page, 'cronologia');
@@ -1299,11 +1299,63 @@ test('permite conservar y descartar el borrador con teclado', async ({page, brow
     await expect(title).toHaveValue('Borrador por teclado');
     await page.keyboard.press('Escape');
     await expect(keep).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     await expect(confirmation.getByRole('button', {name: 'Descartar cambios'})).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(editor).toBeHidden();
     await expect(trigger).toBeFocused();
+});
+
+test('permite buscar y abrir estudios con teclado en móvil', async ({page, browserName}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/');
+    const recent = page.getByRole('region', {name: 'Estudios recientes'}).getByRole('button', {name: /Mamografía bilateral/});
+    await recent.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', {name: 'Mamografía bilateral'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(recent).toBeFocused();
+    await page.keyboard.press('Control+k');
+    const global = page.getByRole('combobox', {name: 'Buscar en el archivo'});
+    await expect(global).toBeFocused();
+    await page.keyboard.type('2026');
+    await page.keyboard.press('Enter');
+    const librarySearch = page.getByRole('searchbox', {name: 'Buscar estudios'});
+    await expect(librarySearch).toHaveValue('2026');
+    await librarySearch.focus();
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await expect(page.getByRole('combobox', {name: 'Filtrar por tipo de estudio'})).toBeFocused();
+});
+
+for (const scheme of ['light', 'dark'] as const) test(`comprueba contraste en las vistas móviles actualizadas (${scheme})`, async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.emulateMedia({colorScheme: scheme, reducedMotion: 'reduce'});
+    await page.goto('/');
+    await expect(page.locator('#resumen .kpi-card')).toHaveCount(4);
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(axe.source);
+    const checkContrast = async () => {
+        const violations = await page.evaluate(async () => {
+            const result = await (window as unknown as {axe: typeof axe}).axe.run(document, {runOnly: ['color-contrast']});
+            return result.violations.map(item => ({id: item.id, nodes: item.nodes.map(node => ({target: node.target, summary: node.failureSummary}))}));
+        });
+        expect(violations).toEqual([]);
+    };
+    await checkContrast();
+    await page.getByRole('button', {name: 'Buscar en el archivo'}).click();
+    await page.getByRole('combobox', {name: 'Buscar en el archivo'}).fill('2026');
+    await checkContrast();
+    await page.keyboard.press('Escape');
+    await navigateTo(page, 'cronologia');
+    await checkContrast();
+    await page.getByRole('searchbox', {name: 'Buscar estudios'}).fill('inexistente');
+    await checkContrast();
+    await page.getByRole('button', {name: 'Limpiar filtros'}).click();
+    await page.getByRole('button', {name: 'Nuevo estudio'}).click();
+    await checkContrast();
+    await page.getByRole('textbox', {name: 'Nombre del estudio'}).fill('Borrador');
+    await page.keyboard.press('Escape');
+    await checkContrast();
 });
 
 test('presenta los datos obligatorios al abrir el editor en móvil', async ({page}) => {
