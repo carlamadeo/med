@@ -603,10 +603,20 @@
 .resumen-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.9fr) minmax(16rem, 1fr);
+    grid-template-areas: 'counters counters' 'chart side';
     gap: 0.75rem;
 }
 
+.resumen-grid > .kpi-grid {
+    grid-area: counters;
+}
+
+.resumen-grid > .chart-card {
+    grid-area: chart;
+}
+
 .resumen-side {
+    grid-area: side;
     display: grid;
     gap: 0.75rem;
     align-content: start;
@@ -1393,6 +1403,7 @@
 
     .resumen-grid {
         grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: 'counters' 'chart' 'side';
     }
 
     .resumen-side {
@@ -1460,6 +1471,10 @@
 }
 
 @media (max-width: 720px) {
+    .resumen-grid {
+        grid-template-areas: 'side' 'counters' 'chart';
+    }
+
     .resumen-side {
         grid-template-columns: minmax(0, 1fr);
     }

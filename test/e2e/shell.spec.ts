@@ -386,6 +386,26 @@ test('permite usar acciones rápidas, estudios recientes y búsqueda global desd
     await expect(page.locator('.library-table .study-title')).toHaveCount(3);
 });
 
+test('prioriza el próximo turno y los estudios recientes en el resumen móvil', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/');
+    const appointment = page.getByRole('region', {name: 'Próximo turno'});
+    const recent = page.getByRole('region', {name: 'Estudios recientes'});
+    const counters = page.locator('.resumen-grid > .kpi-grid');
+    const chart = page.getByRole('region', {name: 'Actividad de salud'});
+    const top = async (locator: typeof appointment) => (await locator.boundingBox())!.y;
+    await expect(appointment).toBeVisible();
+    await expect(recent).toBeVisible();
+    expect(await top(appointment)).toBeLessThan(await top(recent));
+    expect(await top(recent)).toBeLessThan(await top(counters));
+    expect(await top(counters)).toBeLessThan(await top(chart));
+    await recent.getByRole('button', {name: /Mamografía bilateral/}).click();
+    await expect(page.getByRole('dialog', {name: 'Mamografía bilateral'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width: 1440, height: 900});
+    expect(await top(counters)).toBeLessThan(await top(appointment));
+});
+
 test('permite desplazarse solo de arriba abajo al agendar un turno en móvil', async ({page}) => {
     await page.setViewportSize({width: 320, height: 700});
     await page.goto('/');

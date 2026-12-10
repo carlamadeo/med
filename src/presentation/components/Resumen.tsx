@@ -274,114 +274,7 @@ export function Resumen({
                 </button>
             </div>
 
-            <div className="kpi-grid">
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
-                            <span className="kpi-label">Episodios activos</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-activity"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{activeEpisodes.length}</p>
-                    <div className="kpi-foot">
-                        <span
-                            className="kpi-note">{activeEpisodes.length === 1 ? 'episodio en curso' : 'episodios en curso'}</span>
-                    </div>
-                </article>
-
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
-                            <span className="kpi-label">Días enfermo (año)</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-calendar"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{totalDaysIllThisYear}</p>
-                    <div className="kpi-foot">
-                        <span className="delta"
-                              data-tone="neutral">{totalEpisodesThisYear} {totalEpisodesThisYear === 1 ? 'episodio' : 'episodios'}</span>
-                        <span className="kpi-note">este año</span>
-                    </div>
-                </article>
-
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('perfil')}>
-                            <span className="kpi-label">Medicamentos actuales</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-pill"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{currentMeds.length}</p>
-                    <div className="kpi-foot">
-                        <span
-                            className="kpi-note">{currentMeds.slice(0, 2).map(m => m.name).join(', ') || 'ninguno'}</span>
-                    </div>
-                </article>
-
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('operaciones')}>
-                            <span className="kpi-label">Operaciones</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-scissors"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{operations.length}</p>
-                    <div className="kpi-foot">
-                        <span
-                            className="kpi-note">{recentOp ? `${recentOp.name} (${formatMonth(recentOp.date!.slice(0, 7))})` : 'sin registros'}</span>
-                    </div>
-                </article>
-            </div>
-
             <div className="resumen-grid">
-                <section className="card chart-card" aria-labelledby="activity-title">
-                    <div className="chart-head">
-                        <div>
-                            <h2 className="card-title" id="activity-title">Actividad de salud</h2>
-                            <p className="card-desc">Estudios, turnos, episodios y operaciones por mes</p>
-                            <div className="chart-headline">
-                                <span className="chart-total">{totalActivity}</span>
-                                <span className="chart-delta"><svg className="icon" aria-hidden="true"><use
-                                    href="#i-trend"/></svg> +{activityThisMonth} este mes</span>
-                            </div>
-                        </div>
-                        <div className="resumen-period-tabs" role="group" aria-label="Período de actividad">
-                            {ACTIVITY_PERIODS.map((item) => (
-                                <button
-                                    key={item.value}
-                                    type="button"
-                                    className="button ghost button-sm summary-tab"
-                                    aria-pressed={period === item.value}
-                                    onClick={() => setPeriod(item.value)}
-                                >
-                                    {item.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="chart-wrap">
-                        <SummaryChart data={healthActivity}/>
-                        {totalActivity === 0 &&
-                            <p className="chart-empty">Todavía no hay actividad de salud en este período.</p>}
-                    </div>
-
-                    <dl className="chart-foot">
-                        <div>
-                            <dt>Este mes</dt>
-                            <dd>{activityThisMonth}</dd>
-                        </div>
-                        <div>
-                            <dt>Promedio</dt>
-                            <dd>{averageActivity.toLocaleString('es-AR', {maximumFractionDigits: 1})} por mes</dd>
-                        </div>
-                        <div>
-                            <dt>Mes con más actividad</dt>
-                            <dd>{bestMonth.count ? `${bestMonth.label} · ${bestMonth.count}` : '—'}</dd>
-                        </div>
-                    </dl>
-                </section>
-
                 <div className="resumen-side">
                     <section className="card side-card" aria-labelledby="next-appointment-title">
                         <div className="side-head">
@@ -564,6 +457,113 @@ export function Resumen({
                         </div>
                     </section>
                 </div>
+            <div className="kpi-grid">
+                <article className="card kpi-card">
+                    <div className="kpi-top">
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
+                            <span className="kpi-label">Episodios activos</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-activity"/></svg></span>
+                    </div>
+                    <p className="kpi-value">{activeEpisodes.length}</p>
+                    <div className="kpi-foot">
+                        <span
+                            className="kpi-note">{activeEpisodes.length === 1 ? 'episodio en curso' : 'episodios en curso'}</span>
+                    </div>
+                </article>
+
+                <article className="card kpi-card">
+                    <div className="kpi-top">
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
+                            <span className="kpi-label">Días enfermo (año)</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-calendar"/></svg></span>
+                    </div>
+                    <p className="kpi-value">{totalDaysIllThisYear}</p>
+                    <div className="kpi-foot">
+                        <span className="delta"
+                              data-tone="neutral">{totalEpisodesThisYear} {totalEpisodesThisYear === 1 ? 'episodio' : 'episodios'}</span>
+                        <span className="kpi-note">este año</span>
+                    </div>
+                </article>
+
+                <article className="card kpi-card">
+                    <div className="kpi-top">
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('perfil')}>
+                            <span className="kpi-label">Medicamentos actuales</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-pill"/></svg></span>
+                    </div>
+                    <p className="kpi-value">{currentMeds.length}</p>
+                    <div className="kpi-foot">
+                        <span
+                            className="kpi-note">{currentMeds.slice(0, 2).map(m => m.name).join(', ') || 'ninguno'}</span>
+                    </div>
+                </article>
+
+                <article className="card kpi-card">
+                    <div className="kpi-top">
+                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('operaciones')}>
+                            <span className="kpi-label">Operaciones</span>
+                        </button>
+                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-scissors"/></svg></span>
+                    </div>
+                    <p className="kpi-value">{operations.length}</p>
+                    <div className="kpi-foot">
+                        <span
+                            className="kpi-note">{recentOp ? `${recentOp.name} (${formatMonth(recentOp.date!.slice(0, 7))})` : 'sin registros'}</span>
+                    </div>
+                </article>
+            </div>
+
+                <section className="card chart-card" aria-labelledby="activity-title">
+                    <div className="chart-head">
+                        <div>
+                            <h2 className="card-title" id="activity-title">Actividad de salud</h2>
+                            <p className="card-desc">Estudios, turnos, episodios y operaciones por mes</p>
+                            <div className="chart-headline">
+                                <span className="chart-total">{totalActivity}</span>
+                                <span className="chart-delta"><svg className="icon" aria-hidden="true"><use
+                                    href="#i-trend"/></svg> +{activityThisMonth} este mes</span>
+                            </div>
+                        </div>
+                        <div className="resumen-period-tabs" role="group" aria-label="Período de actividad">
+                            {ACTIVITY_PERIODS.map((item) => (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    className="button ghost button-sm summary-tab"
+                                    aria-pressed={period === item.value}
+                                    onClick={() => setPeriod(item.value)}
+                                >
+                                    {item.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="chart-wrap">
+                        <SummaryChart data={healthActivity}/>
+                        {totalActivity === 0 &&
+                            <p className="chart-empty">Todavía no hay actividad de salud en este período.</p>}
+                    </div>
+
+                    <dl className="chart-foot">
+                        <div>
+                            <dt>Este mes</dt>
+                            <dd>{activityThisMonth}</dd>
+                        </div>
+                        <div>
+                            <dt>Promedio</dt>
+                            <dd>{averageActivity.toLocaleString('es-AR', {maximumFractionDigits: 1})} por mes</dd>
+                        </div>
+                        <div>
+                            <dt>Mes con más actividad</dt>
+                            <dd>{bestMonth.count ? `${bestMonth.label} · ${bestMonth.count}` : '—'}</dd>
+                        </div>
+                    </dl>
+                </section>
+
             </div>
 
             {detailStudy && (
