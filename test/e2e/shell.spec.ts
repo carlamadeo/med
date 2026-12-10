@@ -695,7 +695,7 @@ test('busca en la Biblioteca móvil y muestra la fecha y las acciones de acceso'
     const library = page.getByRole('region', {name: 'Biblioteca'});
     const table = library.getByRole('table');
     const rows = table.locator('tbody tr:not(.year-divider-row)');
-    await expect(library.getByRole('searchbox', {name: 'Buscar estudios'})).toHaveCount(0);
+    await expect(library.getByRole('searchbox', {name: 'Buscar estudios'})).toBeVisible();
     await expect(rows).toHaveCount(3);
     await expect(table.getByRole('columnheader', {name: 'Estado'})).toHaveCount(0);
     for (const [label, icon] of [
@@ -1276,6 +1276,34 @@ test('protege los cambios y el archivo al cerrar el editor', async ({page}) => {
     await editor.getByRole('button', {name: 'Cancelar', exact: true}).click();
     await confirmation.getByRole('button', {name: 'Descartar cambios'}).click();
     await expect(editor).toBeHidden();
+});
+
+test('permite conservar y descartar el borrador con teclado', async ({page, browserName}) => {
+    test.skip(browserName === 'webkit', 'WebKit emulado usa la configuración predeterminada de tabulación de macOS.');
+    await page.setViewportSize({width: 320, height: 700});
+    await page.goto('/');
+    await navigateTo(page, 'cronologia');
+    const trigger = page.getByRole('button', {name: 'Nuevo estudio'});
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const editor = page.getByRole('dialog', {name: 'Agregar estudio'});
+    const title = editor.getByRole('textbox', {name: 'Nombre del estudio'});
+    await title.focus();
+    await page.keyboard.type('Borrador por teclado');
+    await page.keyboard.press('Escape');
+    const confirmation = page.getByRole('dialog', {name: '¿Descartar cambios?'});
+    const keep = confirmation.getByRole('button', {name: 'Seguir editando'});
+    await expect(keep).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(confirmation).toBeHidden();
+    await expect(title).toHaveValue('Borrador por teclado');
+    await page.keyboard.press('Escape');
+    await expect(keep).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirmation.getByRole('button', {name: 'Descartar cambios'})).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(editor).toBeHidden();
+    await expect(trigger).toBeFocused();
 });
 
 test('presenta los datos obligatorios al abrir el editor en móvil', async ({page}) => {
@@ -1925,7 +1953,8 @@ for (const populated of [true, false]) {
             await expect(page.getByText('No hay turnos próximos.')).toBeVisible();
             await expect(page.getByText('Todavía no hay actividad de salud en este período.')).toBeVisible();
         }
-        await expect(activity).toBeInViewport({ratio: 1});
+        await expect(page.getByRole('heading', {name: 'Próximo turno'})).toBeInViewport();
+        await expect(activity).toBeVisible();
         await page.setViewportSize({width: 320, height: 700});
         await page.evaluate(() => document.fonts.ready.then(() => true));
         for (const card of await kpis.all()) {

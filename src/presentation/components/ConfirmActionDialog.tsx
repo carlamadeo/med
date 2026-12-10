@@ -10,6 +10,7 @@ interface ConfirmActionDialogProps {
     confirmLabel?: string;
     cancelLabel?: string;
     busy?: boolean;
+    closeBeforeConfirm?: boolean;
     onConfirm: () => void | Promise<void>;
     onCancel: () => void;
 }
@@ -22,6 +23,7 @@ export function ConfirmActionDialog({
                                         confirmLabel = 'Eliminar',
                                         cancelLabel = 'Cancelar',
                                         busy = false,
+                                        closeBeforeConfirm = false,
                                         onConfirm,
                                         onCancel,
                                     }: ConfirmActionDialogProps) {
@@ -57,7 +59,10 @@ export function ConfirmActionDialog({
             <form
                 onSubmit={event => {
                     event.preventDefault();
-                    if (!busy) void onConfirm();
+                    if (!busy) {
+                        if (closeBeforeConfirm) dialogRef.current?.close();
+                        void onConfirm();
+                    }
                 }}
             >
                 <div className="dialog-heading">

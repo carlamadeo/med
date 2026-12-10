@@ -755,6 +755,7 @@ export function EditorDialog({
         </dialog>
         <ConfirmActionDialog open={confirmDiscard} title="¿Descartar cambios?"
                              message="Los cambios de este estudio todavía no se guardaron."
+                             closeBeforeConfirm
                              confirmLabel="Descartar cambios" cancelLabel="Seguir editando"
                              onCancel={() => setConfirmDiscard(false)}
                              onConfirm={() => { setConfirmDiscard(false); handleClose(); }}/>

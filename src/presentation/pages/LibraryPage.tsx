@@ -79,6 +79,7 @@ function restoreLibraryFocus() {
 
 export function LibraryPage() {
     const pendingId = useRef('');
+    const editorTrigger = useRef<HTMLElement | null>(null);
     const editorOwner = useRef<Promise<string | null>>(Promise.resolve(null));
     const [availableTypes, setAvailableTypes] = useState<string[]>([]);
     const [typesReady, setTypesReady] = useState(false);
@@ -201,6 +202,7 @@ export function LibraryPage() {
         specialty?: string;
         orderName?: string;
     }) {
+        editorTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         pendingId.current = '';
         const owner = driveAuth.cachedAccountId();
         editorOwner.current = isLocalDemo.value
@@ -593,7 +595,10 @@ export function LibraryPage() {
             <EditorDialog
                 onClose={() => {
                     setEditorOpen(false);
-                    restoreLibraryFocus();
+                    requestAnimationFrame(() => {
+                        if (editorTrigger.current?.isConnected) editorTrigger.current.focus();
+                        else restoreLibraryFocus();
+                    });
                 }}
                 error={editorError}
                 busy={saving}
