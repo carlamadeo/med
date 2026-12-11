@@ -10,6 +10,7 @@ import type {
     AppointmentDraft,
     HealthProfileDraft
 } from '@domain/models';
+import type {ReminderDraft} from '@domain/reminders';
 import {DriveConflictError} from './drive-api';
 
 export interface OutboxAdapter {
@@ -59,6 +60,8 @@ export interface OutboxAdapter {
 
     restoreAppointment(id: string, revision: string): Promise<void>;
 
+    saveReminder?(draft: ReminderDraft): Promise<void>;
+
     saveProfile?(draft: HealthProfileDraft): Promise<void>;
 
     lock(name: string, callback: () => Promise<void>): Promise<void>;
@@ -67,7 +70,7 @@ export interface OutboxAdapter {
 export interface OutboxEntry {
     id?: number;
     owner: string;
-    kind: 'save' | 'delete' | 'restore' | 'operation-save' | 'operation-delete' | 'operation-restore' | 'portal-save' | 'portal-delete' | 'portal-restore' | 'doctor-save' | 'doctor-delete' | 'doctor-restore' | 'event-save' | 'event-delete' | 'event-restore' | 'episode-save' | 'episode-delete' | 'episode-restore' | 'appointment-save' | 'appointment-delete' | 'appointment-restore' | 'profile-save';
+    kind: 'save' | 'delete' | 'restore' | 'operation-save' | 'operation-delete' | 'operation-restore' | 'portal-save' | 'portal-delete' | 'portal-restore' | 'doctor-save' | 'doctor-delete' | 'doctor-restore' | 'event-save' | 'event-delete' | 'event-restore' | 'episode-save' | 'episode-delete' | 'episode-restore' | 'appointment-save' | 'appointment-delete' | 'appointment-restore' | 'profile-save' | 'reminder-save';
     status: 'pending' | 'conflict' | 'failed';
     studyId?: string;
     revision?: string;
@@ -77,6 +80,9 @@ export interface OutboxEntry {
     doctorDraft?: DoctorDraft;
     eventDraft?: MedicalEventDraft;
     episodeDraft?: EpisodeDraft;
+    reminderDraft?: ReminderDraft;
+    bookingReminder?: ReminderDraft;
+    attachmentReminders?: ReminderDraft[];
     profileDraft?: HealthProfileDraft;
     appointmentDraft?: Omit<AppointmentDraft, 'prescriptionFile' | 'newAttachments'>;
     appointmentAttachments?: Array<{
@@ -133,6 +139,10 @@ export class Outbox {
         if (entry.kind === 'operation-delete' && existing.some((item) => item.draft?.operationId === entry.operationId)) {
             await tx.done;
             throw new Error('Hay un estudio pendiente vinculado a esta operación.');
+        }
+        if (entry.reminderDraft?.id && existing.some(item => item.reminderDraft?.id === entry.reminderDraft?.id)) {
+            await tx.done;
+            throw new Error('Este recordatorio ya tiene un cambio pendiente.');
         }
         if (entry.kind === 'profile-save' && existing.some((item) => item.kind === 'profile-save')) {
             await tx.done;
@@ -207,7 +217,13 @@ export class Outbox {
         await this.enqueue({owner, kind: 'profile-save', status: 'pending', profileId: draft.id, profileDraft: draft});
     }
 
-    async enqueueAppointmentSave(owner: string, draft: AppointmentDraft): Promise<void> {
+    async enqueueReminderSave(owner: string, draft: ReminderDraft): Promise<void> {
+        await this.enqueue({owner, kind: 'reminder-save', status: 'pending', reminderDraft: draft});
+    }
+
+    async enqueueAppointmentSave(
+        owner: string, draft: AppointmentDraft, bookingReminder?: ReminderDraft, attachmentReminders?: ReminderDraft[],
+    ): Promise<void> {
         const {prescriptionFile, newAttachments, ...fields} = draft;
         await this.enqueue({
             owner,
@@ -215,6 +231,8 @@ export class Outbox {
             status: 'pending',
             appointmentId: draft.id,
             appointmentDraft: fields,
+            bookingReminder,
+            attachmentReminders: attachmentReminders?.length ? attachmentReminders : undefined,
             attachment: prescriptionFile,
             attachmentName: prescriptionFile?.name,
             attachmentType: prescriptionFile?.type,
@@ -320,6 +338,7 @@ export class Outbox {
         else if (entry.kind === 'appointment-save' && replacement.appointmentDraft?.id) replacement.appointmentDraft.revision = revision;
         else if (entry.kind === 'appointment-delete' && entry.appointmentId) replacement.revision = revision;
         else if (entry.kind === 'appointment-restore' && entry.appointmentId) replacement.revision = revision;
+        else if (entry.kind === 'reminder-save' && replacement.reminderDraft?.id) replacement.reminderDraft.revision = revision;
         else if (entry.kind === 'profile-save' && replacement.profileDraft && (profileId || replacement.profileDraft.id)) {
             const id = profileId ?? replacement.profileDraft.id;
             replacement.profileId = id;
@@ -338,7 +357,8 @@ export class Outbox {
         await remote.lock(`mis-estudios-outbox:${owner}`, async () => {
             if (await remote.accountId() !== owner) return;
             const db = await dbPromise;
-            for (const entry of await this.list(owner)) {
+            const queue = await this.list(owner);
+            for (const entry of queue) {
                 if (entry.id === undefined || entry.status !== 'pending') break;
                 try {
                     if (await remote.accountId() !== owner) return;
@@ -473,6 +493,29 @@ export class Outbox {
                                 id, category, file: new File([blob], name, {type: blob.type}),
                             }));
                             await remote.saveAppointment({...entry.appointmentDraft, prescriptionFile, newAttachments});
+                            if (entry.attachmentReminders?.length) {
+                                // Uploading the attachments must succeed before these reminders are eligible to sync.
+                                const tx = db.transaction('entries', 'readwrite');
+                                const followups: OutboxEntry[] = [];
+                                for (const reminderDraft of entry.attachmentReminders) {
+                                    const reminder: OutboxEntry = {owner, kind: 'reminder-save', status: 'pending', reminderDraft};
+                                    const id = await tx.store.add(reminder);
+                                    followups.push({...reminder, id});
+                                }
+                                await tx.store.delete(entry.id);
+                                await tx.done;
+                                queue.push(...followups);
+                                continue;
+                            }
+                            if (entry.bookingReminder && remote.saveReminder) {
+                                entry.kind = 'reminder-save';
+                                entry.reminderDraft = entry.bookingReminder;
+                                delete entry.bookingReminder;
+                                delete entry.appointmentDraft;
+                                delete entry.appointmentAttachments;
+                                await db.put('entries', entry);
+                                await remote.saveReminder(entry.reminderDraft);
+                            }
                             break;
                         }
                         case 'episode-delete': {
@@ -545,6 +588,19 @@ export class Outbox {
                                 break;
                             }
                             await remote.restoreDoctor(entry.doctorId, entry.revision);
+                            break;
+                        }
+                        case 'reminder-save': {
+                            const draft = entry.reminderDraft;
+                            if (!draft || !remote.saveReminder) {
+                                valid = false;
+                                break;
+                            }
+                            if (!draft.id && !draft.createId) {
+                                draft.createId = await remote.reserveId();
+                                await db.put('entries', entry);
+                            }
+                            await remote.saveReminder(draft);
                             break;
                         }
                         case 'profile-save': {

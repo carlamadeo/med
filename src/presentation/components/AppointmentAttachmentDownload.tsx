@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'preact/hooks';
 import type {Appointment, AppointmentAttachment} from '@domain/models';
 import {isLocalDemo, offline} from '../state/store';
+import {AppointmentAttachmentReminder} from './AttachmentReminder';
 import {getAppointmentAttachment} from '../utils/appointmentEditor';
 
 export function AppointmentAttachmentDownload({appointment, attachment}: {
@@ -52,6 +53,7 @@ export function AppointmentAttachmentDownload({appointment, attachment}: {
                       disabled={busy || Boolean(appointment.syncStatus)} onClick={() => void download()}>
                 {busy ? 'Descargando…' : 'Descargar'}
             </button>}
+        <AppointmentAttachmentReminder appointment={appointment} attachment={attachment}/>
         {error && <p className="form-error" role="alert">{error}</p>}
     </div>;
 }

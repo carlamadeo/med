@@ -1,5 +1,6 @@
-import {DEFAULT_APPOINTMENT_TIME_ZONE, buildGoogleCalendarEvent, googleCalendarEventId} from '@domain/appointments';
+import {DEFAULT_APPOINTMENT_TIME_ZONE, buildGoogleCalendarEvent, googleCalendarEventId, scheduledInstant} from '@domain/appointments';
 import type {Appointment} from '@domain/models';
+import type {Reminder} from '@domain/reminders';
 import {DriveError, DriveSessionError, type DriveClient} from './drive-api';
 
 const CALENDAR_ROOT = 'https://www.googleapis.com/calendar/v3/';
@@ -158,14 +159,41 @@ export class GoogleCalendarRepository {
         if (appointment.status !== 'scheduled') return 'skipped';
 
         const token = expectedToken ?? await this.client.getAccessToken();
-        if (expectedToken !== undefined && token !== expectedToken) throw new DriveSessionError();
-        const calendarId = await this.getOrCreateCalendarId(token);
         const eventId = await googleCalendarEventId(appointment.id);
-        const payload = buildGoogleCalendarEvent(appointment, eventId);
+        return this.upsertEvent(buildGoogleCalendarEvent(appointment, eventId), token, options?.preferUpdate);
+    }
+
+    async syncReminder(reminder: Reminder, token: string): Promise<'synced' | 'missed'> {
+        if (!this.client.hasCalendarAccess) throw new Error('Autorizá Google Calendar para activar el aviso.');
+        const id = 'pendiente' + await googleCalendarEventId(reminder.id);
+        const start = scheduledInstant(reminder);
+        if (!start) throw new Error('El aviso no tiene una fecha y hora válidas.');
+        const missed = start.getTime() <= Date.now();
+        if (reminder.completed || missed) {
+            await this.removeEvent(id, token);
+            return reminder.completed ? 'synced' : 'missed';
+        }
+        const payload = {
+            id,
+            status: 'confirmed',
+            summary: 'Pendiente en Mis estudios',
+            visibility: 'private',
+            transparency: 'transparent',
+            start: {dateTime: start.toISOString(), timeZone: reminder.timeZone},
+            end: {dateTime: new Date(start.getTime() + 60_000).toISOString(), timeZone: reminder.timeZone},
+            reminders: {useDefault: false, overrides: [{method: 'popup', minutes: 0}]},
+        };
+        await this.upsertEvent(payload, token);
+        return 'synced';
+    }
+
+    private async upsertEvent(payload: {id: string}, token: string, preferUpdate = false): Promise<'synced'> {
+        const calendarId = await this.getOrCreateCalendarId(token);
+        const eventId = payload.id;
         const insertUrl = `${CALENDAR_ROOT}calendars/${encodeURIComponent(calendarId)}/events`;
         const eventUrl = `${insertUrl}/${encodeURIComponent(eventId)}`;
 
-        if (options?.preferUpdate) {
+        if (preferUpdate) {
             try {
                 await this.client.request(eventUrl, this.client.jsonBody('PUT', payload), token);
             } catch (error) {
@@ -187,10 +215,13 @@ export class GoogleCalendarRepository {
     async removeAppointment(appointmentId: string, expectedToken?: string): Promise<'removed' | 'skipped'> {
         if (!this.client.hasCalendarAccess) return 'skipped';
         const token = expectedToken ?? await this.client.getAccessToken();
-        if (expectedToken !== undefined && token !== expectedToken) throw new DriveSessionError();
+        return this.removeEvent(await googleCalendarEventId(appointmentId), token);
+    }
+
+    private async removeEvent(eventId: string, token: string): Promise<'removed' | 'skipped'> {
+        await this.client.assertSession(token);
         const calendarId = await this.findCalendarId(token);
         if (!calendarId) return 'skipped';
-        const eventId = await googleCalendarEventId(appointmentId);
         const eventUrl = `${CALENDAR_ROOT}calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
 
         try {

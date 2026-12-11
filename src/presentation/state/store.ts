@@ -8,3 +8,4 @@ export * from './studiesStore';
 export * from './uiStore';
 export * from './outboxStore';
 export * from './authStore';
+export * from './remindersStore';

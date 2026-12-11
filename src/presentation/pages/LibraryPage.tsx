@@ -1,3 +1,5 @@
+import {ReminderDialog} from '../components/Reminders';
+import {clearDemoLibrary, startDemoLibrary} from '../state/demoLibrary';
 import {enqueueOffline} from '../utils/enqueueOffline';
 import {reserveIntakeDestination, clearIntakeReservation, readIntakeReservation} from '@data/intake-reservations';
 /**
@@ -18,8 +20,6 @@ import {
 import {
     isSignedIn,
     isLocalDemo,
-    setIsSignedIn,
-    setIsLocalDemo,
     view,
     studies,
     error,
@@ -36,9 +36,7 @@ import {
     visibleAppointments,
     visibleStudies,
     offline,
-    studiesReady,
     studyLoadSkipped,
-    directoriesReady,
 } from '../state/store';
 import {preferences} from '../state/preferencesStore';
 import {useArchiveNavigation} from '../hooks/useArchiveNavigation';
@@ -149,46 +147,6 @@ export function LibraryPage() {
         document.addEventListener('keydown', handleShortcut);
         return () => document.removeEventListener('keydown', handleShortcut);
     }, [typesReady]);
-
-    // Demo local mode (sin cuenta Drive)
-    const enterDemoMode = useCallback(() => {
-        setIsLocalDemo(true);
-        setIsSignedIn(true);
-        studiesReady.value = true;
-        directoriesReady.value = true;
-        if (studies.value.length === 0) {
-            setStudies([
-                {
-                    id: 'demo-1',
-                    driveFileId: '',
-                    title: 'Ecografía abdominal completa',
-                    date: '2024-03-15',
-                    doctor: 'Dra. Mariana López',
-                    portal: 'Centro Médico Belgrano',
-                    types: ['Ecografía'],
-                    viewer: '',
-                    reportName: '',
-                    hasPdf: false,
-                    driveModifiedTime: '',
-                    revision: '1',
-                },
-                {
-                    id: 'demo-2',
-                    driveFileId: '',
-                    title: 'Hemograma y perfil lipídico',
-                    date: '2024-01-20',
-                    doctor: 'Dr. Santiago Méndez',
-                    portal: 'Laboratorio Central',
-                    types: ['Laboratorio'],
-                    viewer: '',
-                    reportName: '',
-                    hasPdf: false,
-                    driveModifiedTime: '',
-                    revision: '1',
-                },
-            ]);
-        }
-    }, []);
 
     // --- Editor ---
     function openEditor(studyOrDraft: Study | null | (Partial<StudyDraft> & {
@@ -509,10 +467,7 @@ export function LibraryPage() {
                     setSearchDetail(null);
                     setImportGeneration(value => value + 1);
                     if (isLocalDemo.value) {
-                        setIsLocalDemo(false);
-                        setIsSignedIn(false);
-                        studiesReady.value = false;
-                        directoriesReady.value = false;
+                        clearDemoLibrary();
                     } else {
                         void driveAuth.signOut();
                     }
@@ -522,7 +477,7 @@ export function LibraryPage() {
                     {isLocalDemo.value && (
                         <div className="demo-notice" role="status" aria-label="Modo de prueba local">
                             <strong>Modo local de prueba:</strong> Estás probando la app sin conexión a Google Drive.
-                            Podés crear, ver, ordenar y filtrar estudios libremente.
+                            Los datos son ficticios y los cambios quedan en esta sesión.
                         </div>
                     )}
                     <LibraryIntro onAddStudy={() => openEditor(null)} onImport={() => setImportOpen(true)}
@@ -575,7 +530,7 @@ export function LibraryPage() {
                              hidden={isSignedIn.value}>
                         <AccessSection
                             onConnect={() => void connectDrive()}
-                            onEnterDemo={enterDemoMode}
+                            onEnterDemo={startDemoLibrary}
                             error={error.value}
                             bootFailed={bootFailed}
                             configured={driveAuth.configured}
@@ -589,6 +544,7 @@ export function LibraryPage() {
                 </main>
             </AppShell>
             <AppointmentDialog/>
+            <ReminderDialog/>
             <StudyImportDialog availableTypes={availableTypes} key={importGeneration} open={importOpen} onClose={() => setImportOpen(false)}
                                studies={studies.value}
                                onSaved={study => setStudies([...studies.value.filter(item => item.id !== study.id), study])}/>

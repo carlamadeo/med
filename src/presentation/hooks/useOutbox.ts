@@ -2,11 +2,11 @@ import {useCallback, useRef} from 'preact/hooks';
 import type {Outbox, OutboxEntry} from '@data/outbox';
 import {
     driveAuth, driveStudyRepo, driveOperationRepo, drivePortalRepo, driveDoctorRepo,
-    driveMedicalEventRepo, driveEpisodeRepo, driveAppointmentRepo, driveProfileRepo, googleCalendarRepo, DriveSessionError,
+    driveMedicalEventRepo, driveEpisodeRepo, driveAppointmentRepo, driveProfileRepo, driveReminderRepo, googleCalendarRepo, DriveSessionError,
 } from '@data';
 import {
     pendingChanges, syncMessage, syncing, studies, setStudies, operations, portals, doctors,
-    medicalEvents, episodes, appointments, healthProfile, editingStudy, isEditorOpen, deletingStudyId, isSignedIn,
+    medicalEvents, episodes, appointments, healthProfile, reminders, editingStudy, isEditorOpen, deletingStudyId, isSignedIn,
 } from '../state/store';
 
 export function useOutbox(
@@ -225,6 +225,11 @@ export function useOutbox(
                     await assertToken();
                     await syncCalendarSafely(() => googleCalendarRepo.syncAppointment(restored, token));
                 },
+                saveReminder: async (draft) => {
+                    await assertToken();
+                    await driveReminderRepo.save(draft, token);
+                    await assertToken();
+                },
                 saveProfile: async (draft) => {
                     await assertToken();
                     await driveProfileRepo.save(draft);
@@ -329,6 +334,11 @@ export function useOutbox(
                     if (await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
                     appointments.value = current;
                     currentRevision = current.find((item) => item.id === entry.appointmentId)?.revision;
+                } else if (entry.reminderDraft?.id) {
+                    const current = await driveReminderRepo.list();
+                    if (await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
+                    reminders.value = current;
+                    currentRevision = current.find(item => item.id === entry.reminderDraft?.id)?.revision;
                 } else if (entry.kind === 'profile-save') {
                     const current = await driveProfileRepo.getProfile();
                     if (await driveAuth.getAccessToken() !== token) throw new DriveSessionError();

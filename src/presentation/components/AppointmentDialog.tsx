@@ -1,3 +1,4 @@
+import {saveReminder} from '../utils/reminderEditor';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {
     APPOINTMENT_ATTACHMENT_CATEGORIES,
@@ -8,6 +9,7 @@ import {cleanReimbursementStatus, reimbursementLabels} from '@domain/health-trac
 import {findDoctorByName} from '@domain/doctors';
 import {COMMON_SPECIALTIES, specialtyNames} from '@domain/library';
 import type {Appointment, AppointmentAttachmentInput, AppointmentDraft} from '@domain/models';
+import type {ReminderDraft, ReminderSchedule} from '@domain/reminders';
 import {normalize} from '@domain/utils';
 import {driveAuth} from '@data';
 import {
@@ -16,6 +18,7 @@ import {
     doctorDirectory,
     isLocalDemo,
     operations,
+    reminderEditor,
     visibleAppointments,
     visibleDoctors,
     visibleMedicalEvents,
@@ -31,6 +34,7 @@ import {preferences} from '../state/preferencesStore';
 import {useFocusTrap} from '../utils/focusTrap';
 import {AppointmentStudyPicker} from './AppointmentStudies';
 import {AutocompleteTextField} from './AutocompleteTextField';
+import {ReminderControl} from './AttachmentReminder';
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 
 function parseCost(value: FormDataEntryValue | null): number | null {
@@ -64,12 +68,14 @@ function renameAttachment(attachment: AppointmentAttachmentInput, value: FormDat
     return {...attachment, file: new File([file], `${name}${extension}`, {type: file.type, lastModified: file.lastModified})};
 }
 
+type AttachmentSchedules = Partial<Record<string, ReminderSchedule>>;
+
 interface AppointmentFormProps {
     editor: NonNullable<typeof appointmentEditor.value>;
     busy: boolean;
     message: string;
     error: string | null;
-    onSubmit: (event: Event, attachments: AppointmentAttachmentInput[]) => Promise<void>;
+    onSubmit: (event: Event, attachments: AppointmentAttachmentInput[], schedules: AttachmentSchedules) => Promise<void>;
     onClose: () => void;
     onRequestDelete: () => void;
 }
@@ -87,13 +93,17 @@ function AppointmentForm({
     const consultation = editor.mode === 'consultation';
     const registering = consultation && appointment?.status === 'scheduled';
     const directory = doctorDirectory.value;
-    const initialDoctor = findDoctorByName(directory, appointment?.professional ?? '');
+    const bookingReminder = editor.mode === 'appointment' ? editor.bookingReminder : undefined;
+    const initialProfessional = appointment?.professional ?? bookingReminder?.professional ?? '';
+    const initialSpecialty = appointment?.specialty ?? bookingReminder?.specialty ?? '';
+    const initialDoctor = findDoctorByName(directory, initialProfessional);
 
-    const [professional, setProfessional] = useState(appointment?.professional ?? '');
-    const [specialty, setSpecialty] = useState(appointment?.specialty ?? '');
+    const [professional, setProfessional] = useState(initialProfessional);
+    const [specialty, setSpecialty] = useState(initialSpecialty);
     const [location, setLocation] = useState(appointment?.location ?? '');
     const [reimbursementStatus, setReimbursementStatus] = useState(appointment?.reimbursementStatus ?? '');
     const [newAttachments, setNewAttachments] = useState<AppointmentAttachmentInput[]>([]);
+    const [attachmentSchedules, setAttachmentSchedules] = useState<AttachmentSchedules>({});
     const [removedAttachmentIds, setRemovedAttachmentIds] = useState<string[]>([]);
     const savedAttachments = appointmentAttachments(appointment);
 
@@ -104,16 +114,16 @@ function AppointmentForm({
             : null,
     );
     const initialResolvedSpecialty = resolveProfessionalSpecialty(
-        appointment?.professional ?? '',
+        initialProfessional,
         directory,
         visibleAppointments.value,
         visibleMedicalEvents.value,
     );
     const autoSpecialtyRef = useRef<string | null>(
-        appointment?.specialty &&
+        initialSpecialty &&
         initialResolvedSpecialty &&
-        normalize(initialResolvedSpecialty) === normalize(appointment.specialty)
-            ? appointment.specialty
+        normalize(initialResolvedSpecialty) === normalize(initialSpecialty)
+            ? initialSpecialty
             : null,
     );
 
@@ -160,7 +170,7 @@ function AppointmentForm({
     const saveLabel = consultation ? 'Guardar consulta' : 'Guardar turno';
 
     return (
-        <form id="appointment-form" onSubmit={event => void onSubmit(event, newAttachments)}>
+        <form id="appointment-form" onSubmit={event => void onSubmit(event, newAttachments, attachmentSchedules)}>
             <div className="dialog-heading">
                 <div>
                     <p className="eyebrow">Seguimiento</p>
@@ -415,23 +425,30 @@ function AppointmentForm({
             {consultation && (['prescription', 'order'] as const).map(category => (
                 <fieldset key={category} className="appointment-study-picker" disabled={busy || Boolean(message)}>
                     <legend>{APPOINTMENT_ATTACHMENT_CATEGORIES[category]}</legend>
-                    {savedAttachments.filter(item => item.category === category).map(item => (
-                        <label key={item.id} className="appointment-attachment-remove">
-                            <input
-                                type="checkbox"
-                                name="removeAttachmentId"
-                                value={item.id}
-                                checked={removedAttachmentIds.includes(item.id)}
-                                onChange={event => {
-                                    const checked = event.currentTarget.checked;
-                                    setRemovedAttachmentIds(previous => checked
-                                        ? (previous.includes(item.id) ? previous : [...previous, item.id])
-                                        : previous.filter(id => id !== item.id));
-                                }}
-                            />
-                            <span>Quitar {item.name}</span>
-                        </label>
-                    ))}
+                    {savedAttachments.filter(item => item.category === category).map(item => {
+                        const pendingRemoval = removedAttachmentIds.includes(item.id);
+                        return (
+                            <div key={item.id} className="appointment-attachment-remove">
+                                <div className="appointment-attachment-name">
+                                    <span>{item.name}</span>
+                                    <span className="appointment-attachment-removal-status" role="status">
+                                        {pendingRemoval && 'Se quitará al guardar'}
+                                    </span>
+                                </div>
+                                {pendingRemoval && <input type="hidden" name="removeAttachmentId" value={item.id}/>}
+                                <button type="button"
+                                        className={pendingRemoval ? 'button quiet button-sm' : 'button ghost icon-button appointment-attachment-remove-button'}
+                                        aria-label={pendingRemoval ? `Deshacer la quita de ${item.name}` : `Quitar ${item.name}`}
+                                        title={pendingRemoval ? 'Deshacer' : 'Quitar archivo'}
+                                        onClick={() => setRemovedAttachmentIds(previous => pendingRemoval
+                                            ? previous.filter(id => id !== item.id)
+                                            : [...previous, item.id])}>
+                                    {!pendingRemoval && <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>}
+                                    {pendingRemoval && 'Deshacer'}
+                                </button>
+                            </div>
+                        );
+                    })}
                     <label className="field">
                         <span>{category === 'prescription' ? 'Adjuntar recetas' : 'Adjuntar órdenes de estudio'} (PDF, JPG o PNG)</span>
                         <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
@@ -472,19 +489,43 @@ function AppointmentForm({
                         const extension = attachmentExtension(file);
                         return (
                             <div key={id} className="appointment-attachment-edit">
-                                <label className="field">
-                                    <span>Nombre del archivo</span>
+                                <label className="appointment-attachment-label" htmlFor={`attachment-name-${id}`}>Nombre del archivo</label>
+                                <div className="field">
                                     <span className="appointment-attachment-filename">
-                                        <input type="text" name={`attachment-name-${id}`}
+                                        <input type="text" id={`attachment-name-${id}`} name={`attachment-name-${id}`}
                                                aria-label={`Nombre del archivo: ${file.name}`}
                                                defaultValue={file.name.slice(0, file.name.length - extension.length)}/>
                                         {extension && <span>{extension}</span>}
                                     </span>
-                                </label>
-                                <button type="button" className="button quiet button-sm" aria-label={`Quitar ${file.name}`}
-                                        onClick={() => setNewAttachments(previous => previous.filter(item => item.id !== id))}>
-                                    Quitar
-                                </button>
+                                </div>
+                                <div className="appointment-attachment-edit-actions">
+                                    {appointment && <ReminderControl title={file.name} schedule={attachmentSchedules[id]} onOpen={() => {
+                                        reminderEditor.value = {
+                                            initial: {
+                                                source: {kind: category, appointmentId: appointment.id, attachmentId: id},
+                                                title: file.name,
+                                                professional,
+                                                specialty,
+                                            },
+                                            staged: {
+                                                schedule: attachmentSchedules[id],
+                                                onSave: schedule => setAttachmentSchedules(current => ({...current, [id]: schedule})),
+                                            },
+                                        };
+                                    }}/>}
+                                    <button type="button" className="button ghost icon-button appointment-attachment-remove-button"
+                                            aria-label={`Quitar ${file.name}`} title="Quitar archivo"
+                                            onClick={() => {
+                                                setNewAttachments(previous => previous.filter(item => item.id !== id));
+                                                setAttachmentSchedules(previous => {
+                                                    const next = {...previous};
+                                                    delete next[id];
+                                                    return next;
+                                                });
+                                            }}>
+                                        <svg className="icon" aria-hidden="true"><use href="#i-close"/></svg>
+                                    </button>
+                                </div>
                             </div>
                         );
                     })}
@@ -496,7 +537,7 @@ function AppointmentForm({
                         <span>Recordatorio de Google Calendar</span>
                         <span className="select-control">
                             <select id="appointment-reminder" name="reminder" disabled={busy}
-                                    defaultValue={appointment?.reminderMinutes ?? appointment?.calendarReminders ?? ''}>
+                                    defaultValue={appointment ? appointment.reminderMinutes ?? appointment.calendarReminders ?? '' : 'standard'}>
                                 <option value="">Sin recordatorio</option>
                                 <option value="15">15 minutos antes</option>
                                 <option value="60">1 hora antes</option>
@@ -600,7 +641,7 @@ export function AppointmentDialog() {
         closeAppointmentEditor();
     };
 
-    const submit = async (event: Event, newAttachments: AppointmentAttachmentInput[]) => {
+    const submit = async (event: Event, newAttachments: AppointmentAttachmentInput[], schedules: AttachmentSchedules) => {
         event.preventDefault();
         const form = event.currentTarget as HTMLFormElement;
         if (busy || message) return;
@@ -641,11 +682,38 @@ export function AppointmentDialog() {
         setMessage('');
         setError(null);
         try {
-            const result = await saveAppointment(draft, appointment);
+            const booking = editor?.mode === 'appointment' ? editor.bookingReminder : undefined;
+            const completion = booking ? {...booking, completed: true, changeId: crypto.randomUUID()} : undefined;
+            const attachmentReminders: ReminderDraft[] = [];
+            if (appointment && consultation) {
+                for (const item of draft.newAttachments ?? []) {
+                    const schedule = schedules[item.id];
+                    if (!schedule) continue;
+                    attachmentReminders.push({
+                        ...schedule,
+                        source: {kind: item.category, appointmentId: appointment.id, attachmentId: item.id},
+                        title: item.file.name,
+                        professional: draft.professional,
+                        specialty: draft.specialty ?? '',
+                        completed: false,
+                        changeId: crypto.randomUUID(),
+                    });
+                }
+            }
+            const result = await saveAppointment(draft, appointment, completion, attachmentReminders);
             if (!form.isConnected) return;
             if (result.error) {
                 setError(result.error);
                 return;
+            }
+            if (result.appointment && booking && completion) {
+                try {
+                    await saveReminder(completion, booking);
+                } catch {
+                    if (form.isConnected) setMessage('El turno se guardó. Revisá el pendiente para marcarlo como hecho.');
+                    return;
+                }
+                if (!form.isConnected) return;
             }
             if (result.message) {
                 setMessage(result.message);

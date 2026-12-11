@@ -11,7 +11,8 @@ import {
     studies,
     medicalEvents,
     appointments,
-    healthProfile
+    healthProfile,
+    reminders,
 } from '../state/store';
 import type {AppointmentDraft} from '@domain/models';
 
@@ -72,6 +73,8 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                     <li key={entry.id} className="pending-item" data-status={entry.status}>
                         {entry.kind === 'appointment-save'
                             ? `Turno ${entry.appointmentDraft?.date ?? ''} ${entry.appointmentDraft?.time ?? ''}`
+                            : entry.kind === 'reminder-save'
+                                ? 'Recordatorio de Mis estudios'
                             : entry.kind === 'profile-save'
                                 ? 'Ficha médica personal'
                             : entry.kind === 'restore'
@@ -166,7 +169,20 @@ export function PendingChangesSection({onDiscard, onRetrySync, onResolveConflict
                                     </> : <p>No se pudo mostrar la versión de Drive. Conectate y reintentá.</p>;
                                 })()}
                             </details>}
-                        {entry.status === 'conflict' && entry.kind !== 'appointment-save' && <details>
+                        {entry.status === 'conflict' && entry.reminderDraft && (() => {
+                            const current = reminders.value.find(item => item.id === entry.reminderDraft?.id);
+                            return <details>
+                                <summary>Comparar recordatorio con Drive</summary>
+                                <p>Mi cambio: {entry.reminderDraft.date} · {entry.reminderDraft.time}{entry.reminderDraft.completed ? ' · Hecho' : ''}</p>
+                                {current && <>
+                                    <p>Versión de Drive: {current.date} · {current.time}{current.completed ? ' · Hecho' : ''}</p>
+                                    <button type="button" className="button secondary"
+                                            disabled={isSyncing || !navigator.onLine}
+                                            onClick={() => onResolveConflict(entry, current.revision)}>Conservar mi cambio</button>
+                                </>}
+                            </details>;
+                        })()}
+                        {entry.status === 'conflict' && entry.kind !== 'appointment-save' && entry.kind !== 'reminder-save' && <details>
                             <summary>Comparar con Drive</summary>
                             <p>Mi
                                 cambio: {entry.draft?.title ?? entry.operationDraft?.name ?? entry.portalDraft?.displayName ?? entry.doctorDraft?.name ?? (entry.profileDraft ? 'Ficha médica personal' : entry.eventDraft ? (entry.eventDraft.kind === 'consultation' ? 'Consulta' : 'Receta') : 'Eliminar registro')}</p>

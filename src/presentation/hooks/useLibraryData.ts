@@ -2,11 +2,11 @@ import {batch} from '@preact/signals';
 import {useCallback, useRef} from 'preact/hooks';
 import {
     driveAuth, driveStudyRepo, driveOperationRepo, drivePortalRepo, driveDoctorRepo,
-    driveMedicalEventRepo, driveEpisodeRepo, driveAppointmentRepo, driveProfileRepo, DriveSessionError,
+    driveMedicalEventRepo, driveEpisodeRepo, driveAppointmentRepo, driveProfileRepo, driveReminderRepo, DriveSessionError,
 } from '@data';
 import {
     isSignedIn, deletingStudyId, isEditorOpen, setLoading, setError, setIsSignedIn,
-    setStudies, operations, portals, doctors, medicalEvents, episodes, appointments, healthProfile, directoriesLoading,
+    setStudies, operations, portals, doctors, medicalEvents, episodes, appointments, healthProfile, reminders, directoriesLoading,
     studiesReady, studyLoadSkipped, directoriesReady, directoryFailures, type DirectoryResource,
 } from '../state/store';
 
@@ -52,7 +52,8 @@ export function useLibraryData() {
         try {
             const token = await driveAuth.getAccessToken().catch(() => null);
             if (!token) return;
-            const [operationResult, portalResult, doctorResult, eventResult, episodeResult, appointmentResult, profileResult] = await Promise.allSettled([
+            const reminderSnapshot = reminders.peek();
+            const [operationResult, portalResult, doctorResult, eventResult, episodeResult, appointmentResult, profileResult, reminderResult] = await Promise.allSettled([
                 driveOperationRepo.list(),
                 drivePortalRepo.list(),
                 driveDoctorRepo.list(),
@@ -60,12 +61,13 @@ export function useLibraryData() {
                 driveEpisodeRepo.list(),
                 driveAppointmentRepo.list(),
                 driveProfileRepo.getProfile(),
+                driveReminderRepo.list().then(items => driveReminderRepo.syncPending(items, token)),
             ]);
             if (await driveAuth.getAccessToken().catch(() => null) !== token || seq !== directorySequence.current || !isSignedIn.value) return;
             const results: Array<[DirectoryResource, PromiseSettledResult<unknown>]> = [
                 ['operations', operationResult], ['portals', portalResult], ['doctors', doctorResult],
                 ['events', eventResult], ['episodes', episodeResult], ['appointments', appointmentResult],
-                ['profile', profileResult],
+                ['profile', profileResult], ['reminders', reminderResult],
             ];
             batch(() => {
                 if (operationResult.status === 'fulfilled') operations.value = operationResult.value;
@@ -74,6 +76,10 @@ export function useLibraryData() {
                 if (eventResult.status === 'fulfilled') medicalEvents.value = eventResult.value;
                 if (episodeResult.status === 'fulfilled') episodes.value = episodeResult.value;
                 if (appointmentResult.status === 'fulfilled') appointments.value = appointmentResult.value;
+                if (reminderResult.status === 'fulfilled') {
+                    const changed = reminders.peek().filter(item => !reminderSnapshot.includes(item));
+                    reminders.value = [...reminderResult.value.filter(item => !changed.some(local => local.id === item.id)), ...changed];
+                }
                 if (profileResult.status === 'fulfilled') healthProfile.value = profileResult.value;
                 const failures = results.filter(([, result]) => result.status === 'rejected').map(([name]) => name);
                 directoryFailures.value = failures;

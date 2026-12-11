@@ -62,6 +62,7 @@ import {DriveEpisodeRepository} from './drive-episode-repository';
 import {DriveAppointmentRepository} from './drive-appointment-repository';
 import {DriveIntakeRepository} from './drive-intake-repository';
 import {DriveProfileRepository} from './drive-profile-repository';
+import {DriveReminderRepository} from './drive-reminder-repository';
 import {GoogleCalendarRepository} from './google-calendar';
 
 const driveClient = new DriveClient();
@@ -77,5 +78,6 @@ export const driveAppointmentRepo = new DriveAppointmentRepository(driveClient);
 export const driveIntakeRepo = new DriveIntakeRepository(driveClient);
 export const driveProfileRepo = new DriveProfileRepository(driveClient);
 export const googleCalendarRepo = new GoogleCalendarRepository(driveClient);
+export const driveReminderRepo = new DriveReminderRepository(driveClient, googleCalendarRepo);
 
 export type {DriveFileMetadata, IntakeCandidate} from '@domain/repository';

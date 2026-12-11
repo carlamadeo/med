@@ -3,6 +3,7 @@
  */
 import {computed, signal} from '@preact/signals';
 import type {Appointment, Study} from '@domain/models';
+import type {Reminder} from '@domain/reminders';
 
 // ------------------------------------------------------------------
 // Estado primitivo - UI
@@ -31,7 +32,7 @@ export const exportError = signal<string | null>(null);
 export const recoveringStudyId = signal<string | null>(null);
 export const recoveryError = signal<string | null>(null);
 type AppointmentEditor =
-    | { mode: 'appointment'; appointment: Appointment | null }
+    | { mode: 'appointment'; appointment: Appointment | null; bookingReminder?: Reminder }
     | { mode: 'consultation'; appointment: Appointment };
 
 export const appointmentEditor = signal<AppointmentEditor | null>(null);
@@ -42,7 +43,7 @@ export const isFolderPickerOpen = signal(false);
 export const isBackupRestoreOpen = signal(false);
 
 export const offline = signal(!navigator.onLine);
-export type DirectoryResource = 'operations' | 'portals' | 'doctors' | 'events' | 'episodes' | 'appointments' | 'profile';
+export type DirectoryResource = 'operations' | 'portals' | 'doctors' | 'events' | 'episodes' | 'appointments' | 'profile' | 'reminders';
 export const directoriesLoading = signal(false);
 export const directoryFailures = signal<DirectoryResource[]>([]);
 export const directoryWarning = computed(() => !directoriesLoading.value && directoryFailures.value.length > 0);
@@ -121,8 +122,8 @@ export function setRecoveryError(msg: string | null): void {
     recoveryError.value = msg;
 }
 
-export function setEditingAppointment(appointment: Appointment | null): void {
-    appointmentEditor.value = {mode: 'appointment', appointment};
+export function setEditingAppointment(appointment: Appointment | null, bookingReminder?: Reminder): void {
+    appointmentEditor.value = {mode: 'appointment', appointment, bookingReminder};
 }
 
 export function setEditingConsultation(appointment: Appointment): void {

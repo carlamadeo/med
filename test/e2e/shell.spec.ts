@@ -1474,12 +1474,42 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await prescriptionName.fill('Receta control');
     await orderName.fill('Orden clínica.PDF');
     await dialog.getByLabel('Nombre del archivo: 2024-03-01 Pérez Receta 3.pdf', {exact: true}).fill('');
+    const notice = dialog.getByRole('button', {name: 'Configurar aviso para 2024-03-01 Pérez Receta 1.pdf'});
+    const remove = dialog.getByRole('button', {name: 'Quitar 2024-03-01 Pérez Receta 1.pdf'});
+    await expect(notice).toHaveText('');
+    await expect(notice.locator('use')).toHaveAttribute('href', '#i-calendar-clock');
+    await expect(remove).toHaveText('');
+    await expect(remove.locator('use')).toHaveAttribute('href', '#i-close');
+    const [nameRect, noticeRect, removeRect, rowRect] = await Promise.all([
+        prescriptionName.boundingBox(),
+        notice.boundingBox(),
+        remove.boundingBox(),
+        dialog.locator('.appointment-attachment-edit').filter({
+            has: page.getByLabel('Nombre del archivo: 2024-03-01 Pérez Receta 1.pdf', {exact: true}),
+        }).boundingBox(),
+    ]);
+    expect(Math.abs((noticeRect!.y + noticeRect!.height / 2) - (removeRect!.y + removeRect!.height / 2))).toBeLessThan(1);
+    if (isMobile) {
+        const actionsCenter = (noticeRect!.x + removeRect!.x + removeRect!.width) / 2;
+        expect(Math.abs(actionsCenter - (rowRect!.x + rowRect!.width / 2))).toBeLessThan(1);
+    } else {
+        expect(Math.abs((noticeRect!.y + noticeRect!.height / 2) - (nameRect!.y + nameRect!.height / 2))).toBeLessThan(1);
+    }
+    await notice.click();
+    const reminderDialog = page.getByRole('dialog', {name: 'Agregar recordatorio'});
+    await reminderDialog.getByLabel('Fecha del aviso').fill('2090-03-01');
+    await reminderDialog.getByLabel('Hora del aviso').fill('11:30');
+    await reminderDialog.getByRole('button', {name: 'Guardar aviso'}).click();
+    await expect(reminderDialog).toBeHidden();
+    await expect(dialog.getByRole('button', {name: 'Editar aviso para 2024-03-01 Pérez Receta 1.pdf'})).toBeVisible();
     expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     await dialog.getByRole('button', {name: 'Guardar consulta'}).click();
     await expect(dialog).toBeHidden();
     const prescriptions = detail.getByRole('region', {name: 'Recetas'});
     const orders = detail.getByRole('region', {name: 'Órdenes de estudio'});
     await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(3);
+    await expect(prescriptions.getByRole('button', {name: 'Editar aviso para Receta control.pdf'})).toBeVisible();
+    await expect(prescriptions.locator('time')).toContainText('11:30');
     await expect(prescriptions.getByRole('button', {name: 'Descargar 2024-03-01 Pérez Receta 3.pdf'})).toBeVisible();
     await expect(orders.getByRole('button', {name: 'Descargar Orden clínica.pdf'})).toBeVisible();
     const consult = detail.getByRole('region', {name: 'Consulta', exact: true});
@@ -1547,11 +1577,23 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
 
     await detail.getByRole('button', {name: 'Editar consulta'}).click();
     await expect(dialog.getByLabel('Notas de la consulta')).toHaveValue(notes);
-    await dialog.getByRole('checkbox', {name: 'Quitar 2024-03-01 Pérez Receta 2.pdf'}).check();
+    const removePrescription = dialog.getByRole('button', {name: 'Quitar 2024-03-01 Pérez Receta 2.pdf'});
+    const pendingRemoval = dialog.getByText('Se quitará al guardar', {exact: true});
+    await removePrescription.focus();
+    await removePrescription.press('Enter');
+    await expect(pendingRemoval).toBeVisible();
+    const undoRemoval = dialog.getByRole('button', {name: 'Deshacer la quita de 2024-03-01 Pérez Receta 2.pdf'});
+    await expect(undoRemoval).toBeFocused();
+    await undoRemoval.press('Enter');
+    await expect(pendingRemoval).toHaveCount(0);
+    await expect(removePrescription).toBeFocused();
+    await removePrescription.click();
     await dialog.getByRole('button', {name: 'Guardar consulta'}).click();
     await expect(dialog).toBeHidden();
     await expect(prescriptions.getByRole('button', {name: /Descargar/})).toHaveCount(2);
     await expect(lastAttachment).toBeVisible();
+    await expect(prescriptions.getByRole('button', {name: 'Editar aviso para Receta control.pdf'})).toBeVisible();
+    await expect(prescriptions.locator('time')).toContainText('11:30');
     const downloads = [
         [prescriptions.getByRole('button', {name: 'Descargar Receta control.pdf'}), 'Receta control.pdf'],
         [lastAttachment, 'Orden clínica.pdf'],

@@ -26,6 +26,8 @@ import {
 import {ConfirmActionDialog} from './ConfirmActionDialog';
 import {MedicalEvents} from './MedicalEvents';
 import {DirectoryRecovery} from './DirectoryRecovery';
+import {Reminders} from './Reminders';
+import {AppointmentAttachmentReminder} from './AttachmentReminder';
 
 interface AppointmentsProps {
     onLoadOrderResult?: (order: OrderResultRequest) => void;
@@ -275,6 +277,8 @@ export function Appointments({onLoadOrderResult, onRetryDirectories}: Appointmen
                 </label>
             </div>
 
+            <Reminders onRetryDirectories={onRetryDirectories}/>
+
             {message && !selectedAppointment && (
                 <p className="appointment-message" role="status">
                     {message}
@@ -363,6 +367,7 @@ export function Appointments({onLoadOrderResult, onRetryDirectories}: Appointmen
                                                 Cargar resultado
                                             </button>
                                         )}
+                                        <AppointmentAttachmentReminder appointment={order.appointment} attachment={order.attachment}/>
                                     </div>
                                 </li>
                             );

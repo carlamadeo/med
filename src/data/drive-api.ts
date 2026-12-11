@@ -85,8 +85,8 @@ export class DriveError extends Error {
 }
 
 export class DriveConflictError extends Error {
-    constructor(subject: 'estudio' | 'operación' | 'portal' | 'médico' | 'evento' | 'episodio' | 'turno' | 'perfil' = 'estudio') {
-        const prefix = subject === 'operación' ? 'Esta operación' : subject === 'portal' ? 'Este portal' : subject === 'médico' ? 'Este médico' : subject === 'evento' ? 'Este evento' : subject === 'episodio' ? 'Este episodio' : subject === 'turno' ? 'Este turno' : subject === 'perfil' ? 'Tu ficha médica' : 'Este estudio';
+    constructor(subject: 'estudio' | 'operación' | 'portal' | 'médico' | 'evento' | 'episodio' | 'turno' | 'pendiente' | 'perfil' = 'estudio') {
+        const prefix = subject === 'operación' ? 'Esta operación' : subject === 'portal' ? 'Este portal' : subject === 'médico' ? 'Este médico' : subject === 'evento' ? 'Este evento' : subject === 'episodio' ? 'Este episodio' : subject === 'turno' ? 'Este turno' : subject === 'pendiente' ? 'Este pendiente' : subject === 'perfil' ? 'Tu ficha médica' : 'Este estudio';
         super(`${prefix} cambió en Drive. Cerrá la ficha y actualizá la lista antes de volver a editar.`);
     }
 }

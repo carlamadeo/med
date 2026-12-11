@@ -142,11 +142,16 @@ export function validateAppointment(appointment: AppointmentDraft): string[] {
 
 export function appointmentInstant(appointment: AppointmentDraft): Date | null {
     if (validateAppointment(appointment).length) return null;
-    const [year, month, day] = appointment.date.split('-').map(Number);
-    const [hour, minute] = appointment.time.split(':').map(Number);
+    return scheduledInstant(appointment);
+}
+
+export function scheduledInstant({date, time, timeZone}: Pick<AppointmentDraft, 'date' | 'time' | 'timeZone'>): Date | null {
+    if (!isValidDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !isAppointmentTimeZone(timeZone)) return null;
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = time.split(':').map(Number);
     const wall = Date.UTC(year!, month! - 1, day!, hour!, minute!);
     const formatter = new Intl.DateTimeFormat('en-CA', {
-        timeZone: appointment.timeZone,
+        timeZone,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',

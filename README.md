@@ -49,11 +49,20 @@ Si autorizás el acceso al calendario al conectar Google, los turnos programados
 calendario secundario llamado **Turnos** en Google Calendar, con el profesional, la especialidad, el lugar y las notas.
 Los turnos cargados desde Telegram incluyen avisos una semana antes y el día anterior a las 11:00.
 
+Al cargar una receta u orden, usá el ícono de calendario con reloj junto al archivo para elegir la fecha y hora. El aviso se programa al guardar la consulta. Para acordarte de pedir un turno,
+usá **Recordarme pedir un turno** en **Pendientes**. Después de sincronizar, Google Calendar avisa desde el calendario
+**Turnos**, con el título «Pendiente en Mis estudios». Para recibirlo en el celular, habilitá las notificaciones de Google Calendar.
+Si falla la sincronización, podés reintentar desde el ícono de calendario con reloj del archivo o desde **Pendientes** para los turnos por pedir.
+
 Si una importación desde **Bandeja de entrada** queda sin confirmar, la reserva del archivo se conserva en este
 navegador para la cuenta que inició el guardado. Volvé a conectarte para que la aplicación revise el estado del
 archivo en Drive y reutilice el identificador original cuando haga falta.
 
 Para cargar estudios y turnos sin abrir la aplicación, consultá la [guía del bot de Telegram](docs/telegram.md).
+
+Con **Probar en modo local (sin cuenta)** podés recorrer la app con turnos, portales, una operación, episodios,
+resultados de laboratorio, historia clínica y una ficha médica ficticios. Los cambios se conservan durante la sesión
+local y los ejemplos se restauran al volver a entrar.
 
 ## Publicar
 

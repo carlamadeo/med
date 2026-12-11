@@ -308,7 +308,8 @@
 }
 
 /* Órdenes de estudio pendientes */
-.pending-orders {
+.pending-orders,
+.reminders {
     display: grid;
     gap: var(--space-3);
     min-width: 0;
@@ -810,3 +811,53 @@
     }
 }
 
+
+.reminder-new {
+    justify-self: start;
+}
+
+.attachment-reminder,
+.event-document-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.attachment-reminder {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+}
+
+.attachment-reminder-button[data-scheduled] {
+    color: var(--color-brand);
+    border-color: currentcolor;
+}
+
+@media (pointer: fine) {
+    .icon-button.attachment-reminder-button,
+    .icon-button.appointment-attachment-remove-button {
+        width: 2.25rem;
+        height: 2.25rem;
+        min-height: 2.25rem;
+        padding: 0;
+    }
+}
+
+.appointment-attachment-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+@media (max-width: 560px) {
+    .appointment-attachment-edit {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .appointment-attachment-edit-actions {
+        justify-content: center;
+    }
+}

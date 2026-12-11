@@ -26,6 +26,7 @@ it('creates a turn and preserves a zero cost', async () => {
     const form = document.querySelector<HTMLFormElement>('#appointment-form')!;
     const reminder = $<HTMLSelectElement>('#appointment-reminder', form);
     expect([...reminder.options].map(option => option.value)).toEqual(['', '15', '60', '1440', 'standard']);
+    expect(reminder.value).toBe('standard');
     reminder.value = '60';
     expect(document.querySelector('#appointment-timezone')).toBeNull();
     expect(document.querySelector('#appointment-dialog')?.textContent).toContain('Google Calendar');
@@ -241,7 +242,9 @@ it('syncs appointment location, doctor, edits and deletes with Google Calendar',
     expect($('.appointments').textContent).toContain('Av. Santa Fe 1234');
     expect($('.appointments').textContent).toContain('Dra. Perez');
     expect($('.appointments').textContent).not.toContain('Agregar al calendario');
-    expect((await driveAppointmentRepo.list())[0]?.reason).toBe('Control anual');
+    expect((await driveAppointmentRepo.list())[0]).toMatchObject({
+        reason: 'Control anual', calendarReminders: 'standard',
+    });
 
     const cal = fakeCalendars()[0]!;
     expect(cal.summary).toBe('Turnos');
@@ -251,7 +254,7 @@ it('syncs appointment location, doctor, edits and deletes with Google Calendar',
         description: 'Especialidad: Cardiología\nLugar: Av. Santa Fe 1234',
         reminders: {
             useDefault: false,
-            overrides: [],
+            overrides: [{method: 'popup', minutes: 10_290}, {method: 'popup', minutes: 1650}],
         },
     });
 
@@ -266,6 +269,9 @@ it('syncs appointment location, doctor, edits and deletes with Google Calendar',
     const editForm = document.querySelector<HTMLFormElement>('#appointment-form')!;
     (editForm.elements.namedItem('time') as HTMLInputElement).value = '15:00';
     (editForm.elements.namedItem('location') as HTMLInputElement).value = 'Sede Belgrano';
+    const reminder = $<HTMLSelectElement>('#appointment-reminder', editForm);
+    expect(reminder.value).toBe('standard');
+    reminder.value = '';
     (editForm.elements.namedItem('reason') as HTMLTextAreaElement).value = '   ';
     await act(async () => {
         editForm.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
@@ -517,18 +523,30 @@ it('auto-renames uploaded consultation orders and prescriptions with date, docto
     // Re-open, mark Orden 1 for removal, and upload a replacement: should reuse Orden 1.
     await act(() => editBtn.click());
     const replaceForm = $<HTMLFormElement>('#appointment-form');
-    const removeOrden1 = [...replaceForm.querySelectorAll<HTMLInputElement>('input[name="removeAttachmentId"]')]
-        .find(checkbox => checkbox.closest('label')?.textContent?.includes('2026-06-12 Pérez Orden 1.pdf'))!;
+    const removeOrden1 = $<HTMLButtonElement>('button[aria-label="Quitar 2026-06-12 Pérez Orden 1.pdf"]', replaceForm);
     const [, replaceOrderInput] = [...replaceForm.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+    const originalOrder = latest.attachments?.find(item => item.name === '2026-06-12 Pérez Orden 1.pdf');
 
-    await act(() => {
-        removeOrden1.checked = true;
-        removeOrden1.dispatchEvent(new Event('change', {bubbles: true}));
-    });
+    await act(() => removeOrden1.click());
+    expect(replaceForm.textContent).toContain('Se quitará al guardar');
+    expect(new FormData(replaceForm).getAll('removeAttachmentId')).toEqual([originalOrder?.id]);
+    expect((await driveAppointmentRepo.list()).find(item => item.id === stored.id)?.attachments).toContainEqual(originalOrder);
+
+    const undo = $<HTMLButtonElement>('button[aria-label="Deshacer la quita de 2026-06-12 Pérez Orden 1.pdf"]', replaceForm);
+    await act(() => undo.click());
+    expect(replaceForm.textContent).not.toContain('Se quitará al guardar');
+    expect(new FormData(replaceForm).getAll('removeAttachmentId')).toEqual([]);
+
+    await act(() => removeOrden1.click());
     await act(() => {
         uploadFiles(replaceOrderInput!, [new File(['%PDF-1.7\nreemplazo'], 'reemplazo.pdf', {type: 'application/pdf'})]);
     });
     expect(
         replaceForm.querySelector<HTMLInputElement>('input[aria-label="Nombre del archivo: 2026-06-12 Pérez Orden 1.pdf"]')?.value,
     ).toBe('2026-06-12 Pérez Orden 1');
+    await act(() => replaceForm.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    latest = (await driveAppointmentRepo.list()).find(item => item.id === stored.id)!;
+    expect(latest.attachments?.some(item => item.id === originalOrder?.id)).toBe(false);
+    expect(latest.attachments?.map(item => item.name)).toContain('2026-06-12 Pérez Orden 1.pdf');
 });

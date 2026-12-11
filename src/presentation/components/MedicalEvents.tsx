@@ -1,3 +1,4 @@
+import {AttachmentReminder} from './AttachmentReminder';
 import {enqueueOffline} from '../utils/enqueueOffline';
 import {buildProfessionalOptions, resolveProfessionalSpecialty, syncAutoField} from '../utils/appointmentEditor';
 import {useEffect, useRef, useState} from 'preact/hooks';
@@ -314,15 +315,20 @@ export function MedicalEvents({query, onRetryDirectories}: {query: string; onRet
                                 })}
                                 {documentIds.map((id) => {
                                     const source = studyAttachments.find((item) => item.id === id);
-                                    return source
-                                        ? <a className="event-doc" href={reportUrl(id)} target="_blank"
-                                             rel="noopener noreferrer" key={`doc-${id}`}>
-                                            <svg className="icon">
-                                                <use href="#i-external"/>
-                                            </svg>
-                                            {studyAttachmentName(source)}
+                                    if (!source) return <span className="event-chip" key={`doc-${id}`}>Documento no disponible</span>;
+                                    const title = studyAttachmentName(source);
+                                    return <span className="event-document-row" key={`doc-${id}`}>
+                                        <a className="event-doc" href={reportUrl(id)} target="_blank" rel="noopener noreferrer">
+                                            <svg className="icon"><use href="#i-external"/></svg>
+                                            {title}
                                         </a>
-                                        : <span className="event-chip" key={`doc-${id}`}>Documento no disponible</span>;
+                                        {event.kind === 'prescription' && !event.syncStatus && <AttachmentReminder initial={{
+                                            source: {kind: 'prescription', eventId: event.id, documentId: id},
+                                            title,
+                                            professional: event.doctor,
+                                            specialty: event.specialty ?? '',
+                                        }}/>}
+                                    </span>;
                                 })}
                             </div>
                         )}
@@ -332,6 +338,13 @@ export function MedicalEvents({query, onRetryDirectories}: {query: string; onRet
                                 <span className="count-badge">{footerParts.join(' · ')}</span>
                             )}
                             <div className="event-actions">
+                                {event.kind === 'prescription' && !event.syncStatus &&
+                                    <AttachmentReminder existingOnly={documentIds.length > 0} initial={{
+                                        source: {kind: 'prescription', eventId: event.id},
+                                        title: event.doctor ? `Receta · ${event.doctor}` : 'Receta',
+                                        professional: event.doctor,
+                                        specialty: event.specialty ?? '',
+                                    }}/>}
                                 <button className="button ghost icon-button" type="button"
                                         aria-label="Editar" title="Editar consulta o receta"
                                         disabled={Boolean(event.syncStatus)} onClick={() => openEdit(event)}>

@@ -8,6 +8,7 @@ const labels: Record<DirectoryResource, string> = {
     episodes: 'los episodios',
     appointments: 'los turnos',
     profile: 'la ficha médica',
+    reminders: 'los recordatorios',
 };
 
 const list = new Intl.ListFormat('es-AR');

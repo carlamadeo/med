@@ -1,8 +1,10 @@
 import {useEffect, useRef, useCallback} from 'preact/hooks';
+import {clearDemoLibrary} from '../state/demoLibrary';
 import {driveAuth, driveStudyRepo} from '@data';
 import {listIntakeReservationSources} from '@data/intake-reservations';
 import {
     isSignedIn,
+    isLocalDemo,
     studies,
     operations,
     portals,
@@ -11,6 +13,8 @@ import {
     episodes,
     appointments,
     healthProfile,
+    reminders,
+    reminderEditor,
     newEpisodeRequested,
     pendingChanges,
     syncMessage,
@@ -59,6 +63,7 @@ export function useAuth({
     const handleAuthChange = useCallback(
         (signedIn: boolean) => {
             const sequence = ++authSequence.current;
+            if (isLocalDemo.peek()) clearDemoLibrary();
             studiesReady.value = false;
             studyLoadSkipped.value = 0;
             directoriesReady.value = false;
@@ -83,6 +88,8 @@ export function useAuth({
                 medicalEvents.value = [];
                 episodes.value = [];
                 appointments.value = [];
+                reminders.value = [];
+                reminderEditor.value = null;
                 healthProfile.value = null;
                 newEpisodeRequested.value = false;
                 closeAppointmentEditor();
