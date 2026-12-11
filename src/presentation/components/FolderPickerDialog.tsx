@@ -1,4 +1,3 @@
-import {environmentKey} from '@core/environment';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {CONFIG} from '@core/config';
 import {driveAuth, driveClient} from '@data';
@@ -6,7 +5,7 @@ import {isGooglePickerConfigured, pickDriveFolder} from '@data/google-picker';
 import {approvedFolderId, isFolderPickerOpen, setApprovedFolderId, setFolderPickerOpen} from '../state/store';
 import {useFocusTrap} from '../utils/focusTrap';
 
-const STORAGE_KEY = environmentKey('mis-estudios-intake-folder');
+const STORAGE_KEY = 'mis-estudios-intake-folder';
 
 interface DriveFolder {
     id: string;

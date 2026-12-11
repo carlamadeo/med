@@ -1,4 +1,3 @@
-import {environmentKey} from '@core/environment';
 import {openDB, type DBSchema, type IDBPDatabase} from 'idb';
 import type {Biomarker, PrintedCopies} from '@domain/models';
 
@@ -68,7 +67,7 @@ let dbPromise: Promise<IDBPDatabase<MisEstudiosDB>> | null = null;
 
 function getDB(): Promise<IDBPDatabase<MisEstudiosDB>> {
     if (!dbPromise) {
-        dbPromise = openDB<MisEstudiosDB>(environmentKey('mis-estudios'), 2, {
+        dbPromise = openDB<MisEstudiosDB>('mis-estudios', 2, {
             upgrade(db: IDBPDatabase<MisEstudiosDB>, oldVersion) {
                 if (oldVersion < 1) {
                     const studies = db.createObjectStore('studies', {keyPath: 'id'});

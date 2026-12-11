@@ -1,4 +1,3 @@
-import {environmentKey} from '@core/environment';
 import {openDB, type DBSchema} from 'idb';
 import type {
     StudyDraft,
@@ -104,7 +103,7 @@ interface OutboxDB extends DBSchema {
     entries: { key: number; value: OutboxEntry; indexes: { owner: string } };
 }
 
-const dbPromise = openDB<OutboxDB>(environmentKey('mis-estudios-outbox'), 1, {
+const dbPromise = openDB<OutboxDB>('mis-estudios-outbox', 1, {
     upgrade(db) {
         const entries = db.createObjectStore('entries', {keyPath: 'id', autoIncrement: true});
         entries.createIndex('owner', 'owner');

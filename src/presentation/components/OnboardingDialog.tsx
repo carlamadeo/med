@@ -1,8 +1,7 @@
-import {environmentKey} from '@core/environment';
 import {useEffect, useLayoutEffect, useRef, useState} from 'preact/hooks';
 import {useFocusTrap} from '../utils/focusTrap';
 
-const STORAGE_KEY = environmentKey('mis-estudios-onboarding-seen');
+const STORAGE_KEY = 'mis-estudios-onboarding-seen';
 
 export function OnboardingDialog() {
     const [open, setOpen] = useState(false);
