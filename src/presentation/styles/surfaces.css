@@ -107,6 +107,15 @@
     max-inline-size: var(--record-card-reading-width);
 }
 
+/* Mismas columnas en Próximos e Historial: auto-fill conserva el ancho de pista aunque haya una sola card. */
+.record-card-grid.appointment-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--record-card-min-width)), 1fr));
+}
+
+.record-card-grid.appointment-list > :only-child {
+    max-inline-size: none;
+}
+
 .portal-card:hover, .operation-card:hover {
     transform: none;
 }
