@@ -1,7 +1,7 @@
 /**
  * Store para estudios y directorios (operaciones, portales, eventos, etc.)
  */
-import {signal, computed, effect} from '@preact/signals';
+import {batch, signal, computed, effect} from '@preact/signals';
 import type {
     Study,
     StudyDraft,
@@ -20,6 +20,7 @@ import type {
     Filters
 } from '@domain/models';
 import {buildDoctorDirectory, cleanDoctorAddresses, cleanDoctorName} from '@domain/doctors';
+import {findOrderStudy} from '@domain/medical-orders';
 import {LEGACY_APPOINTMENT_PRESCRIPTION_ID} from '@domain/appointments';
 import {
     cleanSpecialty, matchStudies, sortStudies,
@@ -58,12 +59,14 @@ export const libraryQuery = signal('');
 export const libraryPortal = signal('');
 export const libraryDoctor = signal('');
 export const libraryOperation = signal<{ id: string; name: string } | null>(null);
+export const libraryStudyFilter = signal<{id: string; pendingOrder?: {appointmentId: string; orderId: string}} | null>(null);
 
 effect(() => {
     const currentView = view.value;
     if (currentView === 'cronologia' || currentView === 'categoria') return;
     libraryPortal.value = '';
     libraryDoctor.value = '';
+    libraryStudyFilter.value = null;
 });
 
 // Track unavailable source identifiers (driveFileIds, viewer URLs)
@@ -139,19 +142,34 @@ export const visibleDoctors = computed<Doctor[]>(() => {
 });
 
 export const doctorDirectory = computed(() => buildDoctorDirectory(visibleStudies.value, visibleDoctors.value));
+export const libraryStudyResult = computed(() => {
+    const filter = libraryStudyFilter.value;
+    if (!filter) return undefined;
+    const list = visibleStudies.value;
+    const exact = list.find(study => study.id === filter.id);
+    // A result saved offline gets a Drive ID when it synchronizes.
+    return exact ?? (filter.pendingOrder
+        ? findOrderStudy(list, filter.pendingOrder.appointmentId, filter.pendingOrder.orderId)
+        : undefined);
+});
+
 export const libraryHasFilters = computed(() => Boolean(
     libraryQuery.value.trim() || libraryYear.value || libraryPortal.value || libraryDoctor.value ||
-    libraryOperation.value || categoryTypes.value.length || librarySpecialty.value,
+    libraryOperation.value || categoryTypes.value.length || librarySpecialty.value || libraryStudyFilter.value,
 ));
-export const libraryResults = computed(() => matchStudies(visibleStudies.value, {
-    query: libraryQuery.value,
-    type: '',
-    year: libraryYear.value,
-    specialty: librarySpecialty.value,
-    doctor: libraryDoctor.value,
-    portal: libraryPortal.value,
-    operationId: libraryOperation.value?.id ?? '',
-}, categoryTypes.value));
+export const libraryResults = computed(() => {
+    const exact = libraryStudyFilter.value ? libraryStudyResult.value : undefined;
+    const candidates = libraryStudyFilter.value ? (exact ? [exact] : []) : visibleStudies.value;
+    return matchStudies(candidates, {
+        query: libraryQuery.value,
+        type: '',
+        year: libraryYear.value,
+        specialty: librarySpecialty.value,
+        doctor: libraryDoctor.value,
+        portal: libraryPortal.value,
+        operationId: libraryOperation.value?.id ?? '',
+    }, categoryTypes.value);
+});
 export const filteredStudies = computed(() => sortStudies(libraryResults.value.matches, sortOrder.value));
 
 export function resetLibraryFilters(): void {
@@ -160,9 +178,23 @@ export function resetLibraryFilters(): void {
     libraryPortal.value = '';
     libraryDoctor.value = '';
     libraryOperation.value = null;
+    libraryStudyFilter.value = null;
     categoryTypes.value = [];
     librarySpecialty.value = '';
     sortOrder.value = 'date-desc';
+}
+
+export function showStudyInLibrary(study: Study): void {
+    batch(() => {
+        resetLibraryFilters();
+        libraryStudyFilter.value = {
+            id: study.id,
+            pendingOrder: study.syncStatus && !study.driveFileId && study.sourceAppointmentId && study.sourceOrderId
+                ? {appointmentId: study.sourceAppointmentId, orderId: study.sourceOrderId}
+                : undefined,
+        };
+        view.value = 'cronologia';
+    });
 }
 
 export const visibleOperations = computed<Operation[]>(() => {

@@ -4,7 +4,7 @@ import {reimbursementLabels} from '@domain/health-tracking';
 import {findOrderStudy} from '@domain/medical-orders';
 import {formatStudyDate} from '@domain/library';
 import type {Appointment} from '@domain/models';
-import {setEditingAppointment, setEditingConsultation, studies, visibleStudies} from '../state/store';
+import {setEditingAppointment, setEditingConsultation, showStudyInLibrary, studies, visibleStudies} from '../state/store';
 import {preferences} from '../state/preferencesStore';
 import {useBackdropDismiss} from '../utils/dialogBackdrop';
 import {useFocusTrap} from '../utils/focusTrap';
@@ -112,41 +112,46 @@ export function AppointmentDetailDialog({appointment, returnFocusId, message, on
                             return (
                                 <section key={category} aria-label={label} className="appointment-attachment-group">
                                     <h4>{label}</h4>
-                                    {group.map(file => {
-                                        const fulfilledStudy = category === 'order'
-                                            ? findOrderStudy(visibleStudies.value, appointment.id, file.id)
-                                            : undefined;
-                                        return (
-                                            <div key={file.id} className="appointment-order-row">
-                                                <AppointmentAttachmentDownload appointment={appointment} attachment={file}/>
-                                                {category === 'order' && (
-                                                    fulfilledStudy ? (
-                                                        <span className="status-pill" data-tone="success">
-                                                            Resultado: {fulfilledStudy.title}
-                                                        </span>
-                                                    ) : editable && onLoadOrderResult ? (
-                                                        <button
-                                                            type="button"
-                                                            className="button secondary button-sm"
-                                                            aria-label={`Cargar resultado de ${file.name}`}
-                                                            onClick={() => {
-                                                                onClose();
-                                                                onLoadOrderResult({
-                                                                    sourceAppointmentId: appointment.id,
-                                                                    sourceOrderId: file.id,
-                                                                    doctor: appointment.professional,
-                                                                    specialty: appointment.specialty,
-                                                                    orderName: file.name,
-                                                                });
-                                                            }}
-                                                        >
-                                                            Cargar resultado
-                                                        </button>
-                                                    ) : null
-                                                )}
-                                            </div>
-                                        );
-                                    })}
+                                    <ul className="appointment-attachment-list" role="list">
+                                        {group.map(file => {
+                                            const fulfilledStudy = category === 'order'
+                                                ? findOrderStudy(visibleStudies.value, appointment.id, file.id)
+                                                : undefined;
+                                            return (
+                                                <li key={file.id} className="appointment-attachment-row">
+                                                    <span className="appointment-attachment-name">{file.name}</span>
+                                                    <div className="appointment-attachment-controls">
+                                                        <AppointmentAttachmentDownload appointment={appointment} attachment={file}/>
+                                                        {fulfilledStudy ? (
+                                                            <button type="button" className="button secondary button-sm button-multiline"
+                                                                    onClick={() => {
+                                                                        onClose();
+                                                                        showStudyInLibrary(fulfilledStudy);
+                                                                        requestAnimationFrame(() => document.getElementById('library-title')?.focus());
+                                                                    }}>
+                                                                Ver resultado: {fulfilledStudy.title}
+                                                            </button>
+                                                        ) : category === 'order' && editable && onLoadOrderResult ? (
+                                                            <button type="button" className="button secondary button-sm"
+                                                                    aria-label={`Cargar resultado de ${file.name}`}
+                                                                    onClick={() => {
+                                                                        onClose();
+                                                                        onLoadOrderResult({
+                                                                            sourceAppointmentId: appointment.id,
+                                                                            sourceOrderId: file.id,
+                                                                            doctor: appointment.professional,
+                                                                            specialty: appointment.specialty,
+                                                                            orderName: file.name,
+                                                                        });
+                                                                    }}>
+                                                                Cargar resultado
+                                                            </button>
+                                                        ) : null}
+                                                    </div>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
                                 </section>
                             );
                         })}

@@ -3919,6 +3919,7 @@ label.linked-row {
 .appointment-attachment-group {
     display: grid;
     gap: var(--space-1);
+    container: appointment-attachments / inline-size;
 }
 
 .appointment-attachment-group h4 {
@@ -3926,11 +3927,43 @@ label.linked-row {
     color: var(--color-text-secondary);
 }
 
+.appointment-attachment-group > .appointment-attachment-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-start: 1px solid var(--color-border);
+}
+
+.appointment-attachment-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    padding-block: var(--space-2);
+}
+
+.appointment-attachment-row + .appointment-attachment-row {
+    border-block-start: 1px solid var(--color-border);
+}
+
+.appointment-attachment-controls,
 .appointment-attachment {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.appointment-attachment-controls > .button-multiline {
+    min-width: 0;
+    text-align: start;
+}
+
+@container appointment-attachments (min-width: 36rem) {
+    .appointment-attachment-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+    }
 }
 
 .appointment-attachment-edit {
@@ -4386,16 +4419,6 @@ label.linked-row {
 .appointment-detail-section ul {
     margin: 0;
     padding-inline-start: var(--space-5);
-}
-
-.appointment-detail-consultation {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-    align-items: start;
-}
-
-.appointment-detail-consultation > :not(.appointment-attachment-group),
-.appointment-detail-consultation > .appointment-attachment-group:only-of-type {
-    grid-column: 1 / -1;
 }
 
 .appointment-detail-consultation .appointment-attachment-group h4 {

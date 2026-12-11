@@ -360,8 +360,14 @@ export function useEditor({
             }, portalNames(studies.value, portals.value));
             if (!active()) return;
 
-            setCandidates(found);
-            setStatus(Object.keys(found).length ? 'Revisá las sugerencias y aceptá las que correspondan.' : 'No encontramos sugerencias. Podés completar los datos manualmente.');
+            const current = editingStudy.peek();
+            const suggestions = {...found};
+            if (current?.sourceOrderId && !current.id && current.doctor.trim()) {
+                // The report may name its signatory instead of the professional who ordered it.
+                delete suggestions.doctor;
+            }
+            setCandidates(suggestions);
+            setStatus(Object.keys(suggestions).length ? 'Revisá las sugerencias y aceptá las que correspondan.' : 'No encontramos sugerencias. Podés completar los datos manualmente.');
             setStatusState('review');
         } catch {
             if (active()) {

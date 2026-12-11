@@ -1472,7 +1472,8 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await expect(prescriptionName).toHaveValue('2024-03-01 Pérez Receta 1');
     await expect(orderName).toHaveValue('2024-03-01 Pérez Orden 1');
     await prescriptionName.fill('Receta control');
-    await orderName.fill('Orden clínica.PDF');
+    const orderFilename = 'Orden clínica para control de audición, evaluación otorrinolaringológica y estudios complementarios.pdf';
+    await orderName.fill(orderFilename.replace(/pdf$/, 'PDF'));
     await dialog.getByLabel('Nombre del archivo: 2024-03-01 Pérez Receta 3.pdf', {exact: true}).fill('');
     const notice = dialog.getByRole('button', {name: 'Configurar aviso para 2024-03-01 Pérez Receta 1.pdf'});
     const remove = dialog.getByRole('button', {name: 'Quitar 2024-03-01 Pérez Receta 1.pdf'});
@@ -1511,7 +1512,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await expect(prescriptions.getByRole('button', {name: 'Editar aviso para Receta control.pdf'})).toBeVisible();
     await expect(prescriptions.locator('time')).toContainText('11:30');
     await expect(prescriptions.getByRole('button', {name: 'Descargar 2024-03-01 Pérez Receta 3.pdf'})).toBeVisible();
-    await expect(orders.getByRole('button', {name: 'Descargar Orden clínica.pdf'})).toBeVisible();
+    await expect(orders.getByRole('button', {name: `Descargar ${orderFilename}`})).toBeVisible();
     const consult = detail.getByRole('region', {name: 'Consulta', exact: true});
     await expect(consult.getByText('Control en una semana', {exact: false})).toHaveCSS('white-space', 'pre-wrap');
     expect(await consult.locator('.appointment-detail-notes').textContent()).toBe(notes);
@@ -1519,18 +1520,28 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     const heading = detail.getByRole('heading', {name: 'Detalle del turno'});
     const close = detail.getByRole('button', {name: 'Cerrar'});
     const edit = detail.getByRole('button', {name: 'Editar consulta'});
-    const lastAttachment = orders.getByRole('button', {name: 'Descargar Orden clínica.pdf'});
+    const lastAttachment = orders.getByRole('button', {name: `Descargar ${orderFilename}`});
+    const firstDownload = prescriptions.getByRole('button', {name: 'Descargar Receta control.pdf'});
     const viewport = page.viewportSize()!;
     if (!isMobile) {
         await page.setViewportSize({width: 1280, height: 720});
         const columns = await detail.locator('dl').evaluate(element => getComputedStyle(element).gridTemplateColumns);
         expect(columns.split(' ')).toHaveLength(3);
-        await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
-        await expect(lastAttachment).toBeInViewport({ratio: 1});
+        const [prescriptionAction, orderAction] = await Promise.all([firstDownload.boundingBox(), lastAttachment.boundingBox()]);
+        expect(Math.abs(prescriptionAction!.x - orderAction!.x)).toBeLessThan(1);
     }
 
     await page.setViewportSize({width: isMobile ? 320 : 1280, height: 430});
     await expect(detail).toHaveCSS('scrollbar-width', 'none');
+    expect(await content.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+    const orderLabel = orders.getByText(orderFilename, {exact: true});
+    const fileNameFits = await orderLabel.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const {left, right} = element.getBoundingClientRect();
+        return [...range.getClientRects()].every(rect => rect.left >= left - 1 && rect.right <= right + 1);
+    });
+    expect(fileNameFits).toBe(true);
     await expect(content).toHaveCSS('scrollbar-width', 'none');
     await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'auto');
     await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
@@ -1596,7 +1607,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
     await expect(prescriptions.locator('time')).toContainText('11:30');
     const downloads = [
         [prescriptions.getByRole('button', {name: 'Descargar Receta control.pdf'}), 'Receta control.pdf'],
-        [lastAttachment, 'Orden clínica.pdf'],
+        [lastAttachment, orderFilename],
     ] as const;
     for (const [button, filename] of downloads) {
         const download = page.waitForEvent('download');

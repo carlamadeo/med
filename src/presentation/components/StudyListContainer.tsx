@@ -9,6 +9,8 @@ import {
     libraryDoctor,
     libraryOperation,
     libraryHasFilters,
+    libraryStudyFilter,
+    libraryStudyResult,
     sortOrder,
     resetLibraryFilters,
     type DirectoryResource,
@@ -148,6 +150,14 @@ export function StudyListContainer({
                                onInput={event => libraryQuery.value = event.currentTarget.value}/>
                     </label>
                     <LibraryTabs availableTypes={availableTypes}/>
+                    {libraryStudyFilter.value && <p className="active-filter-pill">
+                        Resultado: {libraryStudyResult.value?.title ?? 'Estudio no disponible'}
+                        <button type="button" className="button quiet button-sm" aria-label="Quitar filtro de resultado"
+                                onClick={() => {
+                                    libraryStudyFilter.value = null;
+                                    requestAnimationFrame(() => document.getElementById('library-title')?.focus());
+                                }}>Quitar filtro</button>
+                    </p>}
                     {libraryPortal.value && <p className="active-filter-pill">Institución: {libraryPortal.value}
                         <button type="button" className="button quiet button-sm"
                                 onClick={() => libraryPortal.value = ''}>Quitar filtro

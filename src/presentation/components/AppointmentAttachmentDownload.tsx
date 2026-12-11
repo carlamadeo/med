@@ -45,7 +45,6 @@ export function AppointmentAttachmentDownload({appointment, attachment}: {
 
     const unavailable = offline.value && !isLocalDemo.value;
     return <div className="appointment-attachment">
-        <span className="appointment-attachment-name">{attachment.name}</span>
         {unavailable
             ? <p className="appointment-study-note">Conectate para descargar el archivo.</p>
             : <button type="button" className="button secondary button-sm"

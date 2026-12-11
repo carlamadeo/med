@@ -4,7 +4,7 @@ import type {ViewMode} from '@domain/models';
 import type {StudySortOrder} from '@domain/library';
 import {
     categoryTypes, isSignedIn, libraryDoctor, libraryOperation, libraryPortal,
-    libraryQuery, librarySpecialty, libraryYear, sortOrder, view,
+    libraryQuery, librarySpecialty, libraryStudyFilter, libraryYear, sortOrder, view,
 } from '../state/store';
 
 const archiveViews: Record<ViewMode, true> = {
@@ -37,6 +37,7 @@ function privateFilters() {
     return {
         types: categoryTypes.value, specialty: librarySpecialty.value, query: libraryQuery.value,
         portal: libraryPortal.value, doctor: libraryDoctor.value, operation: libraryOperation.value,
+        study: libraryStudyFilter.value,
     };
 }
 
@@ -70,6 +71,7 @@ export function useArchiveNavigation(active: boolean, initialView: ViewMode) {
                 libraryPortal.value = local?.portal ?? '';
                 libraryDoctor.value = local?.doctor ?? '';
                 libraryOperation.value = local?.operation ?? null;
+                libraryStudyFilter.value = local?.study ?? null;
             });
             currentHash = location.hash;
             restoring = false;

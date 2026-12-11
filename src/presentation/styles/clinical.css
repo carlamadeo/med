@@ -347,14 +347,6 @@
     font-size: var(--text-sm);
 }
 
-.appointment-order-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-}
-
 /* Episodios: evolución y vínculos */
 .episode-sparkline {
     display: grid;
