@@ -1929,8 +1929,9 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
             await page.evaluate(() => document.fonts.ready.then(() => true));
             for (const [width, height] of [[390, 844], [768, 1024], [1025, 768], [1440, 900], [1920, 1080]] as const) {
                 await page.setViewportSize({width, height});
-                const {available, right} = await grid.evaluate(element => ({
+                const {available, right, gap} = await grid.evaluate(element => ({
                     available: element.getBoundingClientRect().width,
+                    gap: parseFloat(getComputedStyle(element).columnGap),
                     right: element.getBoundingClientRect().right,
                 }));
                 const items = await cards.evaluateAll((nodes, selector) => nodes.map(node => {
@@ -1943,7 +1944,13 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
                 const firstRow = items.filter(item => item.top === items[0]!.top);
                 const expectedColumns = width >= 1440 ? Math.min(3, count) : 1;
                 expect(firstRow).toHaveLength(expectedColumns);
-                if (count === 1) expect(items[0]!.width).toBeCloseTo(Math.min(available, 384));
+                if (view === 'turnos') {
+                    // Turnos conserva el ancho de pista (aunque queden pistas vacías) para que
+                    // Próximos e Historial muestren cards del mismo tamaño.
+                    const tracks = width >= 1440 ? 3 : 1;
+                    const trackWidth = (available - gap * (tracks - 1)) / tracks;
+                    for (const item of items) expect(item.width).toBeCloseTo(trackWidth, 1);
+                } else if (count === 1) expect(items[0]!.width).toBeCloseTo(Math.min(available, 384));
                 else expect(firstRow.at(-1)!.right).toBeCloseTo(right);
                 expect(items.every(item => item.overflow === 0)).toBe(true);
                 expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
