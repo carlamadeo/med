@@ -438,6 +438,55 @@ test('permite desplazarse solo de arriba abajo al agendar un turno en móvil', a
     await expect(save).toBeInViewport({ratio: 1});
 });
 
+test('unifica los controles comparables en móvil', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 740});
+    await page.goto('/?sin-sesion');
+    await page.locator('#enter-demo').click();
+    await navigateTo(page, 'cronologia');
+    await page.getByRole('button', {name: 'Nuevo estudio'}).click();
+    const editor = page.getByRole('dialog', {name: 'Agregar estudio'});
+    const date = editor.locator('input[type="date"]').first();
+    const title = editor.getByRole('textbox', {name: 'Nombre del estudio'});
+    await expect(date).toHaveCSS('height', '44px');
+    await expect(date).toHaveCSS('appearance', 'none');
+    await expect(title).toHaveCSS('border-radius', '10px');
+    await expect(editor.getByRole('combobox', {name: 'Especialidad'})).toHaveCSS('border-radius', '10px');
+    await editor.getByRole('button', {name: 'Cerrar', exact: true}).click();
+
+    await navigateTo(page, 'turnos');
+    await page.getByRole('button', {name: 'Nuevo turno'}).click();
+    const appointment = page.getByRole('dialog', {name: 'Agendar turno'});
+    for (const control of await appointment.locator('input[type="date"], input[type="time"]').all()) {
+        await expect(control).toHaveCSS('height', '44px');
+    }
+    await appointment.getByRole('button', {name: 'Cancelar', exact: true}).click();
+
+    await navigateTo(page, 'operaciones');
+    const edit = page.locator('.operation-actions').first().getByRole('button', {name: 'Editar'});
+    await expect(edit).toHaveCSS('height', '44px');
+    await expect(edit).toHaveCSS('width', '44px');
+
+    await navigateTo(page, 'portales');
+    await page.getByRole('button', {name: 'Agregar portal'}).click();
+    const portal = page.getByRole('dialog', {name: 'Agregar portal'});
+    await expect(portal.locator('.dialog-actions')).toHaveCSS('position', 'sticky');
+    await portal.getByRole('button', {name: 'Cancelar', exact: true}).click();
+
+    await page.setViewportSize({width: 640, height: 740});
+    await navigateTo(page, 'historia');
+    const year = page.getByRole('combobox', {name: 'Año'});
+    await expect(year).toHaveCSS('font-size', '16px');
+    await year.selectOption({index: 1});
+    await expect(year).toHaveValue(/^\d{4}$/);
+    await expect(year).toHaveAttribute('data-active', 'true');
+
+    await navigateTo(page, 'preferences');
+    const preferences = page.getByRole('dialog', {name: 'Preferencias'});
+    for (const select of await preferences.locator('select').all()) {
+        await expect(select).toHaveCSS('padding-inline-end', '36px');
+    }
+});
+
 test('mantiene los campos y el guardado de la ficha médica dentro del ancho móvil', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto('/?sin-sesion');
@@ -1977,6 +2026,30 @@ test('mantiene los filtros en una sola fila cuando hay ancho suficiente', async 
     await expect(page.getByRole('button', {name: 'Filtros', exact: true})).toBeHidden();
 });
 
+test('las fichas comparables comparten ancho y tipografía en el directorio y seguimiento', async ({page, isMobile}) => {
+    test.skip(isMobile, 'Compara el ancho de las grillas de escritorio');
+    await page.setViewportSize({width: 1024, height: 860});
+    await page.goto('/?sin-sesion');
+    await page.locator('#enter-demo').click();
+
+    const measurements = [];
+    for (const [view, selector, title] of [
+        ['portales', '.portal-card', '.portal-card-title h3'],
+        ['medicos', '.portal-card', '.portal-card-title h4'],
+        ['operaciones', '.operation-card', '.operation-title h3'],
+        ['turnos', '.appointment-card', '.appointment-card-top h4'],
+        ['turnos', '.event-card', '.event-title'],
+    ]) {
+        await navigateTo(page, view!);
+        const card = page.locator(selector!).first();
+        await expect(card).toBeVisible();
+        const width = (await card.boundingBox())!.width;
+        measurements.push(width);
+        await expect(card.locator(title!)).toHaveCSS('font-size', '15px');
+    }
+    for (const width of measurements) expect(width).toBeCloseTo(measurements[0]!, 0);
+});
+
 test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fichas', async ({page, isMobile}) => {
     test.skip(isMobile, 'Mide una matriz de anchos CSS sobre el mismo navegador de escritorio');
     let quantity = 1;
@@ -2021,27 +2094,26 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
             await page.evaluate(() => document.fonts.ready.then(() => true));
             for (const [width, height] of [[390, 844], [768, 1024], [1025, 768], [1440, 900], [1920, 1080]] as const) {
                 await page.setViewportSize({width, height});
-                const {available, right, gap} = await grid.evaluate(element => ({
+                const {available, gap} = await grid.evaluate(element => ({
                     available: element.getBoundingClientRect().width,
                     gap: parseFloat(getComputedStyle(element).columnGap),
-                    right: element.getBoundingClientRect().right,
                 }));
                 const items = await cards.evaluateAll((nodes, selector) => nodes.map(node => {
                     const box = node.getBoundingClientRect();
                     const foot = node.querySelector(selector)?.getBoundingClientRect();
-                    return {top: box.top, right: box.right, width: box.width, height: box.height,
+                    return {top: box.top, bottom: box.bottom, width: box.width, height: box.height,
                         overflow: node.scrollWidth - node.clientWidth,
                         footerBottom: foot?.height ? foot.bottom : undefined};
                 }), footer);
                 const firstRow = items.filter(item => item.top === items[0]!.top);
-                const expectedColumns = width >= 1440 ? Math.min(3, count) : 1;
+                const tracks = Math.max(1, Math.floor((available + gap) / (368 + gap)));
+                const expectedColumns = Math.min(tracks, count);
+                const trackWidth = (available - gap * (tracks - 1)) / tracks;
                 expect(firstRow).toHaveLength(expectedColumns);
+                if (view === 'operaciones' && expectedColumns > 1) {
+                    expect(new Set(firstRow.map(item => item.height)).size).toBeGreaterThan(1);
+                }
                 if (view === 'turnos') {
-                    // Turnos conserva el ancho de pista (aunque queden pistas vacías) para que
-                    // Próximos e Historial muestren cards del mismo tamaño.
-                    const tracks = width >= 1440 ? 3 : 1;
-                    const trackWidth = (available - gap * (tracks - 1)) / tracks;
-                    for (const item of items) expect(item.width).toBeCloseTo(trackWidth, 1);
                     const events = await eventCards.evaluateAll(nodes => nodes.map(node => {
                         const {top, width} = node.getBoundingClientRect();
                         return {top, width, overflow: node.scrollWidth - node.clientWidth};
@@ -2057,16 +2129,13 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
                         const appointmentFooter = grid.locator('.appointment-actions:has(button)').first();
                         await expect(appointmentFooter).toHaveCSS('padding-top', '6px');
                     }
-                } else if (count === 1) expect(items[0]!.width).toBeCloseTo(Math.min(available, 384));
-                else expect(firstRow.at(-1)!.right).toBeCloseTo(right);
-                expect(items.every(item => item.overflow === 0)).toBe(true);
-                expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-                for (const rowTop of new Set(items.map(item => item.top))) {
-                    const row = items.filter(item => item.top === rowTop);
-                    expect(Math.max(...row.map(item => item.height)) - Math.min(...row.map(item => item.height))).toBeLessThan(1);
-                    const feet = row.flatMap(item => item.footerBottom === undefined ? [] : [item.footerBottom]);
-                    if (feet.length > 1) expect(Math.max(...feet) - Math.min(...feet)).toBeLessThan(1);
                 }
+                for (const item of items) {
+                    expect(item.width).toBeCloseTo(trackWidth, 1);
+                    expect(item.overflow).toBe(0);
+                    if (item.footerBottom !== undefined) expect(item.footerBottom).toBeLessThanOrEqual(item.bottom);
+                }
+                expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
             }
             if (count === 7 && view === 'turnos') {
                 const withDocs = cards.filter({has: page.getByRole('button', {name: 'Documentos'})}).first();

@@ -155,20 +155,20 @@ export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy, onRe
                                setLimit(PAGE_SIZE);
                            }}/>
                 </label>
-                <FilterSelect label="Tipo" value={kind} onChange={event => {
+                <FilterSelect label="Tipo" value={kind} active={kind !== 'all'} onChange={event => {
                     setKind(event.currentTarget.value as KindFilter);
                     setLimit(PAGE_SIZE);
                 }}>
                     {KIND_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </FilterSelect>
-                <FilterSelect label="Año" value={year} onChange={event => {
+                <FilterSelect label="Año" value={year} active={Boolean(year)} onChange={event => {
                     setYear(event.currentTarget.value);
                     setLimit(PAGE_SIZE);
                 }}>
                     <option value="">Todos los años</option>
                     {years.map(item => <option key={item} value={item}>{item}</option>)}
                 </FilterSelect>
-                <FilterSelect label="Especialidad" value={specialty} onChange={event => {
+                <FilterSelect label="Especialidad" value={specialty} active={Boolean(specialty)} onChange={event => {
                     setSpecialty(event.currentTarget.value);
                     setLimit(PAGE_SIZE);
                 }}>

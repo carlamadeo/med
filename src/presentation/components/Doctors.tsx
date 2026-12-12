@@ -450,7 +450,7 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                             {specialtyGroups.map(([key, group]) => (
                                 <div className="doctor-group" key={key}>
                                     <h3>{group.label}</h3>
-                                    <ul className="portal-grid" aria-label={group.label}>
+                                    <ul className="record-card-grid" aria-label={group.label}>
                                         {group.entries.map(renderDoctor)}
                                     </ul>
                                 </div>

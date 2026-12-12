@@ -1904,15 +1904,6 @@
     font-size: 0.75rem;
 }
 
-.portal-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
 .portal-card {
     position: relative;
     display: grid;
@@ -1960,9 +1951,6 @@
 
 .portal-card-title :is(h3, h4) {
     overflow: hidden;
-    font-size: 0.875rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -2151,12 +2139,6 @@
     margin-top: 0.25rem;
 }
 
-@media (max-width: 1180px) {
-    .portal-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
 @media (max-width: 720px) {
     .portals-head {
         align-items: flex-start;
@@ -2166,10 +2148,6 @@
     .portals-head-actions {
         width: 100%;
         justify-content: flex-start;
-    }
-
-    .portal-grid {
-        grid-template-columns: minmax(0, 1fr);
     }
 
     .portal-dialog .form-grid,
@@ -2334,9 +2312,6 @@
 
 .operation-title h3 {
     overflow: hidden;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -2778,9 +2753,6 @@ label.linked-row {
 
 .event-title {
     margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
 }
 
 .event-notes {
@@ -4262,9 +4234,6 @@ label.linked-row {
 .appointment-card-top :is(h3, h4) {
     margin: 0;
     min-width: 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
 }
 
 .appointment-card-detail {

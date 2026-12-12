@@ -257,7 +257,7 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
             {!formOpen && message && <p className="portals-message" role="alert">{message}</p>}
 
             {filtered.length ? (
-                <ul id="portals-list" className="portal-grid">
+                <ul id="portals-list" className="record-card-grid">
                     {filtered.map((portal) => {
                         const count = studies.value.filter((study) => normalize(study.portal) === normalize(portal.name)).length;
                         const initial = Array.from(portal.displayName.trim())[0]?.toUpperCase() || 'P';
