@@ -275,7 +275,7 @@ export function MedicalEvents({query, onRetryDirectories}: {query: string; onRet
 
         <DirectoryRecovery resources={['events']} onRetry={onRetryDirectories} focusTargetId="events-title"/>
         {visible.length > 0 ? (
-            <ul id="events-list" className="event-list">
+            <ul id="events-list" className="record-card-grid event-list">
                 {visible.map((event) => {
                     const studyIds = event.studyIds ?? [];
                     const documentIds = event.documentIds ?? [];

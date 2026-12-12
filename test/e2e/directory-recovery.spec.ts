@@ -101,18 +101,19 @@ for (const scenario of [
     });
 }
 
-test('identifica los cinco filtros en móvil y permite restablecer una selección larga', async ({page, hasTouch}) => {
+test('identifica los cuatro filtros en móvil y permite restablecer una selección larga', async ({page, hasTouch}) => {
     let emptyArchive = false;
     await mockArchive(page, marker => emptyArchive && marker === 'estudio-v1' ? 'empty' : undefined);
     await page.setViewportSize({width: 320, height: 700});
     await page.goto('/#/cronologia');
+    await page.getByRole('button', {name: 'Filtros', exact: true}).click();
     const filters = page.getByRole('search', {name: 'Filtrar estudios'});
     const type = filters.getByRole('combobox', {name: 'Filtrar por tipo de estudio'});
     const doctor = filters.getByRole('combobox', {name: 'Filtrar por profesional'});
-    const institution = filters.getByRole('combobox', {name: 'Filtrar por institución'});
+    const specialty = filters.getByRole('combobox', {name: 'Filtrar por especialidad'});
     const table = page.locator('.library-table');
     const title = table.locator('.study-title');
-    const captions = ['Tipo de estudio', 'Especialidad', 'Año', 'Profesional', 'Institución'];
+    const captions = ['Tipo de estudio', 'Año', 'Profesional', 'Especialidad'];
 
     for (const [width, height] of [[320, 700], [390, 844]] as const) {
         await page.setViewportSize({width, height});
@@ -133,7 +134,6 @@ test('identifica los cinco filtros en móvil y permite restablecer una selecció
     }
     await expect(type).toBeFocused();
     await expect(type).toContainText(longType);
-    await filters.getByRole('combobox', {name: 'Filtrar por especialidad'}).selectOption('Diagnóstico por imágenes');
     await filters.getByRole('combobox', {name: 'Filtrar por año'}).selectOption('2025');
     await doctor.focus();
     await doctor.selectOption(longDoctor);
@@ -145,13 +145,13 @@ test('identifica los cinco filtros en móvil y permite restablecer una selecció
     expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.setViewportSize({width: 390, height: 844});
-    await institution.selectOption('Centro de prueba');
+    await specialty.selectOption('Clínica general');
     await expect(page.getByRole('heading', {name: 'No hay resultados'})).toBeVisible();
     const clear = page.getByRole('button', {name: 'Limpiar filtros'});
     if (hasTouch) await clear.tap();
     else await clear.press('Enter');
     await expect(doctor).toHaveValue('');
-    await expect(institution).toHaveValue('');
+    await expect(specialty).toHaveValue('');
     await expect(type).toBeFocused();
     for (const caption of captions) await expect(filters.getByText(caption, {exact: true})).toBeVisible();
     await expect(title).toHaveCount(2);

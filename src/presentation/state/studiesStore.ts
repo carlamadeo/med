@@ -53,8 +53,8 @@ export const healthProfile = signal<HealthProfile | null>(null);
 export const view = signal<ViewMode>('resumen');
 export const sortOrder = signal<StudySortOrder>('date-desc');
 export const categoryTypes = signal<string[]>([]);
-export const librarySpecialty = signal('');
 export const libraryYear = signal('');
+export const librarySpecialty = signal('');
 export const libraryQuery = signal('');
 export const libraryPortal = signal('');
 export const libraryDoctor = signal('');
@@ -155,7 +155,7 @@ export const libraryStudyResult = computed(() => {
 
 export const libraryHasFilters = computed(() => Boolean(
     libraryQuery.value.trim() || libraryYear.value || libraryPortal.value || libraryDoctor.value ||
-    libraryOperation.value || categoryTypes.value.length || librarySpecialty.value || libraryStudyFilter.value,
+    libraryOperation.value || categoryTypes.value.length || libraryStudyFilter.value || librarySpecialty.value,
 ));
 export const libraryResults = computed(() => {
     const exact = libraryStudyFilter.value ? libraryStudyResult.value : undefined;
@@ -175,12 +175,12 @@ export const filteredStudies = computed(() => sortStudies(libraryResults.value.m
 export function resetLibraryFilters(): void {
     libraryQuery.value = '';
     libraryYear.value = '';
+    librarySpecialty.value = '';
     libraryPortal.value = '';
     libraryDoctor.value = '';
     libraryOperation.value = null;
     libraryStudyFilter.value = null;
     categoryTypes.value = [];
-    librarySpecialty.value = '';
     sortOrder.value = 'date-desc';
 }
 

@@ -216,8 +216,9 @@ export function useEditor({
                 setStatus('Buscamos fecha, tipos, profesional e institución en el informe.');
                 setStatusState('');
                 suggested.current = new Map();
-                // Focus the appropriate field (sync, before next paint)
-                formRef.current?.querySelector<HTMLInputElement>('[name=title]')?.focus();
+                const firstField = !current ? 'input[name=report]'
+                    : current.types.length ? '[name=title]' : '#study-types [role="combobox"]';
+                formRef.current?.querySelector<HTMLElement>(firstField)?.focus();
                 // Sync checkboxes
                 for (const input of formRef.current?.querySelectorAll<HTMLInputElement>('[name=types]') ?? []) {
                     input.checked = current?.types.includes(input.value) ?? false;

@@ -454,16 +454,6 @@ label:has(> input:is([type='checkbox'], [type='radio'])) {
     flex: none;
 }
 
-.type-badge {
-    padding: 4px 8px;
-    border-radius: var(--radius-sm);
-    font-size: .7rem;
-    font-weight: 550;
-    flex: none;
-    background: var(--color-surface-hover);
-    color: var(--color-text-secondary);
-}
-
 .record-link {
     display: inline-flex;
     align-items: center;
@@ -619,24 +609,6 @@ input::file-selector-button {
     display: flex;
     align-items: center;
     margin-top: 4px;
-}
-
-.study-types {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-width: 0;
-}
-
-.study-types legend {
-    padding: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--font-weight-semibold);
-}
-
-.study-types .hint {
-    margin: 3px 0 8px;
 }
 
 .type-options {

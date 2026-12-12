@@ -16,3 +16,14 @@ export async function navigateTo(page: Page, view: string): Promise<void> {
     await item.click();
     if (await menu.isVisible()) await expect(menu).toHaveAttribute('aria-expanded', 'false');
 }
+
+/** Open the filter disclosure only when the compact layout uses it. */
+export async function openLibraryFilters(page: Page): Promise<void> {
+    await expect(page.locator('.library-controls')).toBeVisible();
+    const toggle = page.getByRole('button', {name: 'Filtros', exact: true});
+    const filters = page.getByRole('search', {name: 'Filtrar estudios'});
+    await expect(toggle.or(filters).filter({visible: true}).first()).toBeVisible();
+    if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') {
+        await toggle.click();
+    }
+}

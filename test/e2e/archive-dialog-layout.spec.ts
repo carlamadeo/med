@@ -76,8 +76,9 @@ for (const multiple of [false, true]) {
         const rows = page.locator('.study-row');
         await expect(rows).toHaveCount(8);
         if (multiple) {
-            for (const checkbox of await rows.getByRole('checkbox').all()) await checkbox.check();
-            await page.getByRole('button', {name: 'Compartir seleccionados', exact: true}).click();
+            await page.getByRole('button', {name: 'Seleccionar estudios'}).click();
+            for (const study of await rows.getByRole('button', {name: /^Seleccionar /}).all()) await study.click();
+            await page.getByRole('button', {name: 'Compartir seleccionados (8)', exact: true}).click();
         } else {
             await rows.first().getByRole('button', {name: /^Compartir SeguimientoInterdisciplinario/}).click();
         }
@@ -133,8 +134,9 @@ test('mantiene el título y el pie al preparar ocho informes de Biblioteca', asy
     await page.goto('/#/cronologia');
     const rows = page.locator('.study-row');
     await expect(rows).toHaveCount(8);
-    for (const checkbox of await rows.getByRole('checkbox').all()) await checkbox.check();
-    const trigger = page.getByRole('button', {name: 'Compartir seleccionados', exact: true});
+    await page.getByRole('button', {name: 'Seleccionar estudios'}).click();
+    for (const study of await rows.getByRole('button', {name: /^Seleccionar /}).all()) await study.click();
+    const trigger = page.getByRole('button', {name: 'Compartir seleccionados (8)', exact: true});
     await trigger.click();
     const dialog = page.getByRole('dialog', {name: 'Compartir estudios'});
     const heading = dialog.getByRole('heading', {name: 'Compartir estudios'});

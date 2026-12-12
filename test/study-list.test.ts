@@ -101,12 +101,12 @@ it('renders studies in a table with correct columns', async () => {
     });
     const rows = [...root.querySelectorAll<HTMLTableRowElement>('tbody tr:not(.year-divider-row)')];
     expect([...root.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual([
-        'Estudio', 'Fecha', 'Profesional', 'Institución', 'Acciones',
+        'Estudio', 'Acciones',
     ]);
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain('Uno');
-    expect(rows[0]?.textContent).toContain('Dr. Test');
-    expect(rows[0]?.textContent).toContain('Hospital Test');
+    expect(rows[0]?.cells[0]?.textContent).toContain('Dr. Test');
+    expect(rows[0]?.cells[0]?.textContent).toContain('Hospital Test');
     expect(rows[1]?.textContent).toContain('Dos');
 });
 
@@ -251,7 +251,7 @@ it('opens details from the row and routes edit and delete through the existing h
     const onEdit = vi.fn();
     const onDelete = vi.fn();
     await act(() => render(h(StudyList, {onEdit, onDelete, studies: visibleStudies.value}), root));
-    await act(() => root.querySelector<HTMLInputElement>('tbody input')!.click());
+    await act(() => root.querySelector<HTMLElement>('tbody span.study-source')!.click());
     expect(root.querySelector('dialog[open]')).toBeNull();
     await act(() => root.querySelector('time')!.parentElement!.click());
     expect(root.querySelector('dialog[open]')?.textContent).toContain('Dra. Núñez');
@@ -265,29 +265,21 @@ it('opens details from the row and routes edit and delete through the existing h
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({id: 'one'}));
 });
 
-it('counts only informative badges when a study has more than two visible types', async () => {
+it.each([
+    ['Hemograma y perfil lipídico', ['Laboratorio'], '#i-flask'],
+    ['Mamografía y ecografía mamaria', ['Mamografía', 'Ecografía mamaria', 'Laboratorio', 'PAP'], '#i-image'],
+    ['Estudio sin clasificar', [], '#i-file'],
+] as const)('shows a type icon without type badges for %s', async (title, types, icon) => {
     setStudies([{
-        id: 'multi',
-        driveFileId: 'multi',
-        title: 'Mamografía y ecografía mamaria',
-        date: '2024-01-01',
-        types: ['Mamografía', 'Ecografía mamaria', 'Otro', 'Laboratorio', 'Radiografía', 'PAP'],
-        doctor: '',
-        portal: '',
-        viewer: '',
-        reportName: '',
-        hasPdf: false,
-        driveModifiedTime: '',
-        revision: '1',
+        id: 'study', driveFileId: 'study', title, date: '2024-01-01', types: [...types],
+        doctor: '', portal: '', viewer: '', reportName: '', hasPdf: false,
+        driveModifiedTime: '', revision: '1',
     }]);
     await act(() => render(h(StudyList, {
-        onEdit: () => {
-        }, onDelete: () => {
-        }, studies: visibleStudies.value
+        onEdit: vi.fn(), onDelete: vi.fn(), studies: visibleStudies.value,
     }), root));
-    const badges = [...root.querySelectorAll('.type-badge')];
-    expect(badges.map((badge) => badge.textContent)).toEqual(['Laboratorio', 'Radiografía', '+1']);
-    expect(badges[2]?.getAttribute('title')).toBe('PAP');
+    expect(root.querySelector('.library-study-icon use')?.getAttribute('href')).toBe(icon);
+    expect(root.querySelector('.study-row .type-badge')).toBeNull();
 });
 
 it('renders a year divider row between studies from different years when sorted by date', async () => {
@@ -437,16 +429,23 @@ it('allows selecting multiple shareable studies while keeping single-study share
         studies: visibleStudies.value,
     }), root));
 
-    const checkbox = (title: string) =>
-        root.querySelector<HTMLInputElement>(`input[aria-label="Seleccionar ${title}"]`)!;
+    const rowButton = (title: string) =>
+        root.querySelector<HTMLButtonElement>(`button[aria-label="Seleccionar ${title}"]`)!;
+    const modeButton = () => root.querySelector<HTMLButtonElement>('#toggle-study-selection')!;
 
     expect(root.querySelector('.library-selection-bar')).toBeNull();
-    expect(checkbox('Estudio PDF').disabled).toBe(false);
-    expect(checkbox('Estudio Visor').disabled).toBe(false);
-    expect(checkbox('Sin fuentes').disabled).toBe(false);
-    expect(checkbox('Pendiente').disabled).toBe(true);
+    await act(() => root.querySelector<HTMLButtonElement>('button[aria-label="Compartir Estudio PDF"]')!.click());
+    expect(onShare).toHaveBeenCalledWith(expect.objectContaining({id: 'one'}));
+    await act(() => modeButton().click());
+    expect(root.querySelector('.study-row input[type="checkbox"]')).toBeNull();
+    expect(rowButton('Estudio PDF').disabled).toBe(false);
+    expect(rowButton('Estudio Visor').disabled).toBe(false);
+    expect(rowButton('Sin fuentes').disabled).toBe(false);
+    expect(rowButton('Pendiente').disabled).toBe(true);
 
-    await act(() => checkbox('Estudio PDF').click());
+    await act(() => rowButton('Estudio PDF').closest('tr')!.querySelector('time')!.click());
+    expect(rowButton('Estudio PDF').getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('dialog[open]')).toBeNull();
     expect(root.querySelector('.library-selection-count')?.textContent).toContain('1 estudio seleccionado');
 
     const selectAll = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Seleccionar todos')!;
@@ -457,13 +456,10 @@ it('allows selecting multiple shareable studies while keeping single-study share
     expect(onShareMultiple).toHaveBeenCalledOnce();
     expect(onShareMultiple.mock.calls[0]![0].map((s: { id: string }) => s.id)).toEqual(['one', 'two']);
 
-    await act(() => root.querySelector<HTMLButtonElement>('button[aria-label="Compartir Estudio PDF"]')!.click());
-    expect(onShare).toHaveBeenCalledOnce();
-    expect(onShare.mock.calls[0]![0].id).toBe('one');
-
-    const clearSelection = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Limpiar selección')!;
-    await act(() => clearSelection.click());
+    await act(() => modeButton().click());
     expect(root.querySelector('.library-selection-bar')).toBeNull();
+    await act(() => modeButton().click());
+    expect(rowButton('Estudio PDF').getAttribute('aria-pressed')).toBe('false');
 });
 
 it('opens batch editing from a metadata-only selection and updates the selected study', async () => {
@@ -476,7 +472,8 @@ it('opens batch editing from a metadata-only selection and updates the selected 
     setStudies([study]);
     document.body.append(root);
     await act(() => render(h(StudyList, {onEdit: vi.fn(), onDelete: vi.fn(), studies: visibleStudies.value}), root));
-    await act(() => root.querySelector<HTMLInputElement>('input[aria-label="Seleccionar Estudio sin adjunto"]')!.click());
+    await act(() => root.querySelector<HTMLButtonElement>('#toggle-study-selection')!.click());
+    await act(() => root.querySelector<HTMLButtonElement>('button[aria-label="Seleccionar Estudio sin adjunto"]')!.click());
     const edit = [...root.querySelectorAll('button')].find(button => button.textContent === 'Editar seleccionados')!;
     await act(() => edit.click());
     const dialog = root.querySelector<HTMLDialogElement>('dialog[open]')!;

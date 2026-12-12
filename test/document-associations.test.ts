@@ -86,9 +86,11 @@ it('automatically rewrites legacy linked studies in Drive when the app mounts', 
 
     await mountPage();
     await vi.waitFor(() => expect(studiesReady.value).toBe(true));
-    await vi.waitFor(() => expect(fakeDriveFile('legacy-auto')?.version).toBe(2));
+    await vi.waitFor(() => {
+        expect(fakeDriveFile('legacy-auto')?.version).toBe(2);
+        expect(studies.value.find(item => item.id === 'legacy-auto')?.revision).toBe('2');
+    });
 
     expect(JSON.parse(fakeDriveFile('legacy-auto')!.description)).not.toHaveProperty('documentIds');
     expect(JSON.parse(fakeDriveFile('legacy-auto')!.content)).not.toHaveProperty('documentIds');
-    expect(studies.value.find(item => item.id === 'legacy-auto')?.revision).toBe('2');
 });

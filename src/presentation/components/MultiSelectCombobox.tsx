@@ -7,11 +7,15 @@ export interface MultiSelectComboboxProps {
     onChange: (value: string[]) => void;
     placeholder?: string;
     searchPlaceholder?: string;
+    searchLabel?: string;
+    searchMaxLength?: number;
     label?: string;
     ariaLabel?: string;
     optionCounts?: Record<string, number>;
     required?: boolean;
     allowCreate?: boolean;
+    singleSelection?: boolean;
+    disabled?: boolean;
     ariaDescribedBy?: string;
 }
 
@@ -21,11 +25,15 @@ export function MultiSelectCombobox({
                                         onChange,
                                         placeholder = 'Elegí tipos…',
                                         searchPlaceholder = 'Filtrar o escribir un tipo nuevo…',
+                                        searchLabel = 'Filtrar o agregar tipo de estudio',
+                                        searchMaxLength,
                                         label,
                                         ariaLabel,
                                         optionCounts,
                                         required = false,
                                         allowCreate = false,
+                                        singleSelection = false,
+                                        disabled = false,
                                         ariaDescribedBy,
                                     }: MultiSelectComboboxProps) {
     const [isOpen, setIsOpen] = useState(false);
@@ -58,21 +66,23 @@ export function MultiSelectCombobox({
     const toggleOption = useCallback((option: string) => {
         const newValue = value.includes(option)
             ? value.filter(v => v !== option)
-            : [...value, option];
+            : singleSelection ? [option] : [...value, option];
         onChange(newValue);
         closeDropdown();
         buttonRef.current?.focus();
-    }, [value, onChange, closeDropdown]);
+    }, [value, onChange, closeDropdown, singleSelection]);
 
     const createOption = useCallback((custom: string) => {
         if (!custom) return;
         if (!value.some(v => v.toLocaleLowerCase('es') === custom.toLocaleLowerCase('es'))) {
-            onChange([...value, custom]);
+            onChange(singleSelection ? [custom] : [...value, custom]);
         }
         closeDropdown();
-    }, [onChange, value, closeDropdown]);
+        buttonRef.current?.focus();
+    }, [onChange, value, closeDropdown, singleSelection]);
 
     const handleKeyDown = useCallback((event: KeyboardEvent) => {
+        if (disabled) return;
         switch (event.key) {
             case 'ArrowDown':
                 event.preventDefault();
@@ -111,7 +121,7 @@ export function MultiSelectCombobox({
                 }
                 break;
         }
-    }, [activeIndex, closeDropdown, filteredOptions, isOpen, onChange, search, toggleOption, value]);
+    }, [activeIndex, closeDropdown, disabled, filteredOptions, isOpen, onChange, search, toggleOption, value]);
 
     const removeTag = useCallback((option: string) => {
         onChange(value.filter(v => v !== option));
@@ -134,7 +144,6 @@ export function MultiSelectCombobox({
                 }
             } else if (canCreate) {
                 createOption(trimmedSearch);
-                buttonRef.current?.focus();
             }
         } else if (event.key === 'Escape') {
             event.preventDefault();
@@ -170,6 +179,10 @@ export function MultiSelectCombobox({
         }
     }, [isOpen]);
 
+    useEffect(() => {
+        if (disabled) closeDropdown();
+    }, [disabled, closeDropdown]);
+
     return (
         <div className="multi-select-combobox">
             {label && (
@@ -183,12 +196,13 @@ export function MultiSelectCombobox({
                  aria-controls={listId}
                  aria-autocomplete="list"
                  aria-required={required}
+                 aria-disabled={disabled || undefined}
                  aria-describedby={ariaDescribedBy}
                  aria-labelledby={label && !ariaLabel ? labelId : undefined}
                  aria-label={ariaLabel ?? (label ? undefined : 'Tipos de estudio')}
-                 onClick={() => setIsOpen(!isOpen)}
+                 onClick={() => { if (!disabled) setIsOpen(!isOpen); }}
                  onKeyDown={handleKeyDown}
-                 tabIndex={0}
+                 tabIndex={disabled ? -1 : 0}
                  ref={buttonRef}
                  id={id}>
                 <div className="combobox-tags">
@@ -197,6 +211,7 @@ export function MultiSelectCombobox({
                             {opt}
                             <button type="button"
                                     className="combobox-tag-remove"
+                                    disabled={disabled}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         removeTag(opt);
@@ -213,19 +228,21 @@ export function MultiSelectCombobox({
                     <use href="#i-chevron-down"/>
                 </svg>
             </div>
-            {isOpen && (
-                <ul className="combobox-dropdown" role="listbox" id={listId} ref={listRef}>
+            {isOpen && !disabled && (
+                <ul className="combobox-dropdown" role="listbox" id={listId} ref={listRef}
+                    aria-multiselectable={!singleSelection || undefined}>
                     <li className="combobox-search-wrapper">
                         <input type="text"
                                className="combobox-search"
                                placeholder={searchPlaceholder}
+                               maxLength={searchMaxLength}
                                value={search}
                                onInput={handleInputChange}
                                onKeyDown={handleSearchKeyDown}
                                onClick={(e) => e.stopPropagation()}
                                ref={inputRef}
                                autoComplete="off"
-                               aria-label="Filtrar o agregar tipo de estudio"/>
+                               aria-label={searchLabel}/>
                     </li>
                     {filteredOptions.length === 0 && !canCreate ? (
                         <li className="combobox-empty" role="option" aria-disabled="true">
@@ -237,7 +254,7 @@ export function MultiSelectCombobox({
                                 <li key={opt}
                                     role="option"
                                     aria-selected={value.includes(opt)}
-                                    aria-checked={value.includes(opt)}
+                                    aria-checked={singleSelection ? undefined : value.includes(opt)}
                                     className={`combobox-option ${value.includes(opt) ? 'selected' : ''} ${index === activeIndex ? 'active' : ''}`}
                                     onClick={() => toggleOption(opt)}
                                     onMouseEnter={() => setActiveIndex(index)}>

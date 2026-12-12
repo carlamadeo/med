@@ -229,7 +229,7 @@ export function Appointments({onLoadOrderResult, onRetryDirectories}: Appointmen
                 </div>
                 <div className="appointment-actions">
                     {status === 'overdue' && !item.syncStatus && (
-                        <button type="button" className="button secondary button-sm appointment-register-btn"
+                        <button type="button" className="button ghost button-sm appointment-register-btn"
                                 onClick={() => setEditingConsultation(item)}>
                             Registrar consulta
                         </button>

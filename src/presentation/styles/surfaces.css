@@ -107,12 +107,12 @@
     max-inline-size: var(--record-card-reading-width);
 }
 
-/* Mismas columnas en Próximos e Historial: auto-fill conserva el ancho de pista aunque haya una sola card. */
-.record-card-grid.appointment-list {
+/* Las secciones de Turnos conservan el ancho de pista aunque haya una sola ficha. */
+.record-card-grid:is(.appointment-list, .event-list) {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--record-card-min-width)), 1fr));
 }
 
-.record-card-grid.appointment-list > :only-child {
+.record-card-grid:is(.appointment-list, .event-list) > :only-child {
     max-inline-size: none;
 }
 
@@ -147,10 +147,20 @@
     opacity: 1;
 }
 
-.row-actions .icon-button, .event-actions .button, .episode-actions .button,
-.portal-card-actions .button, .appointment-actions .button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
+.row-actions .icon-button, .episode-actions .button {
+    min-width: var(--control-touch-size);
+    min-height: var(--control-touch-size);
+}
+
+:is(.portal-card-actions, .event-actions, .appointment-actions) .button {
+    min-height: 2.25rem;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+    :is(.portal-card-actions, .event-actions, .appointment-actions) .button {
+        min-width: var(--control-touch-size);
+        min-height: var(--control-touch-size);
+    }
 }
 
 dialog:modal {
