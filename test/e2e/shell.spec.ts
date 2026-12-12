@@ -438,6 +438,41 @@ test('permite desplazarse solo de arriba abajo al agendar un turno en móvil', a
     await expect(save).toBeInViewport({ratio: 1});
 });
 
+test('mantiene los campos y el guardado de la ficha médica dentro del ancho móvil', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/?sin-sesion');
+    await page.locator('#enter-demo').click();
+    await navigateTo(page, 'perfil');
+
+    const form = page.locator('.health-profile-form');
+    const birthDate = form.locator('input[name="birthDate"]');
+    const fullName = form.getByLabel('Nombre completo');
+    const save = form.getByRole('button', {name: 'Guardar ficha médica'});
+    await form.getByRole('button', {name: '+ Medicamento'}).click();
+    await form.getByRole('button', {name: '+ Control preventivo'}).click();
+    await birthDate.fill('1988-08-15');
+
+    for (const width of [320, 390, 402]) {
+        await page.setViewportSize({width, height: 844});
+        const dateBox = (await birthDate.boundingBox())!;
+        const nameBox = (await fullName.boundingBox())!;
+        expect.soft(dateBox.x).toBeCloseTo(nameBox.x, 0);
+        expect.soft(dateBox.width).toBeCloseTo(nameBox.width, 0);
+        expect.soft(dateBox.height).toBeCloseTo(nameBox.height, 0);
+        await expect(fullName).toHaveCSS('font-size', '16px');
+        await expect(birthDate).toHaveCSS('font-size', '16px');
+        const overflowing = await form.evaluate(element =>
+            [element, ...element.querySelectorAll('fieldset, .health-profile-grid, .medication-row, .preventive-row')]
+                .filter(box => box.scrollWidth > box.clientWidth + 1)
+                .map(box => box.className || box.querySelector('legend')?.textContent)
+        );
+        expect.soft(overflowing).toEqual([]);
+        expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        await save.scrollIntoViewIfNeeded();
+        await expect(save).toBeInViewport({ratio: 1});
+    }
+});
+
 test('muestra todas las categorías de recuperación y fechas con el mismo formato', async ({page}) => {
     const deletedAt = new Date(Date.now() - 86400000);
     let profile = {

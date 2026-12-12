@@ -77,6 +77,17 @@
     min-width: 0;
 }
 
+.health-profile-form input[type='date'] {
+    width: auto;
+    max-inline-size: 100%;
+    block-size: var(--control-touch-size);
+    justify-self: stretch;
+}
+
+.health-profile-form input[type='date']::-webkit-date-and-time-value {
+    text-align: start;
+}
+
 .health-profile-message {
     color: var(--color-success);
     font-size: var(--text-sm);
