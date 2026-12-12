@@ -269,64 +269,6 @@ export function EditorDialog({
                             </button>
                         </div>
 
-                        <div className="form-section">
-                            <h3 className="form-section-title">Datos del estudio</h3>
-                            <div className="two form-grid-2">
-                                <label>
-                                    Nombre del estudio
-                                    <input
-                                        id="editor-title-field"
-                                        name="title"
-                                        value={title}
-                                        onInput={(e: Event) => {
-                                            setTitle((e.currentTarget as HTMLInputElement).value);
-                                        }}
-                                        maxLength={160}
-                                        placeholder="Ej. Ecografía abdominal"
-                                        required
-                                    />
-                                </label>
-                                <label>
-                                    Fecha del estudio
-                                    <input
-                                        id="editor-date-field"
-                                        name="date"
-                                        type="date"
-                                        value={date}
-                                        onInput={(e: Event) => {
-                                            setDate((e.currentTarget as HTMLInputElement).value);
-                                        }}
-                                        min="1900-01-01"
-                                        max={todayLocal()}
-                                        required
-                                    />
-                                </label>
-                            </div>
-                            <fieldset id="study-types" className="study-types" aria-describedby="types-hint">
-                                <legend>Tipos de estudio</legend>
-                                <p className="hint" id="types-hint">Elegí uno o varios para clasificar y filtrar en tu
-                                    archivo.</p>
-                                <MultiSelectCombobox
-                                    options={studyTypeNames(availableTypes, studies.value)}
-                                    value={types}
-                                    onChange={next => { changed.current = true; setTypes(next); }}
-                                    placeholder="Elegí o agregá tipos…"
-                                    required
-                                    allowCreate
-                                    ariaDescribedBy="types-hint"
-                                />
-                            </fieldset>
-                            <AutocompleteTextField
-                                name="specialty"
-                                label="Especialidad"
-                                value={specialty}
-                                onChange={setSpecialty}
-                                options={availableSpecialties}
-                                placeholder="Elegí o escribí una especialidad"
-                                listId="study-specialty-options"
-                            />
-                        </div>
-
                         <div
                             className={`attachments report-upload dropzone ${isDragging ? 'is-dragover' : ''}`}
                             onDragOver={(e) => {
@@ -517,6 +459,69 @@ export function EditorDialog({
                                     </label>
                                 </div>
                             )}
+                        </div>
+
+                        <div className="form-section">
+                            <h3 className="form-section-title">Datos del estudio</h3>
+                            <div className="two form-grid-2 study-fields-grid">
+                                <div id="study-types">
+                                    <MultiSelectCombobox
+                                        label="Tipos de estudio"
+                                        options={studyTypeNames(availableTypes, studies.value)}
+                                        value={types}
+                                        onChange={next => { changed.current = true; setTypes(next); }}
+                                        placeholder="Elegí o agregá tipos…"
+                                        disabled={busy || operationBusy}
+                                        required
+                                        allowCreate
+                                    />
+                                </div>
+                                <MultiSelectCombobox
+                                    label="Especialidad"
+                                    ariaLabel="Especialidad"
+                                    options={availableSpecialties}
+                                    value={specialty ? [specialty] : []}
+                                    onChange={([value]) => { changed.current = true; setSpecialty(value ?? ''); }}
+                                    placeholder="Elegí o agregá…"
+                                    searchPlaceholder="Filtrar o escribir una especialidad nueva…"
+                                    searchLabel="Filtrar o agregar especialidad"
+                                    searchMaxLength={120}
+                                    disabled={busy || operationBusy}
+                                    singleSelection
+                                    allowCreate
+                                />
+                            </div>
+                            <div className="two form-grid-2 study-fields-grid">
+                                <label>
+                                    Nombre del estudio
+                                    <input
+                                        id="editor-title-field"
+                                        name="title"
+                                        value={title}
+                                        onInput={(e: Event) => {
+                                            setTitle((e.currentTarget as HTMLInputElement).value);
+                                        }}
+                                        maxLength={160}
+                                        placeholder="Ej. Ecografía abdominal"
+                                        required
+                                    />
+                                </label>
+                                <label>
+                                    Fecha del estudio
+                                    <input
+                                        id="editor-date-field"
+                                        name="date"
+                                        type="date"
+                                        value={date}
+                                        onInput={(e: Event) => {
+                                            setDate((e.currentTarget as HTMLInputElement).value);
+                                        }}
+                                        min="1900-01-01"
+                                        max={todayLocal()}
+                                        required
+                                    />
+                                </label>
+                            </div>
                         </div>
 
                         <div className="form-section">

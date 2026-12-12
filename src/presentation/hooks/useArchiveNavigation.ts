@@ -35,9 +35,10 @@ function buildHash(target: ViewMode): string {
 
 function privateFilters() {
     return {
-        types: categoryTypes.value, specialty: librarySpecialty.value, query: libraryQuery.value,
+        types: categoryTypes.value, query: libraryQuery.value,
         portal: libraryPortal.value, doctor: libraryDoctor.value, operation: libraryOperation.value,
         study: libraryStudyFilter.value,
+        specialty: librarySpecialty.value,
     };
 }
 
@@ -66,10 +67,10 @@ export function useArchiveNavigation(active: boolean, initialView: ViewMode) {
                 libraryYear.value = inLibrary(target) && /^\d{4}$/.test(year) ? year : '';
                 sortOrder.value = inLibrary(target) && Object.hasOwn(sortOrders, order) ? order as StudySortOrder : 'date-desc';
                 categoryTypes.value = local?.types ?? [];
-                librarySpecialty.value = local?.specialty ?? '';
                 libraryQuery.value = local?.query ?? '';
                 libraryPortal.value = local?.portal ?? '';
                 libraryDoctor.value = local?.doctor ?? '';
+                librarySpecialty.value = local?.specialty ?? '';
                 libraryOperation.value = local?.operation ?? null;
                 libraryStudyFilter.value = local?.study ?? null;
             });

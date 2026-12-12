@@ -31,13 +31,23 @@ it('submits a new study with its selected type and specialty', async () => {
     option.click();
     await act(async () => {
     });
-    const specialty = form.elements.namedItem('specialty') as HTMLInputElement;
-    expect(specialty).toBeInstanceOf(HTMLInputElement);
-    await act(() => specialty.focus());
-    const specialtyOption = [...root.querySelectorAll<HTMLButtonElement>('#study-specialty-options button')]
-        .find(button => button.textContent === 'Endocrinología');
+    const specialty = form.querySelector<HTMLElement>('[role="combobox"][aria-label="Especialidad"]')!;
+    expect(specialty).not.toBeNull();
+    expect(specialty.querySelector('.combobox-chevron')).not.toBeNull();
+    await act(() => specialty.click());
+    const specialtyOption = [...root.querySelectorAll<HTMLLIElement>('[role="option"]')]
+        .find(option => option.textContent === 'Endocrinología');
     expect(specialtyOption).toBeDefined();
     await act(() => specialtyOption!.click());
+    await act(() => specialty.click());
+    const search = root.querySelector<HTMLInputElement>('input[aria-label="Filtrar o agregar especialidad"]')!;
+    await act(() => {
+        search.value = 'Medicina del sueño';
+        search.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await act(() => root.querySelector<HTMLElement>('.combobox-create')!.click());
+    expect(specialty.textContent).toContain('Medicina del sueño');
+    expect(specialty.textContent).not.toContain('Endocrinología');
     await act(() => {
         form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
@@ -45,7 +55,7 @@ it('submits a new study with its selected type and specialty', async () => {
         title: 'Estudio',
         date: '2024-01-01',
         types: ['Otro'],
-        specialty: 'Endocrinología'
+        specialty: 'Medicina del sueño'
     }));
     render(null, root);
     root.remove();
@@ -292,7 +302,7 @@ it('suggests previously saved doctors and closes the dropdown on selection', asy
     root.remove();
 });
 
-it('allows creating and selecting a custom study type', async () => {
+it('places the type before the title it fills, including for a custom type', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const root = document.createElement('div');
     document.body.append(root);
@@ -307,6 +317,11 @@ it('allows creating and selecting a custom study type', async () => {
     });
 
     const trigger = root.querySelector<HTMLElement>('#study-types [role="combobox"]')!;
+    const title = root.querySelector<HTMLInputElement>('input[name="title"]')!;
+    expect(trigger.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const attachment = root.querySelector<HTMLInputElement>('input[name="report"]')!;
+    expect(attachment.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(attachment);
     await act(() => trigger.click());
 
     const searchInput = root.querySelector<HTMLInputElement>('.combobox-search')!;
@@ -325,6 +340,7 @@ it('allows creating and selecting a custom study type', async () => {
     expect(root.querySelector('.combobox-dropdown')).toBeNull();
     const tags = [...root.querySelectorAll('.combobox-tag')].map((tag) => tag.textContent?.trim());
     expect(tags).toContain('Polisomnografía');
+    expect(title.value).toBe('Polisomnografía');
 
     setEditorOpen(false);
     render(null, root);

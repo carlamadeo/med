@@ -1,9 +1,10 @@
+import type {ComponentChildren} from 'preact';
+import {useState} from 'preact/hooks';
 import {
     filteredStudies,
     loading,
     error,
     view,
-    categoryTypes,
     libraryQuery,
     libraryPortal,
     libraryDoctor,
@@ -73,6 +74,7 @@ export function StudyListContainer({
                                        onRetryDirectories,
                                        pendingChangesCount
                                    }: StudyListContainerProps) {
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const studiesList = filteredStudies.value;
     const hasFilters = libraryHasFilters.value || sortOrder.value !== 'date-desc';
     const isLoading = loading.value;
@@ -85,8 +87,65 @@ export function StudyListContainer({
             const firstFilter = document.querySelector<HTMLElement>(
                 '#categories [role="combobox"], .library-classification-filters select:not(:disabled)',
             );
-            (firstFilter ?? document.getElementById('library-title'))?.focus();
+            (firstFilter?.getClientRects().length ? firstFilter :
+                document.querySelector<HTMLInputElement>('.library-search-field input'))?.focus();
         });
+    }
+
+    function renderControls(selectionButton?: ComponentChildren) {
+        return (
+            <>
+                <div className="section-head library-search-head">
+                    <div className="section-title">
+                        <h2 id="library-title" tabIndex={-1}>Estudios guardados</h2>
+                        <span id="count" className="count" aria-live="polite" aria-atomic="true">
+                            {studiesList.length}<span className="sr-only"> estudios</span>
+                        </span>
+                    </div>
+                    {selectionButton}
+                </div>
+                <div className="library-controls">
+                    <div className="library-filters-row" data-expanded={filtersOpen}>
+                        <label className="library-search-field">
+                            <span className="sr-only">Buscar estudios</span>
+                            <input type="search" value={libraryQuery.value}
+                                   placeholder="Buscar estudios"
+                                   onInput={event => libraryQuery.value = event.currentTarget.value}/>
+                        </label>
+                        <button type="button" className="button secondary button-sm library-toggle-filters"
+                                aria-expanded={filtersOpen} aria-controls="library-filter-fields"
+                                onClick={() => setFiltersOpen(open => !open)}>
+                            Filtros
+                            <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                        </button>
+                        <LibraryTabs availableTypes={availableTypes}/>
+                        {hasFilters && studiesList.length > 0 && !isLoading && !loadError && (
+                            <button type="button" className="button quiet button-sm library-clear-filters"
+                                    onClick={clearAllFilters}>Limpiar filtros</button>
+                        )}
+                    </div>
+                </div>
+                {libraryStudyFilter.value && <p className="active-filter-pill">
+                    Resultado: {libraryStudyResult.value?.title ?? 'Estudio no disponible'}
+                    <button type="button" className="button quiet button-sm" aria-label="Quitar filtro de resultado"
+                            onClick={() => {
+                                libraryStudyFilter.value = null;
+                                requestAnimationFrame(() => document.getElementById('library-title')?.focus());
+                            }}>Quitar filtro</button>
+                </p>}
+                {libraryPortal.value && <p className="active-filter-pill">Institución: {libraryPortal.value}
+                    <button type="button" className="button quiet button-sm"
+                            onClick={() => libraryPortal.value = ''}>Quitar filtro
+                    </button>
+                </p>}
+                {libraryOperation.value &&
+                    <p className="active-filter-pill">Operación: {libraryOperation.value.name}
+                        <button type="button" className="button quiet button-sm"
+                                onClick={() => libraryOperation.value = null}>Quitar filtro
+                        </button>
+                    </p>}
+            </>
+        );
     }
 
     return (
@@ -126,54 +185,7 @@ export function StudyListContainer({
             )}
             {(view.value === 'cronologia' || view.value === 'categoria') && (
                 <>
-                    <div className="section-head library-search-head">
-                        <div className="section-title">
-                            <h2 id="library-title" tabIndex={-1}>Estudios guardados</h2>
-                            <span id="count" className="count" aria-live="polite" aria-atomic="true">
-                                {studiesList.length}<span className="sr-only"> estudios</span>
-                            </span>
-                        </div>
-                        {hasFilters && studiesList.length > 0 && !isLoading && !loadError && (
-                            <button
-                                type="button"
-                                className="button secondary button-sm library-clear-filters"
-                                onClick={clearAllFilters}
-                            >
-                                Limpiar filtros
-                            </button>
-                        )}
-                    </div>
-                    <label className="library-search-field">
-                        <span>Buscar estudios</span>
-                        <input type="search" value={libraryQuery.value}
-                               placeholder="Nombre, fecha, profesional o institución"
-                               onInput={event => libraryQuery.value = event.currentTarget.value}/>
-                    </label>
-                    <LibraryTabs availableTypes={availableTypes}/>
-                    {libraryStudyFilter.value && <p className="active-filter-pill">
-                        Resultado: {libraryStudyResult.value?.title ?? 'Estudio no disponible'}
-                        <button type="button" className="button quiet button-sm" aria-label="Quitar filtro de resultado"
-                                onClick={() => {
-                                    libraryStudyFilter.value = null;
-                                    requestAnimationFrame(() => document.getElementById('library-title')?.focus());
-                                }}>Quitar filtro</button>
-                    </p>}
-                    {libraryPortal.value && <p className="active-filter-pill">Institución: {libraryPortal.value}
-                        <button type="button" className="button quiet button-sm"
-                                onClick={() => libraryPortal.value = ''}>Quitar filtro
-                        </button>
-                    </p>}
-                    {libraryOperation.value &&
-                        <p className="active-filter-pill">Operación: {libraryOperation.value.name}
-                            <button type="button" className="button quiet button-sm"
-                                    onClick={() => libraryOperation.value = null}>Quitar filtro
-                            </button>
-                        </p>}
-                    {categoryTypes.value.length === 1 && !isLoading && !loadError && (
-                        <p className="related-heading">Estudios
-                            de {categoryTypes.value[0]} · {studiesList.length} {studiesList.length === 1 ? 'estudio' : 'estudios'},
-                            ordenados por fecha</p>
-                    )}
+                    {(isLoading || loadError || (!studiesList.length && !hasFilters)) && renderControls()}
 
                     {isLoading ? (
                         <>
@@ -210,22 +222,7 @@ export function StudyListContainer({
                                 Reintentar
                             </button>
                         </div>
-                    ) : studiesList.length === 0 && hasFilters ? (
-                        <EmptyState
-                            variant="no-results"
-                            title="No hay resultados"
-                            description="Probá cambiando o limpiando los filtros."
-                            action={
-                                <button
-                                    className="button secondary"
-                                    type="button"
-                                    onClick={clearAllFilters}
-                                >
-                                    Limpiar filtros
-                                </button>
-                            }
-                        />
-                    ) : studiesList.length === 0 ? (
+                    ) : studiesList.length === 0 && !hasFilters ? (
                         <EmptyState
                             variant="no-studies"
                             title={pendingChangesCount > 0 ? 'Tu estudio está pendiente' : 'Tu archivo empieza acá'}
@@ -256,9 +253,25 @@ export function StudyListContainer({
                             onShareMultiple={onShareMultiple}
                             onPrint={onPrint}
                             sortOrder={sortOrder.value}
-                            onSortChange={order => sortOrder.value = order}
+                            renderControls={renderControls}
                             studies={studiesList}
                             pageSize={pageSize}
+                            emptyState={hasFilters && (
+                                <EmptyState
+                                    variant="no-results"
+                                    title="No hay resultados"
+                                    description="Probá cambiando o limpiando los filtros."
+                                    action={
+                                        <button
+                                            className="button secondary"
+                                            type="button"
+                                            onClick={clearAllFilters}
+                                        >
+                                            Limpiar filtros
+                                        </button>
+                                    }
+                                />
+                            )}
                         />
                     )}
                 </>

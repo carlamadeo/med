@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {navigateTo} from './nav';
+import {navigateTo, openLibraryFilters} from './nav';
 import {pdf} from './pdf-fixture';
 import axe from 'axe-core';
 
@@ -137,7 +137,7 @@ test('abre en Resumen y navega por las secciones', async ({page}) => {
     await expect(page.locator('#nav-eventos')).toHaveCount(0);
 });
 
-test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesibles', async ({page}) => {
+test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesibles', async ({page, hasTouch}) => {
     const entries = {
         'portal-v1': {name: 'Hospital Italiano', displayName: 'Hospital Italiano', url: 'https://example.com'},
         'medico-v1': {name: 'Dra. Pérez', specialty: 'Endocrinología'},
@@ -188,7 +188,14 @@ test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesib
         await navigateTo(page, scenario.view);
         const card = page.locator(scenario.selector).filter({has: page.getByRole('heading', {name: scenario.name})});
 
-        await card.getByRole('button', {name: 'Editar'}).click();
+        const editButton = card.getByRole('button', {name: 'Editar'});
+        if (scenario.view !== 'operaciones') {
+            const narrow = await page.evaluate(() => innerWidth <= 720);
+            await expect(editButton).toHaveCSS('height', hasTouch || narrow ? '44px' : '36px');
+            const footer = card.locator('.portal-card-actions');
+            await expect(footer).toHaveCSS('padding-top', '6px');
+        }
+        await editButton.click();
         const edit = page.getByRole('dialog', {name: scenario.edit});
         await expect(edit).toBeVisible();
         await edit.getByRole('button', {name: 'Cancelar'}).click();
@@ -200,6 +207,7 @@ test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesib
         await card.click({position: {x: 8, y: 8}});
         if (scenario.view === 'medicos') {
             await expect(page.locator('.active-filter-pill')).toHaveCount(0);
+            await openLibraryFilters(page);
             await expect(page.getByRole('combobox', {name: 'Filtrar por profesional'})).toHaveValue(scenario.name);
             await expect(page.getByRole('button', {name: 'Limpiar filtros'})).toBeVisible();
         } else {
@@ -381,6 +389,7 @@ test('permite usar acciones rápidas, estudios recientes y búsqueda global desd
     await page.keyboard.press('Escape');
 
     await navigateTo(page, 'cronologia');
+    await openLibraryFilters(page);
     await page.getByRole('combobox', {name: 'Filtrar por profesional'}).selectOption('Dr. Gómez');
     await expect(page.locator('.library-table .study-title')).toHaveText(['Resonancia de rodilla']);
     await page.getByRole('button', {name: 'Limpiar filtros'}).click();
@@ -529,24 +538,29 @@ test('muestra los nombres completos en la barra superior compacta', async ({page
     }
 });
 
-test('muestra y permite usar los controles de ordenamiento en Biblioteca compacta', async ({page, browserName}) => {
+test('agrupa la selección con el título y la búsqueda con los filtros', async ({page}) => {
     await page.setViewportSize({width: 320, height: 700});
-    await page.goto('/');
-    await expect(page.locator('#resumen')).toBeVisible();
-    await navigateTo(page, 'cronologia');
-    const header = page.locator('.library-table thead');
-    const sort = header.getByRole('button', {name: 'Estudio'});
-    await expect(header).toHaveCSS('clip-path', 'none');
-    await expect(sort).toBeInViewport({ratio: 1});
-    const dateSort = header.getByRole('button', {name: 'Fecha'});
-    expect((await dateSort.boundingBox())?.y).toBe((await sort.boundingBox())?.y);
-    if (browserName === 'chromium') {
-        await page.getByRole('combobox', {name: 'Filtrar por institución'}).focus();
-        await page.keyboard.press('Tab');
-        await expect(sort).toBeFocused();
-    }
-    await sort.click();
-    await expect(header.getByRole('columnheader', {name: 'Estudio'})).toHaveAttribute('aria-sort', 'ascending');
+    await page.goto('/#/cronologia');
+    const search = page.getByRole('searchbox', {name: 'Buscar estudios'});
+    const select = page.getByRole('button', {name: 'Seleccionar estudios'});
+    const toggle = page.getByRole('button', {name: 'Filtros', exact: true});
+    const filters = page.getByRole('search', {name: 'Filtrar estudios'});
+    await expect(search).toBeVisible();
+    await expect(select).toBeVisible();
+    await expect(toggle).toBeVisible();
+    await expect(filters).toBeHidden();
+    const searchBox = (await search.boundingBox())!;
+    const selectionBox = (await select.boundingBox())!;
+    const toggleBox = (await toggle.boundingBox())!;
+    const headingBox = (await page.getByRole('heading', {name: 'Estudios guardados'}).boundingBox())!;
+    expect(selectionBox.y).toBeLessThan(headingBox.y + headingBox.height);
+    expect(headingBox.x + headingBox.width).toBeLessThan(selectionBox.x);
+    expect(selectionBox.y + selectionBox.height).toBeLessThanOrEqual(searchBox.y);
+    expect(toggleBox.y).toBe(searchBox.y);
+    await toggle.click();
+    await expect(filters).toBeVisible();
+    await expect(filters.getByRole('combobox')).toHaveCount(4);
+    await expect(page.getByRole('combobox', {name: 'Ordenar por'})).toHaveCount(0);
 });
 
 test('mantiene a la vista las acciones de operación y exportación en móvil', async ({page}) => {
@@ -716,33 +730,26 @@ test('busca en la Biblioteca móvil y muestra la fecha y las acciones de acceso'
     await expect(table.getByText('Dr. Gómez', {exact: false})).toBeVisible();
     expect(await table.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
+    await openLibraryFilters(page);
     await library.getByRole('combobox', {name: 'Filtrar por tipo de estudio'}).click();
     await library.getByRole('option', {name: /^Mamografía\b/}).click();
     await library.getByRole('combobox', {name: 'Filtrar por tipo de estudio'}).click();
     await library.getByRole('option', {name: /^Resonancia\b/}).click();
-    const institution = library.getByRole('combobox', {name: 'Filtrar por institución'});
-    await institution.selectOption('Clínica Santa María');
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText('Resonancia de rodilla');
+    const specialty = library.getByRole('combobox', {name: 'Filtrar por especialidad'});
+    await specialty.selectOption('Endocrinología');
+    await expect(rows).toHaveCount(2);
+    await expect(specialty.locator('option')).toHaveCount(2);
+    await expect(rows.last()).toContainText('Resonancia de rodilla');
     const clearButton = library.getByRole('button', {name: 'Limpiar filtros'});
     await expect(clearButton).toBeVisible();
     await clearButton.click();
-    await expect(institution).toHaveValue('');
+    await expect(specialty).toHaveValue('');
     await expect(rows).toHaveCount(3);
 
-    const specialty = library.getByRole('combobox', {name: 'Filtrar por especialidad'});
-    await expect(specialty).toBeVisible();
-    await specialty.selectOption({label: 'Endocrinología'});
-    await expect(rows).toHaveCount(2);
-    await expect(specialty.locator('option')).toHaveCount(2);
-    await expect(rows.first()).toContainText('Mamografía bilateral');
-    await expect(rows.first()).toContainText('Endocrinología');
-    await expect(rows.last()).toContainText('Resonancia de rodilla');
-    await library.getByRole('combobox', {name: 'Filtrar por tipo de estudio'}).click();
-    await library.getByRole('option', {name: /^Laboratorio\b/}).click();
+    await expect(library.getByRole('combobox', {name: 'Filtrar por institución'})).toHaveCount(0);
+    await library.getByRole('searchbox', {name: 'Buscar estudios'}).fill('sin coincidencias');
     await expect(library.getByText('No hay resultados')).toBeVisible();
     await library.getByRole('button', {name: 'Limpiar filtros'}).click();
-    await expect(specialty).toHaveValue('');
     await expect(rows).toHaveCount(3);
 });
 
@@ -874,7 +881,7 @@ test('revisa estudios relacionados con teclado y conserva el tema', async ({page
     const editor = page.getByRole('dialog', {name: 'Editar estudio'});
     await expect(editor).toBeVisible();
     await expect(editor.locator('#current-report-name')).toHaveText('2026-11-12 Mamografía bilateral.pdf');
-    await expect(editor.getByRole('textbox', {name: /Especialidad/})).toHaveValue('Endocrinología');
+    await expect(editor.getByRole('combobox', {name: 'Especialidad'})).toContainText('Endocrinología');
     await expect(editor.getByRole('region', {name: 'Estudios relacionados'})).toContainText('Resonancia de rodilla');
     await expect(editor.getByText('Otros estudios de Mamografía')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -920,8 +927,11 @@ test('muestra todos los iconos del estudio en un ancho de 320 píxeles', async (
         expect(box.x + box.width).toBeLessThanOrEqual(320);
     }
     await expect(row.getByText('Más acciones', {exact: true})).toHaveCount(0);
-    await row.getByRole('checkbox').check();
+    await page.getByRole('button', {name: 'Seleccionar estudios'}).click();
+    await row.locator('time').click();
+    await expect(row.getByRole('button', {name: 'Seleccionar Mamografía bilateral'})).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('dialog', {name: 'Mamografía bilateral'})).toBeHidden();
+    await page.getByRole('button', {name: 'Cancelar selección'}).click();
     await row.locator('time').click();
     await page.getByRole('dialog', {name: 'Mamografía bilateral'}).getByRole('button', {name: 'Eliminar'}).click();
     const confirm = page.getByRole('dialog', {name: 'Eliminar estudio'});
@@ -1324,7 +1334,7 @@ test('permite buscar y abrir estudios con teclado en móvil', async ({page, brow
     await expect(librarySearch).toHaveValue('2026');
     await librarySearch.focus();
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
-    await expect(page.getByRole('combobox', {name: 'Filtrar por tipo de estudio'})).toBeFocused();
+    await expect(page.getByRole('button', {name: 'Filtros', exact: true})).toBeFocused();
 });
 
 for (const scheme of ['light', 'dark'] as const) test(`comprueba contraste en las vistas móviles actualizadas (${scheme})`, async ({page}) => {
@@ -1358,15 +1368,28 @@ for (const scheme of ['light', 'dark'] as const) test(`comprueba contraste en la
     await checkContrast();
 });
 
-test('presenta los datos obligatorios al abrir el editor en móvil', async ({page}) => {
+test('presenta el archivo primero y alinea los campos de estudio en dos filas cuando hay espacio', async ({page}) => {
     await page.setViewportSize({width: 320, height: 700});
     await page.goto('/');
     await navigateTo(page, 'cronologia');
     await page.getByRole('button', {name: 'Nuevo estudio'}).click();
     const editor = page.getByRole('dialog', {name: 'Agregar estudio'});
-    await expect(editor.getByRole('textbox', {name: 'Nombre del estudio'})).toBeInViewport();
-    await expect(editor.getByRole('textbox', {name: 'Fecha del estudio'})).toBeInViewport();
-    await expect(editor.getByRole('combobox', {name: 'Tipos de estudio'})).toBeInViewport();
+    const attachment = editor.getByText('Seleccionar archivo', {exact: true});
+    const type = editor.getByRole('combobox', {name: 'Tipos de estudio'});
+    const specialty = editor.getByRole('combobox', {name: 'Especialidad'});
+    const name = editor.getByRole('textbox', {name: 'Nombre del estudio'});
+    const date = editor.getByRole('textbox', {name: 'Fecha del estudio'});
+    await expect(attachment).toBeInViewport();
+    expect((await attachment.boundingBox())!.y).toBeLessThan((await type.boundingBox())!.y);
+    expect((await type.boundingBox())!.y).toBeLessThan((await name.boundingBox())!.y);
+    await page.setViewportSize({width: 1100, height: 900});
+    const [typeBox, specialtyBox, nameBox, dateBox] = await Promise.all(
+        [type, specialty, name, date].map(field => field.boundingBox())
+    );
+    expect(typeBox!.y).toBe(specialtyBox!.y);
+    expect(typeBox!.width).toBeGreaterThan(specialtyBox!.width);
+    expect(typeBox!.width).toBeCloseTo(nameBox!.width, 0);
+    expect(specialtyBox!.width).toBeCloseTo(dateBox!.width, 0);
     const copies = editor.locator('details').filter({hasText: 'Copias impresas'});
     await expect(copies).not.toHaveAttribute('open', '');
     await copies.locator('summary').click();
@@ -1726,13 +1749,13 @@ test('elige y guarda una especialidad al editar un estudio anterior', async ({pa
     await edit();
 
     const editor = page.getByRole('dialog', {name: 'Editar estudio'});
-    const specialty = editor.getByRole('textbox', {name: /Especialidad/});
-    await expect(specialty).toHaveValue('');
+    const specialty = editor.getByRole('combobox', {name: 'Especialidad'});
+    await expect(specialty).toContainText('Elegí o agregá');
     await specialty.click();
-    const option = editor.getByRole('button', {name: 'Cardiología', exact: true});
+    const option = editor.getByRole('option', {name: 'Cardiología', exact: true});
     if (testInfo.project.use.hasTouch) await option.tap({timeout: 3500});
     else await option.click({timeout: 3500});
-    await expect(specialty).toHaveValue('Cardiología');
+    await expect(specialty).toContainText('Cardiología');
     await expect(option).toBeHidden();
     await editor.getByRole('button', {name: 'Guardar cambios'}).click();
     await expect(editor).toBeHidden();
@@ -1741,27 +1764,29 @@ test('elige y guarda una especialidad al editar un estudio anterior', async ({pa
     await page.reload();
     await expect(page.locator('#library-title')).toBeVisible();
     await edit();
-    await expect(specialty).toHaveValue('Cardiología');
+    await expect(specialty).toContainText('Cardiología');
 });
 
-test('filtra Biblioteca por año, profesional e institución y restaura los filtros al volver', async ({page}) => {
+test('filtra Biblioteca por año, profesional y especialidad y restaura los filtros al volver', async ({page}) => {
     await page.goto('/');
     await expect(page.locator('#resumen')).toBeVisible();
     await navigateTo(page, 'cronologia');
+    await openLibraryFilters(page);
     const year = page.getByRole('combobox', {name: 'Filtrar por año'});
     const doctor = page.getByRole('combobox', {name: 'Filtrar por profesional'});
-    const institution = page.getByRole('combobox', {name: 'Filtrar por institución'});
+    const specialty = page.getByRole('combobox', {name: 'Filtrar por especialidad'});
     await year.selectOption('2026');
     await doctor.selectOption('Dra. Pérez');
-    await institution.selectOption('Hospital Italiano');
+    await specialty.selectOption('Endocrinología');
     await expect(page.locator('.library-table .study-title')).toHaveText(['Mamografía bilateral']);
     await expect(page).toHaveURL(/#\/cronologia\?.*anio=2026/);
 
     await navigateTo(page, 'turnos');
     await page.goBack();
+    await openLibraryFilters(page);
     await expect(year).toHaveValue('2026');
     await expect(doctor).toHaveValue('Dra. Pérez');
-    await expect(institution).toHaveValue('Hospital Italiano');
+    await expect(specialty).toHaveValue('Endocrinología');
     await expect(page.locator('.library-table .study-title')).toHaveCount(1);
     await page.goForward();
     await expect(page.locator('#appointments-title')).toBeVisible();
@@ -1891,57 +1916,24 @@ test('mantiene dentro de Laboratorio el historial y el acceso al detalle', async
     if (browserName === 'chromium') await expect(trigger).toBeFocused();
 });
 
-test('ordena Biblioteca con rótulos legibles según el ancho de su contenedor', async ({page}) => {
-    await page.setViewportSize({width: 768, height: 1024});
+test('mantiene los filtros en una sola fila cuando hay ancho suficiente', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 1024});
     await page.goto('/#/cronologia');
-    const table = page.locator('.library-table');
-    const header = table.locator('thead tr');
-    const columns = ['Estudio', 'Fecha', 'Profesional', 'Institución'];
-    const firstStudy = table.locator('.study-row .study-title').first();
-    await expect(firstStudy).toHaveText('Mamografía bilateral');
-    const distanceToThreshold = await table.evaluate(el => 52 * parseFloat(
-        getComputedStyle(document.documentElement).fontSize
-    ) - el.clientWidth);
-
-    for (const width of [320, 390, 768, 768 + distanceToThreshold - 1,
-        768 + distanceToThreshold + 1, 1024, 1025, 1440]) {
-        await page.setViewportSize({width, height: 1024});
-        const compact = await table.evaluate(el => el.clientWidth < 52 * parseFloat(
-            getComputedStyle(document.documentElement).fontSize
-        ));
-        await expect(header).toHaveCSS('display', compact ? 'grid' : 'table-row');
-        for (const name of columns) {
-            const button = header.getByRole('button', {name, exact: true});
-            const size = await button.evaluate(el => ({
-                height: el.getBoundingClientRect().height,
-                lines: (() => {
-                    const label = el.querySelector('span')!;
-                    const text = document.createRange();
-                    text.selectNodeContents(label);
-                    return text.getClientRects().length;
-                })(),
-            }));
-            expect(size.lines, `${name} a ${width}px`).toBe(1);
-            if (compact) expect(size.height).toBeGreaterThanOrEqual(44);
-        }
-    }
-    await page.setViewportSize({width: 768, height: 1024});
-    for (const [name, ascending, descending] of [
-        ['Estudio', 'Mamografía bilateral', 'Resonancia de rodilla'],
-        ['Fecha', 'Orden de laboratorio', 'Mamografía bilateral'],
-        ['Profesional', 'Orden de laboratorio', 'Mamografía bilateral'],
-        ['Institución', 'Resonancia de rodilla', 'Mamografía bilateral'],
-    ] as const) {
-        const column = header.getByRole('columnheader', {name, exact: true});
-        const sort = column.getByRole('button');
-        await sort.click();
-        if (await column.getAttribute('aria-sort') === 'descending') await sort.click();
-        await expect(column).toHaveAttribute('aria-sort', 'ascending');
-        await expect(firstStudy).toHaveText(ascending);
-        await sort.click();
-        await expect(column).toHaveAttribute('aria-sort', 'descending');
-        await expect(firstStudy).toHaveText(descending);
-    }
+    const filters = page.getByRole('search', {name: 'Filtrar estudios'});
+    await expect(filters).toBeVisible();
+    const controls = await filters.getByRole('combobox').all();
+    expect(controls).toHaveLength(4);
+    const boxes = await Promise.all(controls.map(control => control.boundingBox()));
+    expect(new Set(boxes.map(box => box?.y)).size).toBe(1);
+    const search = (await page.getByRole('searchbox', {name: 'Buscar estudios'}).boundingBox())!;
+    const selection = (await page.getByRole('button', {name: 'Seleccionar estudios'}).boundingBox())!;
+    const heading = (await page.getByRole('heading', {name: 'Estudios guardados'}).boundingBox())!;
+    expect(search.width).toBeLessThanOrEqual(288);
+    expect(search.y).toBe(boxes[0]!.y);
+    expect(selection.y).toBeLessThan(heading.y + heading.height);
+    expect(selection.y + selection.height).toBeLessThanOrEqual(search.y);
+    await expect(page.locator('.library-table .study-title').first()).toHaveText('Mamografía bilateral');
+    await expect(page.getByRole('button', {name: 'Filtros', exact: true})).toBeHidden();
 });
 
 test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fichas', async ({page, isMobile}) => {
@@ -1950,14 +1942,18 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
     const longName = 'SeguimientoInterdisciplinarioFicticio'.repeat(3);
     await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
         const query = new URL(route.request().url()).searchParams.get('q') ?? '';
-        const marker = ['operacion-v1', 'turno-v1'].find(value => query.includes(`'${value}'`));
+        const marker = ['operacion-v1', 'turno-v1', 'evento-medico-v1'].find(value => query.includes(`'${value}'`));
         if (!marker) return route.fallback();
         const records = Array.from({length: quantity}, (_, index) => {
             const date = `2099-05-0${index + 1}`;
             const description = marker === 'operacion-v1'
                 ? {name: index % 2 ? longName : `Operación ficticia ${index}`, date,
                     notes: index % 2 ? 'Nota de ejemplo para seguimiento. '.repeat(4) : ''}
-                : {professional: index % 2 ? longName : `Profesional ficticio ${index}`, date, time: '10:30',
+                : marker === 'evento-medico-v1'
+                    ? {kind: index % 2 ? 'prescription' : 'consultation', date,
+                        doctor: index % 2 ? longName : `Profesional ficticio ${index}`,
+                        notes: 'Nota de seguimiento.', studyIds: ['study-1']}
+                    : {professional: index % 2 ? longName : `Profesional ficticio ${index}`, date, time: '10:30',
                     timeZone: 'America/Argentina/Buenos_Aires', status: 'scheduled', cost: null, coverage: null,
                     studyIds: index % 2 ? [] : ['study-1'],
                     location: index % 2 ? 'Consultorio ficticio de seguimiento' : ''};
@@ -1979,6 +1975,8 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
             const grid = page.locator(selector);
             const cards = grid.locator(':scope > li');
             await expect(cards).toHaveCount(count);
+            const eventCards = page.locator('#events-list > li');
+            if (view === 'turnos') await expect(eventCards).toHaveCount(count);
             await page.evaluate(() => document.fonts.ready.then(() => true));
             for (const [width, height] of [[390, 844], [768, 1024], [1025, 768], [1440, 900], [1920, 1080]] as const) {
                 await page.setViewportSize({width, height});
@@ -2003,6 +2001,21 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
                     const tracks = width >= 1440 ? 3 : 1;
                     const trackWidth = (available - gap * (tracks - 1)) / tracks;
                     for (const item of items) expect(item.width).toBeCloseTo(trackWidth, 1);
+                    const events = await eventCards.evaluateAll(nodes => nodes.map(node => {
+                        const {top, width} = node.getBoundingClientRect();
+                        return {top, width, overflow: node.scrollWidth - node.clientWidth};
+                    }));
+                    expect(events.filter(event => event.top === events[0]!.top)).toHaveLength(expectedColumns);
+                    for (const event of events) {
+                        expect(event.width).toBeCloseTo(trackWidth, 1);
+                        expect(event.overflow).toBe(0);
+                    }
+                    await expect(eventCards.first().getByRole('button', {name: 'Editar'}))
+                        .toHaveCSS('height', width <= 720 ? '44px' : '36px');
+                    if (count >= 2 && width >= 1440) {
+                        const appointmentFooter = grid.locator('.appointment-actions:has(button)').first();
+                        await expect(appointmentFooter).toHaveCSS('padding-top', '6px');
+                    }
                 } else if (count === 1) expect(items[0]!.width).toBeCloseTo(Math.min(available, 384));
                 else expect(firstRow.at(-1)!.right).toBeCloseTo(right);
                 expect(items.every(item => item.overflow === 0)).toBe(true);
