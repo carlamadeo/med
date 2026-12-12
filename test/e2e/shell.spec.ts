@@ -447,18 +447,24 @@ test('mantiene los campos y el guardado de la ficha médica dentro del ancho mó
     const form = page.locator('.health-profile-form');
     const birthDate = form.locator('input[name="birthDate"]');
     const fullName = form.getByLabel('Nombre completo');
+    const bloodType = form.getByLabel('Grupo sanguíneo');
     const save = form.getByRole('button', {name: 'Guardar ficha médica'});
     await form.getByRole('button', {name: '+ Medicamento'}).click();
     await form.getByRole('button', {name: '+ Control preventivo'}).click();
-    await birthDate.fill('1988-08-15');
+    await expect(birthDate).toHaveCSS('appearance', 'none');
 
     for (const width of [320, 390, 402]) {
         await page.setViewportSize({width, height: 844});
-        const dateBox = (await birthDate.boundingBox())!;
         const nameBox = (await fullName.boundingBox())!;
-        expect.soft(dateBox.x).toBeCloseTo(nameBox.x, 0);
-        expect.soft(dateBox.width).toBeCloseTo(nameBox.width, 0);
-        expect.soft(dateBox.height).toBeCloseTo(nameBox.height, 0);
+        const bloodTypeBox = (await bloodType.boundingBox())!;
+        expect.soft(bloodTypeBox.height).toBeCloseTo(nameBox.height, 0);
+        for (const value of ['', '1988-08-15']) {
+            await birthDate.fill(value);
+            const dateBox = (await birthDate.boundingBox())!;
+            expect.soft(dateBox.x).toBeCloseTo(nameBox.x, 0);
+            expect.soft(dateBox.width).toBeCloseTo(nameBox.width, 0);
+            expect.soft(dateBox.height).toBeCloseTo(nameBox.height, 0);
+        }
         await expect(fullName).toHaveCSS('font-size', '16px');
         await expect(birthDate).toHaveCSS('font-size', '16px');
         const overflowing = await form.evaluate(element =>

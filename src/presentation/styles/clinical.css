@@ -77,11 +77,15 @@
     min-width: 0;
 }
 
+.health-profile-grid :is(input, select) {
+    block-size: var(--control-touch-size);
+}
+
 .health-profile-form input[type='date'] {
     width: auto;
     max-inline-size: 100%;
-    block-size: var(--control-touch-size);
     justify-self: stretch;
+    appearance: none;
 }
 
 .health-profile-form input[type='date']::-webkit-date-and-time-value {
