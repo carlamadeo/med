@@ -151,7 +151,7 @@
 }
 
 .portal-card-title :is(h3, h4), .operation-title h3, .event-title, .linked-title, .intake-name,
-.command-item-label, .command-item small, .folder-picker-name, .person-cell, .portal-cell {
+.command-item-label, .command-item small, .folder-picker-name {
     overflow: visible;
     max-width: none;
     text-overflow: clip;

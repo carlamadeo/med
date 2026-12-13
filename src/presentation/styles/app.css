@@ -298,17 +298,6 @@ input::placeholder, textarea::placeholder {
     background: var(--color-surface-hover);
 }
 
-.filter-caption {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    align-self: center;
-    color: var(--muted);
-    font-size: .84rem;
-    font-weight: 720;
-    margin-right: 2px;
-}
-
 .filters label {
     flex: 1 1 130px;
     max-width: 220px;
@@ -396,7 +385,7 @@ label:has(> input:is([type='checkbox'], [type='radio'])) {
     border-color: var(--color-border-strong);
 }
 
-.record-main, .record-controls, .record-links, .record-actions {
+.record-main, .record-controls, .record-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -413,13 +402,6 @@ label:has(> input:is([type='checkbox'], [type='radio'])) {
 .record-main > .file-icon {
     grid-row: 1 / span 2;
     align-self: start;
-}
-
-.type-badges {
-    grid-column: 2;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
 }
 
 .record-text {
@@ -478,11 +460,6 @@ label:has(> input:is([type='checkbox'], [type='radio'])) {
     color: var(--color-error);
     cursor: not-allowed;
     pointer-events: none;
-}
-
-.record-link.unavailable .unavailable-icon {
-    margin-right: 4px;
-    font-size: 0.75em;
 }
 
 .no-attachment {
@@ -714,7 +691,7 @@ input::file-selector-button {
         gap: 7px 10px;
     }
 
-    .filter-caption, .filters label:first-of-type {
+    .filters label:first-of-type {
         grid-column: 1 / -1;
     }
 
@@ -1085,33 +1062,16 @@ input::file-selector-button {
     margin: 0.25rem 0.5rem 0.25rem 0;
 }
 
-.print-results {
-    display: none;
-}
-
 @media print {
     .topbar, .sidebar, .intro button, .filters, #categories, .directory form, .directory button {
         display: none !important;
     }
 
-    .print-results {
-        display: block;
-        padding: 0;
-        list-style: none;
-    }
 
-    .print-results li, .directory li {
+    .directory li {
         break-inside: avoid;
         border-bottom: 1px solid #aaa;
         padding: 0.5rem 0;
-    }
-
-    .print-results h3 {
-        margin: 0;
-    }
-
-    .print-results p {
-        margin: 0.25rem 0;
     }
 
     .operation-studies .linked-head button,
