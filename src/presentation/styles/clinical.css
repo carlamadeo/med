@@ -466,6 +466,40 @@
 }
 
 /* Biomarcadores y Laboratorio */
+.lab-extraction {
+    display: grid;
+    gap: var(--space-2);
+    margin-block-start: var(--space-3);
+}
+
+.lab-extraction-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.lab-suggestions {
+    min-width: 0;
+    margin: 0;
+}
+
+.lab-suggestion-list {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+}
+
+.lab-suggestion-list label {
+    align-items: start;
+    overflow-wrap: anywhere;
+}
+
+.lab-suggestion-list small {
+    display: block;
+    white-space: pre-wrap;
+}
+
 .biomarker-row {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;

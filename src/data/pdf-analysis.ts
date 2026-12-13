@@ -1,6 +1,7 @@
 /** Main-thread boundary: validate the attachment, then delegate all PDF work. */
 import {proxy, releaseProxy, wrap, type Remote} from 'comlink';
 import {extractFields, type ExtractedFields} from '@domain/extract';
+import type {LabSuggestion} from '@domain/lab-extraction';
 import type {AnalysisProgress, PdfWorkerApi} from '@workers/protocol';
 import type {OcrWorkerApi} from '@workers/ocr.worker';
 
@@ -46,6 +47,24 @@ export async function validateDocument(file: Blob): Promise<'application/pdf' | 
     if ([255, 216, 255].every((value, index) => bytes[index] === value)) return 'image/jpeg';
     if ([137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value)) return 'image/png';
     throw new Error('Elegí un archivo PDF, JPEG o PNG válido.');
+}
+
+export async function extractLabFromPdf(
+    file: File,
+    signal: AbortSignal,
+    onPage: (page: number, total: number) => void,
+): Promise<LabSuggestion[]> {
+    signal.throwIfAborted();
+    if (await validateDocument(file) !== 'application/pdf') throw new Error('Elegí un informe PDF.');
+    signal.throwIfAborted();
+    return runWorkerTask<PdfWorkerApi, LabSuggestion[]>(
+        new Worker(new URL('../workers/pdf.worker.ts', import.meta.url), {type: 'module', name: 'lab-analysis'}),
+        signal,
+        'No pudimos iniciar la lectura de resultados.',
+        (api, base) => api.extractLab(file, base, proxy((page: number, total: number) => {
+            if (!signal.aborted) onPage(page, total);
+        })),
+    );
 }
 
 export async function analyzePdf(
