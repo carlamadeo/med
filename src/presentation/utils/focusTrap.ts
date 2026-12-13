@@ -5,7 +5,7 @@ import type {RefObject} from 'preact';
  * Focus trap utility for accessible dialogs.
  * Traps keyboard focus within a container element.
  */
-export function trapFocus(container: HTMLElement): () => void {
+export function trapFocus(container: HTMLElement, manageFocus = true): () => void {
     const focusableSelectors = [
         'button:not([disabled])',
         '[href]:not([disabled])',
@@ -57,7 +57,7 @@ export function trapFocus(container: HTMLElement): () => void {
 
     // Initial focus
     const initialFocusable = getFocusableElements();
-    if (initialFocusable.length > 0) {
+    if (manageFocus && initialFocusable.length > 0) {
         firstFocusable = initialFocusable[0]!;
         lastFocusable = initialFocusable[initialFocusable.length - 1]!;
         firstFocusable.focus();
@@ -69,6 +69,7 @@ export function trapFocus(container: HTMLElement): () => void {
     return () => {
         container.removeEventListener('keydown', handleKeyDown);
         container.removeEventListener('focusin', handleFocusIn);
+        if (!manageFocus) return;
         // Restore focus only if it has not already moved to another element outside the trap
         const active = document.activeElement;
         if (!active || active === document.body || active === container || container.contains(active)) {
@@ -83,14 +84,14 @@ export function trapFocus(container: HTMLElement): () => void {
 /**
  * Hook for using focus trap in Preact components.
  */
-export function useFocusTrap(ref: RefObject<HTMLElement | null>, enabled = true): void {
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, enabled = true, manageFocus = true): void {
     const cleanupRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
         if (!enabled || !ref.current) return;
-        cleanupRef.current = trapFocus(ref.current);
+        cleanupRef.current = trapFocus(ref.current, manageFocus);
         return () => cleanupRef.current?.();
-    }, [ref, enabled]);
+    }, [ref, enabled, manageFocus]);
 }
 
 /** Synchronizes a native HTMLDialogElement's modal open state with a boolean flag. */

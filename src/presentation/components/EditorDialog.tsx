@@ -222,7 +222,8 @@ export function EditorDialog({
         else handleClose();
     };
 
-    useFocusTrap(dialogRef, isEditorOpen.value && !confirmDiscard);
+    // useEditor sets initial focus, and the native dialogs restore it when they close.
+    useFocusTrap(dialogRef, isEditorOpen.value && !confirmDiscard, false);
 
     useEffect(() => {
         if (!previewFile || !isEditorOpen.value) setSplitView(false);
