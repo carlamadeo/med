@@ -383,10 +383,10 @@ export class DriveStudyRepository implements StudyRepository {
         return new File([blob], 'informe.pdf', {type: 'application/pdf'});
     }
 
-    async getDocumentFile(fileId: string, expectedToken?: string): Promise<File> {
+    async getDocumentFile(fileId: string, expectedToken?: string, signal?: AbortSignal): Promise<File> {
         const response = await this.client.request(
             this.client.url('https://www.googleapis.com/drive/v3/', `files/${encodeURIComponent(fileId)}`, {alt: 'media'}),
-            {}, expectedToken,
+            {signal}, expectedToken,
         );
         const blob = await response.blob();
         if (expectedToken !== undefined) await this.client.assertSession(expectedToken);
