@@ -1,6 +1,7 @@
 import {createPortal} from 'preact/compat';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, driveClient, DriveConflictError} from '@data';
+import {renderPdfForPrint} from '@data/pdf-print';
 import {readVerifiedStudyAttachment} from '@data/verified-study-attachment';
 import type {Study} from '@domain/models';
 import {reportUrl, studyAttachmentName} from '@domain/library';
@@ -56,7 +57,7 @@ export function StudyPrintDialog({study, onClose}: StudyPrintDialogProps) {
                 const file = await readVerifiedStudyAttachment(study, token);
                 signal.throwIfAborted();
                 const images = file.type === 'application/pdf'
-                    ? await (await import('@data/pdf-print')).renderPdfForPrint(file, signal)
+                    ? await renderPdfForPrint(file, signal)
                     : [file];
                 for (const image of images) {
                     signal.throwIfAborted();
