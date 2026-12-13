@@ -1379,6 +1379,79 @@ test('protege los cambios y el archivo al cerrar el editor', async ({page}) => {
     await expect(editor).toBeHidden();
 });
 
+test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo', async ({page}) => {
+    const rows = [
+        ['Determinacion', 'Resultado', 'Unidad', 'Referencia'],
+        ['Creatinina', '0,95', 'mg/dL', '0,6 - 1,2'],
+        ['Sodio', '140', 'mmol/L', '135 - 145'],
+    ];
+    const text = rows.map((row, index) => row.map((cell, column) =>
+        `1 0 0 1 ${[50, 230, 330, 430][column]} ${740 - index * 25} Tm (${cell}) Tj`).join(' ')).join(' ');
+    const stream = `BT /F1 12 Tf ${text} ET`;
+    const attachment = Buffer.from(pdf([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    ]), 'base64');
+    let saved = {...files[0]!};
+    await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
+        const query = new URL(route.request().url()).searchParams.get('q') ?? '';
+        return query.includes('estudio-v1')
+            ? route.fulfill({json: {files: [saved, ...files.slice(1)]}})
+            : route.fallback();
+    });
+    await page.route('https://www.googleapis.com/drive/v3/files/study-1?**', route => {
+        if (new URL(route.request().url()).searchParams.get('alt') === 'media') {
+            return route.fulfill({contentType: 'application/pdf', body: attachment});
+        }
+        if (route.request().method() === 'PATCH') {
+            const {description} = route.request().postDataJSON() as {description: string};
+            saved = {...saved, version: '2', description};
+        }
+        return route.fulfill({json: saved});
+    });
+
+    await page.goto('/');
+    await navigateTo(page, 'cronologia');
+    await page.getByRole('button', {name: 'Ver detalle de Mamografía bilateral'}).click();
+    await page.getByRole('dialog', {name: 'Mamografía bilateral'}).getByRole('button', {name: 'Editar'}).click();
+    const editor = page.getByRole('dialog', {name: 'Editar estudio'});
+    const extract = editor.getByRole('button', {name: 'Extraer resultados de laboratorio'});
+    await extract.click();
+    const review = editor.getByRole('group', {name: 'Resultados encontrados'});
+    const creatinine = review.getByRole('checkbox', {name: /Creatinina.*0,95.*Página 1/});
+    await expect(creatinine).toBeVisible();
+    await expect(editor.getByRole('spinbutton', {name: 'Valor del biomarcador'})).toHaveCount(0);
+    await creatinine.check();
+    await review.getByRole('button', {name: 'Agregar resultados seleccionados (1)'}).click();
+    const value = editor.getByRole('spinbutton', {name: 'Valor del biomarcador'});
+    await expect(value).toHaveValue('0.95');
+    await editor.getByLabel('Indicador del biomarcador').fill('Creatinina corregida');
+    await value.fill('0.96');
+
+    await editor.locator('input[name="report"]').setInputFiles({
+        name: 'laboratorio.pdf', mimeType: 'application/pdf', buffer: attachment,
+    });
+    await expect(review).toHaveCount(0);
+    await extract.click();
+    await expect(review.getByRole('checkbox', {name: /Sodio.*140.*Página 1/})).toBeVisible();
+    await expect(creatinine).toHaveCount(0);
+    await expect(value).toHaveValue('0.96');
+
+    await editor.getByRole('button', {name: 'Quitar archivo seleccionado'}).click();
+    await editor.getByRole('button', {name: 'Guardar cambios'}).click();
+    await expect(editor).toBeHidden();
+    expect(JSON.parse(saved.description).biomarkers).toEqual([{
+        indicator: 'Creatinina corregida', value: 0.96, unit: 'mg/dL', reference: '0,6 - 1,2',
+        source: {indicator: 'Creatinina', unit: 'mg/dL'},
+    }]);
+    await navigateTo(page, 'laboratorio');
+    await expect(page.getByRole('heading', {name: 'Creatinina corregida'})).toBeVisible();
+    await expect(page.getByText('0,96 mg/dL').first()).toBeVisible();
+});
+
 test('permite conservar y descartar el borrador con teclado', async ({page, browserName}) => {
     await page.setViewportSize({width: 320, height: 700});
     await page.goto('/');

@@ -4,6 +4,7 @@
  * scripts/vendor.mjs) instead of being bundled: they ship workers, WASM, fonts and language data by URL.
  */
 import {extractFields, extractSignatureDoctor, type ExtractedFields} from '@domain/extract';
+import {extractLabSuggestions, type LabSuggestion} from '@domain/lab-extraction';
 
 import {signatureImages} from '@domain/pdf-signatures';
 import type {AnalysisProgress} from './protocol';
@@ -87,13 +88,9 @@ async function recognizePage(worker: OcrWorkerApi, pdfjs: typeof PdfJs, page: Pd
     }
 }
 
-/** One job per worker: terminating it aborts PDF parsing, rendering and its OCR child. */
-export async function analyzeInWorker(file: File, base: string, onProgress: (event: AnalysisProgress) => void, institutions: readonly string[] = []): Promise<ExtractedFields> {
+async function openPdf(file: File, base: string) {
     vendorBase = base;
-    const signal = new AbortController().signal;
-    signal.throwIfAborted();
     const pdfjs = (await import(/* @vite-ignore */ vendor('pdf/pdf.min.mjs'))) as typeof PdfJs;
-    signal.throwIfAborted();
     pdfjs.GlobalWorkerOptions.workerSrc = vendor('pdf/pdf.worker.min.mjs');
     const loading = pdfjs.getDocument({
         data: await file.arrayBuffer(),
@@ -109,6 +106,35 @@ export async function analyzeInWorker(file: File, base: string, onProgress: (eve
         iccUrl: vendor('pdf/iccs/'),
         // The old `isEvalSupported: false` option no longer exists in pdf.js 6 (eval is never used), so it is not passed.
     });
+    return {pdfjs, loading};
+}
+
+export async function extractLabInWorker(
+    file: File,
+    base: string,
+    onPage: (page: number, total: number) => void,
+): Promise<LabSuggestion[]> {
+    const {loading} = await openPdf(file, base);
+    try {
+        const document = await loading.promise;
+        const suggestions: LabSuggestion[] = [];
+        for (let number = 1; number <= document.numPages; number++) {
+            onPage(number, document.numPages);
+            const page = await document.getPage(number);
+            const {items} = await page.getTextContent();
+            suggestions.push(...extractLabSuggestions(pageText(items, true), number));
+            page.cleanup();
+        }
+        return suggestions;
+    } finally {
+        await loading.destroy();
+    }
+}
+
+/** One job per worker: terminating it aborts PDF parsing, rendering and its OCR child. */
+export async function analyzeInWorker(file: File, base: string, onProgress: (event: AnalysisProgress) => void, institutions: readonly string[] = []): Promise<ExtractedFields> {
+    const signal = new AbortController().signal;
+    const {pdfjs, loading} = await openPdf(file, base);
     let ocrThread: Worker | undefined;
     const stop = () => {
         void loading.destroy().catch(() => {

@@ -52,6 +52,7 @@ import {
 import {compareOptionLabels, todayLocal} from '@domain/utils';
 import {AutocompleteTextField} from './AutocompleteTextField';
 import {DocumentPreviewPane} from './DocumentPreviewPane';
+import {LabSuggestions} from './LabSuggestions';
 import {OperationContactFields} from './OperationContactFields';
 import {MultiSelectCombobox} from './MultiSelectCombobox';
 import {PhotoPagesPicker} from './PhotoPagesPicker';
@@ -155,6 +156,10 @@ export function EditorDialog({
         setOperationId,
         biomarkers,
         setBiomarkers,
+        labRead,
+        extractLab,
+        clearLabRead,
+        acceptLabSuggestions,
         creatingOperation,
         setCreatingOperation,
         operationBusy,
@@ -177,6 +182,11 @@ export function EditorDialog({
         onSessionLost,
         onClose,
     });
+
+    const canExtractLab = selectedReport
+        ? selectedReport.type === 'application/pdf' || (!selectedReport.type && /\.pdf$/i.test(selectedReport.name))
+        : Boolean(currentReportName && study?.driveFileId && !study.attachmentMime && !removeReport);
+    const previewFile = selectedReport ?? (labRead.status === 'review' ? labRead.file : null);
 
     // Test-only: expose setTypes for e2e tests
     useEffect(() => {
@@ -215,8 +225,8 @@ export function EditorDialog({
     useFocusTrap(dialogRef, isEditorOpen.value && !confirmDiscard);
 
     useEffect(() => {
-        if (!selectedReport || !isEditorOpen.value) setSplitView(false);
-    }, [selectedReport, isEditorOpen.value]);
+        if (!previewFile || !isEditorOpen.value) setSplitView(false);
+    }, [previewFile, isEditorOpen.value]);
 
     const applyAllSuggestions = () => {
         changed.current = true;
@@ -233,7 +243,7 @@ export function EditorDialog({
             className="dialog editor"
             aria-labelledby="editor-title"
             data-busy={busy ? 'true' : 'false'}
-            data-split={splitView && Boolean(selectedReport) ? 'true' : 'false'}
+            data-split={splitView && Boolean(previewFile) ? 'true' : 'false'}
             onCancel={(event) => {
                 event.preventDefault();
                 requestClose();
@@ -459,6 +469,38 @@ export function EditorDialog({
                                     </label>
                                 </div>
                             )}
+                            {canExtractLab && (
+                                <div className="lab-extraction">
+                                    <div className="lab-extraction-actions">
+                                        {labRead.status === 'reading' ? (
+                                            <button type="button" className="button secondary button-sm" onClick={clearLabRead}>
+                                                Cancelar extracción
+                                            </button>
+                                        ) : (
+                                            <button type="button" className="button secondary button-sm"
+                                                    disabled={checkingReport}
+                                                    onClick={() => void extractLab()}>
+                                                Extraer resultados de laboratorio
+                                            </button>
+                                        )}
+                                        {!selectedReport && labRead.status === 'review' && (
+                                            <button type="button" className="button secondary button-sm editor-split-toggle"
+                                                    aria-pressed={splitView} onClick={() => setSplitView(prev => !prev)}>
+                                                {splitView ? 'Ocultar documento' : 'Ver documento al lado'}
+                                            </button>
+                                        )}
+                                    </div>
+                                    {(labRead.status === 'reading' || labRead.status === 'error') && (
+                                        <p className="hint" role="status">{labRead.message}</p>
+                                    )}
+                                    {labRead.status === 'review' && (
+                                        <LabSuggestions suggestions={labRead.suggestions} biomarkers={biomarkers} onAdd={rows => {
+                                            changed.current = true;
+                                            acceptLabSuggestions(rows);
+                                        }}/>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="form-section">
@@ -665,12 +707,13 @@ export function EditorDialog({
                                         <input
                                             type="number"
                                             step="any"
+                                            required
                                             placeholder="Valor"
                                             aria-label="Valor del biomarcador"
                                             value={Number.isFinite(row.value) ? row.value : ''}
                                             onInput={event => {
-                                                const parsed = Number(event.currentTarget.value);
-                                                setBiomarkers(prev => prev.map((item, i) => i === index ? {...item, value: Number.isFinite(parsed) ? parsed : Number.NaN} : item));
+                                                const value = event.currentTarget.valueAsNumber;
+                                                setBiomarkers(prev => prev.map((item, i) => i === index ? {...item, value} : item));
                                             }}
                                         />
                                         <input
@@ -737,9 +780,9 @@ export function EditorDialog({
                         )}
                     </fieldset>
                 </div>
-                {splitView && selectedReport && (
+                {splitView && previewFile && (
                     <aside className="editor-split-preview" aria-label="Vista previa del informe">
-                        <DocumentPreviewPane file={selectedReport} title={selectedReport.name}/>
+                        <DocumentPreviewPane file={previewFile} title={selectedReport?.name ?? currentReportName}/>
                     </aside>
                 )}
                 </div>
