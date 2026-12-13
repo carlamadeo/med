@@ -26,11 +26,13 @@
  */
 import {useEffect, useRef, useState, useCallback} from 'preact/hooks';
 import {useSignal} from '@preact/signals';
-import {analyzePdf, validateDocument} from '@data/pdf-analysis';
+import {analyzePdf, extractLabFromPdf, validateDocument} from '@data/pdf-analysis';
+import {readVerifiedStudyAttachment} from '@data/verified-study-attachment';
 import {createPhotoPagesPdf} from '@data/photo-pages-pdf';
 import type {PhotoPage} from '@data/photo-pages-pdf';
-import {driveAuth, driveOperationRepo, DriveSessionError} from '@data';
+import {driveAuth, driveOperationRepo, DriveConflictError, DriveSessionError} from '@data';
 import {cleanBiomarkers} from '@domain/health-tracking';
+import {addLabSuggestions, type LabSuggestion} from '@domain/lab-extraction';
 import {portalNames} from '@domain/library';
 import type {ExtractedFields} from '@domain/extract';
 import {isValidDate, normalize} from '@domain/utils';
@@ -38,6 +40,10 @@ import type {Biomarker, Operation, Study, StudyDraft} from '@domain/models';
 import {isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy, studies, portals} from '../state/store';
 
 type SuggestionField = keyof ExtractedFields;
+type LabRead =
+    | {status: 'idle'}
+    | {status: 'reading' | 'error'; message: string}
+    | {status: 'review'; file: File; suggestions: LabSuggestion[]};
 
 const ANALYSIS_TIMEOUT_MS = 45_000;
 
@@ -78,6 +84,7 @@ export function useEditor({
     const reportInputRef = useRef<HTMLInputElement | null>(null);
     const analysisCtrl = useRef<AbortController | null>(null);
     const analysisTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const labCtrl = useRef<AbortController | null>(null);
     const reportFileRef = useRef<File | null>(null);
     const suggested = useRef<Map<SuggestionField, string>>(new Map());
     const editorGeneration = useRef(0);
@@ -116,7 +123,6 @@ export function useEditor({
     const setPortal = setField('portal');
     const setViewer = setField('viewer');
     const setTypes = setField('types');
-    const setRemoveReport = setField('removeReport');
     const setOperationId = setField('operationId');
     const setBiomarkers = (value: Biomarker[] | ((current: Biomarker[]) => Biomarker[])) => {
         draft.value = {
@@ -130,9 +136,73 @@ export function useEditor({
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [checkingReport, setCheckingReport] = useState(false);
     const [candidates, setCandidates] = useState<ExtractedFields>({});
+    const [labRead, setLabRead] = useState<LabRead>({status: 'idle'});
     const [creatingOperation, setCreatingOperation] = useState(false);
     const [operationBusy, setOperationBusy] = useState(false);
     const [operationError, setOperationError] = useState('');
+
+    const clearLabRead = () => {
+        labCtrl.current?.abort();
+        labCtrl.current = null;
+        setLabRead({status: 'idle'});
+    };
+    const setRemoveReport = (remove: boolean) => {
+        clearLabRead();
+        setField('removeReport')(remove);
+    };
+
+    const extractLab = async () => {
+        if (labCtrl.current || checkingReport) return;
+        const generation = editorGeneration.current;
+        const controller = new AbortController();
+        labCtrl.current = controller;
+        const {signal} = controller;
+        const active = () => isEditorOpen.value && editorGeneration.current === generation &&
+            labCtrl.current === controller && !signal.aborted;
+        setLabRead({status: 'reading', message: 'Abriendo el informe…'});
+        const timeout = setTimeout(() => {
+            if (!active()) return;
+            controller.abort();
+            labCtrl.current = null;
+            setLabRead({status: 'error', message: 'La lectura tardó demasiado. Podés volver a intentarlo.'});
+        }, ANALYSIS_TIMEOUT_MS);
+
+        try {
+            let file = reportFileRef.current;
+            const remote = file ? null : study;
+            let token: string | undefined;
+            if (!file && remote?.driveFileId && !draft.value.removeReport && !remote.pendingAttachment) {
+                if (!navigator.onLine) throw new Error('Conectate a internet para leer el informe guardado en Drive.');
+                if (!await verifyOwner()) throw new DriveSessionError();
+                if (!active()) return;
+                token = await driveAuth.getAccessToken();
+                signal.throwIfAborted();
+                file = await readVerifiedStudyAttachment(remote, token, signal);
+            }
+            if (!active()) return;
+            if (!file) throw new Error('Adjuntá un informe PDF para leer sus resultados.');
+            const suggestions = await extractLabFromPdf(file, signal, (page, total) => {
+                if (active()) setLabRead({status: 'reading', message: `Leyendo página ${page} de ${total}…`});
+            });
+            if (token !== undefined && await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
+            if (active()) setLabRead({status: 'review', file, suggestions});
+        } catch (err) {
+            if (!active()) return;
+            if (err instanceof DriveSessionError) onSessionLost?.();
+            let message = err instanceof DriveConflictError
+                ? 'El archivo cambió en Drive. Actualizá la biblioteca antes de extraer resultados.'
+                : 'No pudimos leer los resultados del informe. Podés volver a intentarlo.';
+            if (err instanceof Error && (err instanceof DriveSessionError || !navigator.onLine)) message = err.message;
+            setLabRead({status: 'error', message});
+        } finally {
+            clearTimeout(timeout);
+            if (labCtrl.current === controller) labCtrl.current = null;
+        }
+    };
+
+    const acceptLabSuggestions = (suggestions: LabSuggestion[]) => {
+        setBiomarkers(current => addLabSuggestions(current, suggestions));
+    };
 
     const setStatus = (value: string) => {
         const el = formRef.current?.querySelector<HTMLElement>('#detection');
@@ -189,6 +259,7 @@ export function useEditor({
                 const current = editingStudy.value;
                 if (!current) formRef.current?.reset();
                 editorGeneration.current += 1;
+                clearLabRead();
                 analysisCtrl.current?.abort();
                 if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
                 setCreatingOperation(false);
@@ -233,6 +304,7 @@ export function useEditor({
 
         const closed = () => {
             editorGeneration.current += 1;
+            clearLabRead();
             analysisCtrl.current?.abort();
             if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
             setEditorOpen(false);
@@ -250,6 +322,7 @@ export function useEditor({
 
         return () => {
             editorGeneration.current += 1;
+            labCtrl.current?.abort();
             analysisCtrl.current?.abort();
             if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
             unsubscribe();
@@ -284,6 +357,7 @@ export function useEditor({
      * 4. Extrae candidatos (fecha, tipos y doctor) y expone en `candidates`.
      */
     const processFile = useCallback(async (file: File) => {
+        clearLabRead();
         analysisCtrl.current?.abort();
         if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
         setReading(false);
@@ -395,6 +469,7 @@ export function useEditor({
     }, [processFile]);
 
     const handlePhotoPages = async (photos: readonly PhotoPage[]): Promise<boolean> => {
+        clearLabRead();
         analysisCtrl.current?.abort();
         if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
         const controller = new AbortController();
@@ -507,6 +582,7 @@ export function useEditor({
 
     const handleClose = useCallback(() => {
         analysisCtrl.current?.abort();
+        clearLabRead();
         dialogRef.current?.close();
         setEditorOpen(false);
         onClose();
@@ -555,6 +631,7 @@ export function useEditor({
      * Aborta el análisis y quita el archivo recién seleccionado.
      */
     const resetForm = useCallback(() => {
+        clearLabRead();
         analysisCtrl.current?.abort();
         if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
         for (const [name, value] of suggested.current) {
@@ -640,6 +717,10 @@ export function useEditor({
         setOperationId,
         biomarkers,
         setBiomarkers,
+        labRead,
+        extractLab,
+        clearLabRead,
+        acceptLabSuggestions,
         creatingOperation,
         setCreatingOperation,
         operationBusy,

@@ -1,4 +1,5 @@
 import type {ExtractedFields} from '@domain/extract';
+import type {LabSuggestion} from '@domain/lab-extraction';
 
 export interface AnalysisProgress {
     stage: 'text' | 'ocr';
@@ -9,4 +10,5 @@ export interface AnalysisProgress {
 
 export interface PdfWorkerApi {
     analyze(file: File, vendorBase: string, onProgress: (event: AnalysisProgress) => void, institutions?: readonly string[]): Promise<ExtractedFields>;
+    extractLab(file: File, vendorBase: string, onPage: (page: number, total: number) => void): Promise<LabSuggestion[]>;
 }

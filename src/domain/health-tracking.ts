@@ -9,7 +9,11 @@ export function cleanBiomarkers(value: unknown): Biomarker[] {
         if (!raw || typeof raw !== 'object') return [];
         const indicator = shortText(raw.indicator);
         if (!indicator || typeof raw.value !== 'number' || !Number.isFinite(raw.value)) return [];
-        return [{indicator, value: raw.value, unit: shortText(raw.unit), reference: shortText(raw.reference) || undefined}];
+        const sourceIndicator = shortText(raw.source?.indicator);
+        return [{
+            indicator, value: raw.value, unit: shortText(raw.unit), reference: shortText(raw.reference) || undefined,
+            ...(sourceIndicator ? {source: {indicator: sourceIndicator, unit: shortText(raw.source.unit)}} : {}),
+        }];
     });
 }
 
