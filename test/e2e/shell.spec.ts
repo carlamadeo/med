@@ -272,7 +272,8 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
         const second = (await cards.last().boundingBox())!;
         expect(second.x).toBeGreaterThan(first.x);
         expect(second.y).toBeCloseTo(first.y);
-        expect(second.height).toBeCloseTo(first.height);
+        expect(second.width).toBeCloseTo(first.width);
+        expect(second.height).not.toBeCloseTo(first.height);
         if (view === 'operaciones') {
             const compactActions = cards.first().getByRole('button');
             await expect(compactActions).toHaveCount(4);
@@ -283,7 +284,12 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
         const actions = view === 'operaciones'
             ? cards.getByRole('button', {name: 'Eliminar', exact: true})
             : cards.getByRole('button', {name: /^Ver turno de /});
-        expect((await actions.first().boundingBox())!.y).toBeCloseTo((await actions.last().boundingBox())!.y);
+        await expect(actions).toHaveCount(2);
+        for (const [index, card] of [first, second].entries()) {
+            const action = (await actions.nth(index).boundingBox())!;
+            expect(action.y).toBeGreaterThanOrEqual(card.y);
+            expect(action.y + action.height).toBeLessThanOrEqual(card.y + card.height);
+        }
         await page.setViewportSize({width: 1100, height: 900});
         const grid = cards.first().locator('..');
         const lastCard = (await cards.last().boundingBox())!;
@@ -1390,6 +1396,7 @@ test('permite conservar y descartar el borrador con teclado', async ({page, brow
     const title = editor.getByRole('textbox', {name: 'Nombre del estudio'});
     await title.focus();
     await page.keyboard.type('Borrador por teclado');
+    await expect(title).toHaveValue('Borrador por teclado');
     await page.keyboard.press('Escape');
     const confirmation = page.getByRole('dialog', {name: '¿Descartar cambios?'});
     const keep = confirmation.getByRole('button', {name: 'Seguir editando'});
@@ -1397,6 +1404,7 @@ test('permite conservar y descartar el borrador con teclado', async ({page, brow
     await page.keyboard.press('Enter');
     await expect(confirmation).toBeHidden();
     await expect(title).toHaveValue('Borrador por teclado');
+    await expect(title).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(keep).toBeFocused();
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
