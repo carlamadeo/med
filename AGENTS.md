@@ -35,6 +35,11 @@ Stylelint and the existing design tokens.
 leaving them as empty files. Run `npm run lint` and `npm run typecheck` before committing; they catch unused code via
 ESLint/TypeScript.
 
+- Run Prettier with the repository configuration on files you edit. Keep formatting-only changes to other files in a
+  separate commit.
+- Before removing a CSS selector reported as unused, check JSX and HTML, dynamically built class names, and test fixtures.
+  In grouped rules, remove only the unused selector and preserve the declarations for active selectors.
+
 Keep the TypeScript checks in `tsconfig.json`, including `strict`, `noUncheckedIndexedAccess`, and `noImplicitOverride`.
 Follow the existing Vite path aliases for cross-layer imports. Keep user-facing text in Spanish. Session expiry, stale
 revisions, unavailable Web Locks, and sync conflicts each require distinct feedback.
