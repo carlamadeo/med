@@ -1390,6 +1390,7 @@ test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo'
         ['Determinacion', 'Resultado', 'Unidad', 'Referencia'],
         ['Creatinina', '0,95', 'mg/dL', '0,6 - 1,2'],
         ['Sodio', '140', 'mmol/L', '135 - 145'],
+        ['Potasio', '4,5', 'mmol/L', '3,5 - 5,1'],
     ];
     const text = rows.map((row, index) => row.map((cell, column) =>
         `1 0 0 1 ${[50, 230, 330, 430][column]} ${740 - index * 25} Tm (${cell}) Tj`).join(' ')).join(' ');
@@ -1447,15 +1448,22 @@ test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo'
     await expect(value).toHaveValue('0.96');
 
     await editor.getByRole('button', {name: 'Quitar archivo seleccionado'}).click();
+    await extract.click();
+    await review.getByRole('checkbox', {name: /Sodio.*140.*Página 1/}).check();
+    await expect(review.getByRole('checkbox', {name: /Potasio/})).not.toBeChecked();
     await editor.getByRole('button', {name: 'Guardar cambios'}).click();
     await expect(editor).toBeHidden();
     expect(JSON.parse(saved.description).biomarkers).toEqual([{
         indicator: 'Creatinina corregida', value: 0.96, unit: 'mg/dL', reference: '0,6 - 1,2',
         source: {indicator: 'Creatinina', unit: 'mg/dL'},
+    }, {
+        indicator: 'Sodio', value: 140, unit: 'mmol/L', reference: '135 - 145',
+        source: {indicator: 'Sodio', unit: 'mmol/L'},
     }]);
     await navigateTo(page, 'laboratorio');
     await expect(page.getByRole('heading', {name: 'Creatinina corregida'})).toBeVisible();
     await expect(page.getByText('0,96 mg/dL').first()).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Sodio', exact: true})).toBeVisible();
 });
 
 test('permite conservar y descartar el borrador con teclado', async ({page, browserName}) => {

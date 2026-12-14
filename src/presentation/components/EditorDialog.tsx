@@ -172,6 +172,8 @@ export function EditorDialog({
     biomarkers,
     setBiomarkers,
     labRead,
+    selectedLabSuggestions,
+    setSelectedLabSuggestions,
     extractLab,
     clearLabRead,
     acceptLabSuggestions,
@@ -577,6 +579,8 @@ export function EditorDialog({
                         <LabSuggestions
                           suggestions={labRead.suggestions}
                           biomarkers={biomarkers}
+                          selected={selectedLabSuggestions}
+                          onSelect={setSelectedLabSuggestions}
                           onAdd={rows => {
                             changed.current = true;
                             acceptLabSuggestions(rows);
