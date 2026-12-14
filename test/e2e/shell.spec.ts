@@ -1385,6 +1385,67 @@ test('protege los cambios y el archivo al cerrar el editor', async ({page}) => {
     await expect(editor).toBeHidden();
 });
 
+test('permite desplazar un documento ampliado hasta ambos bordes', async ({page, browserName, hasTouch}) => {
+    const attachment = Buffer.from(textLabPdf([
+        ['Determinacion', 'Resultado', 'Unidad', 'Referencia'],
+        ['Sodio', '140', 'mmol/L', '135 - 145'],
+    ]), 'base64');
+    await page.route('https://www.googleapis.com/drive/v3/files/study-1?**', route =>
+        new URL(route.request().url()).searchParams.get('alt') === 'media'
+            ? route.fulfill({contentType: 'application/pdf', body: attachment})
+            : route.fulfill({json: files[0]}));
+
+    await page.goto('/');
+    await navigateTo(page, 'cronologia');
+    await page.getByRole('button', {name: 'Ver detalle de Mamografía bilateral'}).click();
+    await page.getByRole('button', {name: 'Ver documento', exact: true}).click();
+    const stage = page.getByRole('region', {name: 'Página del documento'});
+    const image = stage.getByRole('img');
+    await expect(image).toBeVisible();
+    await image.evaluate((element: HTMLImageElement) => element.decode());
+
+    await page.getByRole('button', {name: 'Acercar', exact: true}).click();
+    await page.getByRole('button', {name: 'Acercar', exact: true}).click();
+    const size = () => stage.evaluate(element => ({
+        offset: element.scrollLeft,
+        available: element.scrollWidth - element.clientWidth,
+        left: element.getBoundingClientRect().left,
+        right: element.getBoundingClientRect().right,
+    }));
+    expect((await size()).available).toBeGreaterThan(20);
+    expect((await image.boundingBox())!.x).toBeGreaterThanOrEqual((await size()).left);
+
+    await stage.scrollIntoViewIfNeeded();
+    const box = (await stage.boundingBox())!;
+    const start = box.x + box.width * 0.75;
+    const finish = box.x + box.width * 0.25;
+    const y = box.y + Math.min(box.height * 0.4, 60);
+    if (hasTouch && browserName === 'chromium') {
+        const touch = await page.context().newCDPSession(page);
+        await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: start, y}]});
+        for (const step of [0.25, 0.5, 0.75, 1]) {
+            await touch.send('Input.dispatchTouchEvent', {
+                type: 'touchMove', touchPoints: [{x: start + (finish - start) * step, y}],
+            });
+        }
+        await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    } else {
+        await page.mouse.move(start, y);
+        await page.mouse.down();
+        await page.mouse.move(finish, y, {steps: 5});
+        await page.mouse.up();
+    }
+    await expect.poll(async () => (await size()).offset).toBeGreaterThan(20);
+
+    await page.getByRole('button', {name: 'Rotar 90 grados'}).click();
+    await expect(image).toHaveAttribute('data-quarter-turn', 'true');
+    await stage.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    const right = (await image.boundingBox())!;
+    expect(right.x + right.width).toBeLessThanOrEqual((await size()).right + 1);
+    await stage.evaluate(element => { element.scrollLeft = 0; });
+    expect((await image.boundingBox())!.x).toBeGreaterThanOrEqual((await size()).left - 1);
+});
+
 test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo', async ({page}) => {
     const rows = [
         ['Determinacion', 'Resultado', 'Unidad', 'Referencia'],

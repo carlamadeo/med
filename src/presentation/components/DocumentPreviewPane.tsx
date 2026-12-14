@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'preact/hooks';
+import {useEffect, useRef, useState} from 'preact/hooks';
 import {renderDocumentPages} from '@data/pdf-print';
 
 interface DocumentPreviewPaneProps {
@@ -12,6 +12,12 @@ export function DocumentPreviewPane({file, title}: DocumentPreviewPaneProps) {
     const [pageIndex, setPageIndex] = useState(0);
     const [zoom, setZoom] = useState(1);
     const [rotation, setRotation] = useState(0);
+    const [imageSize, setImageSize] = useState<{url: string; width: number; height: number} | null>(null);
+    const [dragging, setDragging] = useState(false);
+    const stageRef = useRef<HTMLDivElement>(null);
+    const drag = useRef<{
+        pointerId: number; x: number; y: number; scrollLeft: number; scrollTop: number;
+    } | null>(null);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -44,6 +50,44 @@ export function DocumentPreviewPane({file, title}: DocumentPreviewPaneProps) {
     const total = pages?.length ?? 0;
     const safeIndex = Math.min(pageIndex, Math.max(0, total - 1));
     const currentUrl = pages?.[safeIndex];
+    const quarterTurn = rotation % 180 !== 0 && imageSize?.url === currentUrl ? imageSize : null;
+
+    useEffect(() => {
+        const stage = stageRef.current;
+        if (stage) {
+            stage.scrollLeft = 0;
+            stage.scrollTop = 0;
+        }
+    }, [currentUrl]);
+
+    function startDrag(event: PointerEvent) {
+        const stage = stageRef.current;
+        if (!stage || event.pointerType !== 'mouse' || event.button !== 0 ||
+            !(event.target instanceof HTMLImageElement) ||
+            (stage.scrollWidth <= stage.clientWidth && stage.scrollHeight <= stage.clientHeight)) return;
+        event.preventDefault();
+        stage.focus({preventScroll: true});
+        stage.setPointerCapture(event.pointerId);
+        drag.current = {
+            pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+            scrollLeft: stage.scrollLeft, scrollTop: stage.scrollTop,
+        };
+        setDragging(true);
+    }
+
+    function moveDrag(event: PointerEvent) {
+        const stage = stageRef.current;
+        const active = drag.current;
+        if (!stage || !active || active.pointerId !== event.pointerId) return;
+        stage.scrollLeft = active.scrollLeft + active.x - event.clientX;
+        stage.scrollTop = active.scrollTop + active.y - event.clientY;
+    }
+
+    function endDrag(event: PointerEvent) {
+        if (drag.current?.pointerId !== event.pointerId) return;
+        drag.current = null;
+        setDragging(false);
+    }
 
     return (
         <div className="doc-preview">
@@ -84,21 +128,50 @@ export function DocumentPreviewPane({file, title}: DocumentPreviewPaneProps) {
                     </button>
                 </div>
             </div>
-            <div className="doc-preview-stage">
+            <div
+                className="doc-preview-stage"
+                ref={stageRef}
+                role="region"
+                aria-label="Página del documento"
+                tabIndex={currentUrl ? 0 : undefined}
+                data-zoomed={zoom > 1}
+                data-dragging={dragging}
+                onPointerDown={startDrag}
+                onPointerMove={moveDrag}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                onLostPointerCapture={endDrag}
+            >
                 {error ? (
                     <p className="form-error" role="alert">{error}</p>
                 ) : !currentUrl ? (
                     <p className="doc-preview-loading" role="status">Cargando vista previa…</p>
                 ) : (
-                    <img
-                        className="doc-preview-image"
-                        src={currentUrl}
-                        alt={title ? `${title}, página ${safeIndex + 1}` : `Página ${safeIndex + 1} de ${file.name}`}
+                    <div
+                        className="doc-preview-page"
                         style={{
                             width: `${Math.round(zoom * 100)}%`,
-                            transform: rotation ? `rotate(${rotation}deg)` : undefined,
+                            aspectRatio: quarterTurn ? `${quarterTurn.height} / ${quarterTurn.width}` : undefined,
                         }}
-                    />
+                    >
+                        <img
+                            key={currentUrl}
+                            className="doc-preview-image"
+                            src={currentUrl}
+                            alt={title ? `${title}, página ${safeIndex + 1}` : `Página ${safeIndex + 1} de ${file.name}`}
+                            draggable={false}
+                            data-quarter-turn={Boolean(quarterTurn)}
+                            onLoad={({currentTarget: image}) => {
+                                if (image.naturalWidth && image.naturalHeight) {
+                                    setImageSize({url: currentUrl, width: image.naturalWidth, height: image.naturalHeight});
+                                }
+                            }}
+                            style={{
+                                width: quarterTurn ? `${100 * quarterTurn.width / quarterTurn.height}%` : undefined,
+                                transform: rotation ? `rotate(${rotation}deg)` : undefined,
+                            }}
+                        />
+                    </div>
                 )}
             </div>
         </div>
