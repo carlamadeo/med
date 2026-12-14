@@ -157,6 +157,8 @@ export function EditorDialog({
         biomarkers,
         setBiomarkers,
         labRead,
+        selectedLabSuggestions,
+        setSelectedLabSuggestions,
         extractLab,
         clearLabRead,
         acceptLabSuggestions,
@@ -495,10 +497,16 @@ export function EditorDialog({
                                         <p className="hint" role="status">{labRead.message}</p>
                                     )}
                                     {labRead.status === 'review' && (
-                                        <LabSuggestions suggestions={labRead.suggestions} biomarkers={biomarkers} onAdd={rows => {
-                                            changed.current = true;
-                                            acceptLabSuggestions(rows);
-                                        }}/>
+                                        <LabSuggestions
+                                            suggestions={labRead.suggestions}
+                                            biomarkers={biomarkers}
+                                            selected={selectedLabSuggestions}
+                                            onSelect={setSelectedLabSuggestions}
+                                            onAdd={rows => {
+                                                changed.current = true;
+                                                acceptLabSuggestions(rows);
+                                            }}
+                                        />
                                     )}
                                 </div>
                             )}

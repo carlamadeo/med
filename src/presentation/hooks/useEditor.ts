@@ -137,6 +137,7 @@ export function useEditor({
     const [checkingReport, setCheckingReport] = useState(false);
     const [candidates, setCandidates] = useState<ExtractedFields>({});
     const [labRead, setLabRead] = useState<LabRead>({status: 'idle'});
+    const [selectedLabSuggestions, setSelectedLabSuggestions] = useState<LabSuggestion[]>([]);
     const [creatingOperation, setCreatingOperation] = useState(false);
     const [operationBusy, setOperationBusy] = useState(false);
     const [operationError, setOperationError] = useState('');
@@ -145,6 +146,7 @@ export function useEditor({
         labCtrl.current?.abort();
         labCtrl.current = null;
         setLabRead({status: 'idle'});
+        setSelectedLabSuggestions([]);
     };
     const setRemoveReport = (remove: boolean) => {
         clearLabRead();
@@ -159,6 +161,7 @@ export function useEditor({
         const {signal} = controller;
         const active = () => isEditorOpen.value && editorGeneration.current === generation &&
             labCtrl.current === controller && !signal.aborted;
+        setSelectedLabSuggestions([]);
         setLabRead({status: 'reading', message: 'Abriendo el informe…'});
         const timeout = setTimeout(() => {
             if (!active()) return;
@@ -202,6 +205,7 @@ export function useEditor({
 
     const acceptLabSuggestions = (suggestions: LabSuggestion[]) => {
         setBiomarkers(current => addLabSuggestions(current, suggestions));
+        setSelectedLabSuggestions([]);
     };
 
     const setStatus = (value: string) => {
@@ -678,12 +682,12 @@ export function useEditor({
             driveFileId: currentStudy?.driveFileId || undefined,
             revision: currentStudy?.revision || undefined,
             operationId: fields.operationId,
-            biomarkers: cleanBiomarkers(fields.biomarkers),
+            biomarkers: cleanBiomarkers(addLabSuggestions(fields.biomarkers, selectedLabSuggestions)),
             intakeSourceId: currentStudy?.intakeSourceId,
             sourceAppointmentId: currentStudy?.sourceAppointmentId,
             sourceOrderId: currentStudy?.sourceOrderId,
         });
-    }, [checkingReport, draft, onSave]);
+    }, [checkingReport, draft, onSave, selectedLabSuggestions]);
 
     return {
         dialogRef,
@@ -718,6 +722,8 @@ export function useEditor({
         biomarkers,
         setBiomarkers,
         labRead,
+        selectedLabSuggestions,
+        setSelectedLabSuggestions,
         extractLab,
         clearLabRead,
         acceptLabSuggestions,
