@@ -348,47 +348,6 @@
     font-weight: 550;
 }
 
-.global-search {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: min(21rem, 30vw);
-    min-height: 2.25rem;
-    margin-left: auto;
-    padding: 0 0.625rem;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text-tertiary);
-    box-shadow: var(--shadow-xs);
-}
-
-.global-search .icon {
-    width: 0.9375rem;
-    height: 0.9375rem;
-    flex: none;
-}
-
-.global-search input {
-    width: 100%;
-    min-width: 0;
-    min-height: 2rem;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    font-size: 0.8125rem;
-}
-
-.global-search input:focus {
-    outline: 0;
-}
-
-.global-search:focus-within {
-    border-color: var(--color-border-focus);
-    box-shadow: 0 0 0 3px var(--color-brand-light);
-}
-
 .topbar-actions {
     display: flex;
     align-items: center;
@@ -980,46 +939,6 @@
     color: var(--color-text-tertiary);
 }
 
-.sync-state {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    color: var(--color-text-secondary);
-    font-size: 0.6875rem;
-    font-weight: 550;
-}
-
-.sync-icon-row {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    margin-bottom: 0.75rem;
-}
-
-.sync-icon {
-    display: grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    flex: none;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-hover);
-    color: var(--color-text-secondary);
-}
-
-.sync-copy {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    line-height: 1.35;
-}
-
-.sync-copy span {
-    color: var(--color-text-tertiary);
-    font-size: 0.6875rem;
-    font-weight: 400;
-}
-
 .sync-list {
     display: grid;
     gap: 0.4rem;
@@ -1042,44 +961,6 @@
     margin: 0;
     font-weight: 550;
     font-variant-numeric: tabular-nums;
-}
-
-.sync-alert {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.45rem;
-    padding: 0.5rem 0.625rem;
-    margin: 0.75rem 0 0;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-hover);
-    color: var(--color-text-secondary);
-    font-size: 0.6875rem;
-    line-height: 1.4;
-}
-
-.sync-alert .icon {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex: none;
-    margin-top: 0.05rem;
-}
-
-.sync-alert[data-tone='warning'] {
-    border-color: color-mix(in srgb, var(--color-warning) 25%, var(--color-border));
-    background: var(--color-warning-light);
-    color: var(--color-warning);
-}
-
-.sync-alert[data-tone='success'] {
-    border-color: color-mix(in srgb, var(--color-success) 25%, var(--color-border));
-    background: var(--color-success-light);
-    color: var(--color-success);
-}
-
-.sync-action {
-    width: 100%;
-    margin-top: 0.65rem;
 }
 
 .count-badge {
@@ -1160,24 +1041,6 @@
     letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.date-cell {
-    color: var(--color-text-tertiary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.person-cell,
-.portal-cell {
-    overflow: hidden;
-    max-width: 12rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.portal-cell {
-    color: var(--color-text-tertiary);
 }
 
 .status-pill {
@@ -1449,10 +1312,6 @@
     .app-main > .wrap {
         width: min(100% - 2rem, 87.5rem);
     }
-
-    .global-search {
-        width: min(18rem, 34vw);
-    }
 }
 
 @media (max-width: 720px) {
@@ -1475,12 +1334,6 @@
     .crumbs span:first-child,
     .crumbs .icon {
         display: none;
-    }
-
-    .global-search {
-        width: auto;
-        flex: 1;
-        margin-left: 0;
     }
 
     .topbar-actions .private,
@@ -4515,16 +4368,8 @@ label.linked-row {
     color: var(--color-error);
 }
 
-.type-badges {
-    gap: 0.25rem;
-}
-
 .record-controls {
     gap: 0.5rem;
-}
-
-.record-links {
-    gap: 0.4rem;
 }
 
 .record-link {
@@ -4590,18 +4435,6 @@ label.linked-row {
     background: var(--color-surface);
     box-shadow: var(--shadow-xs);
     gap: 0.5rem 0.75rem;
-}
-
-.filter-caption {
-    color: var(--color-text-secondary);
-    font-size: 0.75rem;
-    font-weight: 600;
-}
-
-.filter-caption .icon {
-    width: 0.875rem;
-    height: 0.875rem;
-    color: var(--color-brand);
 }
 
 .filters label {
@@ -5478,13 +5311,6 @@ label.linked-row {
 .recovery-error-text {
     color: var(--color-error);
     font-size: var(--text-sm);
-}
-
-.recovery-empty-icon {
-    width: 3rem;
-    height: 3rem;
-    margin: 0 auto 1rem;
-    color: var(--color-text-tertiary);
 }
 
 .recovery-empty-copy {
