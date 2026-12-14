@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {cleanBiomarkers} from '@domain/health-tracking';
-import {addLabSuggestions, availableLabSuggestions, extractLabSuggestions} from '@domain/lab-extraction';
+import {addLabSuggestions, availableLabSuggestions, extractLabSuggestions, planLabImport} from '@domain/lab-extraction';
 
 const table = [
     'Determinación  Resultado  Unidad  Valores de referencia',
@@ -39,5 +39,28 @@ describe('laboratory extraction', () => {
         const stored = cleanBiomarkers(JSON.parse(JSON.stringify(corrected)));
         expect(availableLabSuggestions(stored, rows)).toEqual([]);
         expect(addLabSuggestions(stored, rows)).toEqual(stored);
+    });
+
+    it('imports unique rows with units and keeps conflicts for manual review', () => {
+        const rows = extractLabSuggestions([
+            'Determinación  Resultado  Unidad',
+            'Glucemia  94,5  mg/dL',
+            'Sodio  140  mmol/L',
+            'Sodio  141  mmol/L',
+            'Potasio  4,5  mmol/L',
+            'Potasio  4,5  mmol/L',
+            'Determinación  Resultado',
+            'TSH  1,7',
+        ].join('\n'), 2);
+        const existing = [{indicator: 'Glucosa', value: 93, unit: 'mg/dL',
+            source: {indicator: 'Glucemia', unit: 'mg/dL'}}];
+        const result = planLabImport(existing, rows);
+        expect(result.needsReview.map(row => row.biomarker.indicator)).toEqual(['Sodio', 'Sodio', 'TSH']);
+        expect(result.imported).toHaveLength(1);
+        expect(cleanBiomarkers(JSON.parse(JSON.stringify(result.imported)))[0]).toMatchObject({
+            indicator: 'Potasio', value: 4.5, unit: 'mmol/L',
+            source: {indicator: 'Potasio', unit: 'mmol/L', page: 2, pendingReview: true},
+        });
+        expect(planLabImport([...existing, ...result.imported], rows).imported).toEqual([]);
     });
 });

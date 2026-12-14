@@ -8,7 +8,7 @@ export interface Biomarker {
     value: number;
     unit: string;
     reference?: string;
-    source?: {indicator: string; unit: string};
+    source?: {indicator: string; unit: string; page?: number; pendingReview?: boolean};
 }
 
 export interface PreventiveCheck {

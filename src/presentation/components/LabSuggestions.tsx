@@ -38,6 +38,16 @@ export function LabSuggestions({
     );
   }
 
+  const counts = new Map<string, number>();
+  for (const { biomarker } of available) {
+    const key = labIndicatorKey(biomarker);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const pickedRows = new Set(picked);
+  const unpickedUnique = available.filter(
+    row => counts.get(labIndicatorKey(row.biomarker)) === 1 && !pickedRows.has(row)
+  );
+
   return (
     <fieldset className="lab-suggestions">
       <legend>Resultados encontrados</legend>
@@ -45,13 +55,36 @@ export function LabSuggestions({
         Marcá las filas que quieras guardar. Si necesitás corregirlas antes, pulsá Agregar
         resultados seleccionados.
       </p>
+      <div className="lab-extraction-actions">
+        <button
+          type="button"
+          className="button secondary button-sm"
+          disabled={!unpickedUnique.length}
+          onClick={() => onSelect([...picked, ...unpickedUnique])}
+        >
+          Seleccionar todo
+        </button>
+        <button
+          type="button"
+          className="button secondary button-sm"
+          disabled={!picked.length}
+          onClick={() => onSelect([])}
+        >
+          Deseleccionar todo
+        </button>
+      </div>
+      {counts.size < available.length && (
+        <p className="hint">
+          Si un indicador tiene varias opciones con la misma unidad, elegí su fila por separado.
+        </p>
+      )}
       <ul className="lab-suggestion-list">
         {available.map(row => (
           <li key={`${row.page}-${row.excerpt}`}>
             <label className="checkbox">
               <input
                 type="checkbox"
-                checked={picked.includes(row)}
+                checked={pickedRows.has(row)}
                 onChange={event => {
                   const key = labIndicatorKey(row.biomarker);
                   const others = picked.filter(item => labIndicatorKey(item.biomarker) !== key);

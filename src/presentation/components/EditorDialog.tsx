@@ -929,6 +929,25 @@ export function EditorDialog({
                             <use href="#i-close" />
                           </svg>
                         </button>
+                        {row.source?.page && (
+                          <label className="checkbox biomarker-review">
+                            <input
+                              type="checkbox"
+                              checked={!row.source.pendingReview}
+                              onChange={event => {
+                                const pendingReview = !event.currentTarget.checked;
+                                setBiomarkers(prev =>
+                                  prev.map((item, i) =>
+                                    i === index && item.source
+                                      ? { ...item, source: { ...item.source, pendingReview } }
+                                      : item
+                                  )
+                                );
+                              }}
+                            />
+                            Revisado · Página {row.source.page} del informe original
+                          </label>
+                        )}
                       </div>
                     ))}
                     <button

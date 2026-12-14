@@ -500,6 +500,24 @@
     white-space: pre-wrap;
 }
 
+.lab-batch-reports {
+    display: grid;
+    gap: var(--space-3);
+    max-block-size: min(45dvh, 24rem);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding-inline-start: 0;
+    list-style: none;
+}
+
+.lab-batch-progress progress {
+    inline-size: 100%;
+}
+
+.biomarker-review {
+    grid-column: 1 / -1;
+}
+
 .biomarker-row {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;

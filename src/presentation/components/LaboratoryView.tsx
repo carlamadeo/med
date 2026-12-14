@@ -1,9 +1,10 @@
 import {useMemo, useRef, useState} from 'preact/hooks';
 import {biomarkerSeries} from '@domain/health-tracking';
-import {formatStudyDate} from '@domain/library';
+import {formatStudyDate, hasStudyAttachment} from '@domain/library';
 import type {Study} from '@domain/models';
 import {matchesWordPrefix, normalize} from '@domain/utils';
-import {view, visibleStudies} from '../state/store';
+import {offline, view, visibleStudies} from '../state/store';
+import {LabBatchDialog} from './LabBatchDialog';
 import {StudyDetailDialog} from './StudyDetailDialog';
 
 interface LaboratoryViewProps {
@@ -60,10 +61,20 @@ function BiomarkerSparkline({
 
 export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: LaboratoryViewProps) {
     const [query, setQuery] = useState('');
+    const [batchOpen, setBatchOpen] = useState(false);
+    const [pendingOnly, setPendingOnly] = useState(false);
     const [detailId, setDetailId] = useState<string | null>(null);
     const detailTrigger = useRef<HTMLButtonElement | null>(null);
 
-    const series = useMemo(() => biomarkerSeries(visibleStudies.value), [visibleStudies.value]);
+    const records = visibleStudies.value;
+    const pending = records.reduce((total, study) => total +
+        (study.biomarkers?.filter(row => row.source?.pendingReview).length ?? 0), 0);
+    const series = useMemo(() => biomarkerSeries(pendingOnly ? records.map(study => ({
+        ...study, biomarkers: study.biomarkers?.filter(row => row.source?.pendingReview),
+    })) : records), [records, pendingOnly]);
+    const batchStudies = useMemo(() => records.filter(study =>
+        study.driveFileId && study.revision && hasStudyAttachment(study) && !study.syncStatus && !study.pendingAttachment,
+    ).sort((a, b) => b.date.localeCompare(a.date)), [records]);
     const normalized = normalize(query);
     const filtered = normalized
         ? series.filter(item =>
@@ -81,11 +92,26 @@ export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: Labor
                         Seguí la evolución histórica de tus análisis clínicos y signos vitales cargados en tus estudios.
                     </p>
                 </div>
-                <span className="count-badge" aria-live="polite">
-                    {filtered.length}<span className="sr-only"> indicadores</span>
-                </span>
+                <div className="lab-extraction-actions">
+                    <span className="count-badge" aria-live="polite">
+                        {filtered.length}<span className="sr-only"> indicadores</span>
+                    </span>
+                    {batchStudies.length > 0 && (
+                        <button type="button" className="button secondary button-sm" aria-haspopup="dialog"
+                                disabled={offline.value} onClick={() => setBatchOpen(true)}>
+                            Procesar informes existentes
+                        </button>
+                    )}
+                </div>
             </div>
 
+            {(pending > 0 || pendingOnly) && (
+                <label className="checkbox">
+                    <input type="checkbox" checked={pendingOnly}
+                           onChange={event => setPendingOnly(event.currentTarget.checked)}/>
+                    Pendientes de revisión ({pending})
+                </label>
+            )}
             {series.length > 0 && (
                 <search className="laboratory-toolbar">
                     <label className="laboratory-search">
@@ -127,6 +153,7 @@ export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: Labor
                                             <span>
                                                 {point.value.toLocaleString('es-AR', {maximumFractionDigits: 4})}
                                                 {point.unit ? ` ${point.unit}` : ''}
+                                                {point.source?.pendingReview && <small> · Pendiente de revisión</small>}
                                             </span>
                                             <button type="button" className="button ghost button-sm button-multiline"
                                                     aria-haspopup="dialog"
@@ -150,10 +177,15 @@ export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: Labor
                     </span>
                     <p>{normalized
                         ? 'No hay indicadores que coincidan con la búsqueda.'
-                        : 'Todavía no cargaste resultados de laboratorio en tus estudios.'}</p>
+                        : pendingOnly ? 'No quedan resultados pendientes de revisión.'
+                            : 'Todavía no cargaste resultados de laboratorio en tus estudios.'}</p>
                     {normalized ? (
                         <button type="button" className="button secondary" onClick={() => setQuery('')}>
                             Limpiar búsqueda
+                        </button>
+                    ) : pendingOnly ? (
+                        <button type="button" className="button secondary" onClick={() => setPendingOnly(false)}>
+                            Mostrar todos los resultados
                         </button>
                     ) : (
                         <button type="button" className="button secondary" onClick={() => { view.value = 'cronologia'; }}>
@@ -163,6 +195,7 @@ export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: Labor
                 </div>
             )}
 
+            {batchOpen && <LabBatchDialog studies={batchStudies} onClose={() => setBatchOpen(false)}/>}
             {detailStudy && (
                 <StudyDetailDialog
                     study={detailStudy}

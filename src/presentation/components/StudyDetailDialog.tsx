@@ -249,6 +249,8 @@ export function StudyDetailDialog({
                   {item.value.toLocaleString('es-AR', { maximumFractionDigits: 4 })}
                   {item.unit ? ` ${item.unit}` : ''}
                   {item.reference ? ` (Ref: ${item.reference})` : ''}
+                  {item.source?.page && ` · Página ${item.source.page} del informe original`}
+                  {item.source?.pendingReview && <> · Pendiente de revisión</>}
                 </li>
               ))}
             </ul>

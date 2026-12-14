@@ -2,12 +2,17 @@ import {DriveConflictError, DriveSessionError, driveAuth, driveDoctorRepo, drive
 import {Outbox} from '@data/outbox';
 import {cleanDoctorAddresses, cleanDoctorName} from '@domain/doctors';
 import {normalizeDoctorName} from '@domain/library';
-import type {Doctor, DoctorDraft, Portal, PortalDraft, Study, StudyDraft} from '@domain/models';
+import type {Biomarker, Doctor, DoctorDraft, Portal, PortalDraft, Study, StudyDraft} from '@domain/models';
 import {normalize} from '@domain/utils';
 import {validateStudyDraft} from '@domain/validation/study';
 import {doctors, isLocalDemo, pendingChanges, portals, setStudies, studies} from '../state/store';
 
 export type StudyBatchChanges = Partial<Pick<StudyDraft, 'portal' | 'doctor' | 'specialty' | 'types' | 'operationId'>>;
+
+type StudyChange = {
+    study: Study;
+    changes: StudyBatchChanges & {biomarkers?: Biomarker[]};
+};
 
 interface BatchFailure {
     study: Study;
@@ -49,26 +54,26 @@ async function withBatchSession<T>(run: (session: Session) => Promise<T>, requir
 }
 
 async function applyStudyChanges(
-    selected: readonly Study[],
-    changes: StudyBatchChanges,
+    entries: readonly StudyChange[],
     {token, queued, owner}: Session,
+    onProgress?: (processed: number) => void,
 ): Promise<BatchResult> {
     const failures: BatchFailure[] = [];
     const updated = new Map<string, Study>();
     const pending = token ? await outbox.list(owner) : [];
     const pendingIds = new Set(pending.map(item => item.studyId));
-    const operationUnavailable = changes.operationId && pending.some(item =>
-        item.kind === 'operation-delete' && item.operationId === changes.operationId,
-    );
     let changed = 0;
 
-    for (const study of selected) {
+    for (const {study, changes} of entries) {
         await assertBatchSession(token);
         try {
             if (study.syncStatus || pendingIds.has(study.id) || pendingIds.has(study.driveFileId)) {
                 throw new Error('El estudio ya tiene un cambio pendiente.');
             }
-            if (operationUnavailable) throw new Error('La operación tiene una eliminación pendiente.');
+            if (changes.operationId && pending.some(item =>
+                item.kind === 'operation-delete' && item.operationId === changes.operationId)) {
+                throw new Error('La operación tiene una eliminación pendiente.');
+            }
             if (token && (!study.driveFileId || !study.revision)) throw new Error('El estudio no tiene una revisión válida.');
             const draft: StudyDraft = {
                 id: study.id, driveFileId: study.driveFileId, revision: study.revision,
@@ -92,6 +97,7 @@ async function applyStudyChanges(
             if (error instanceof DriveSessionError) throw error;
             failures.push({study, message: error instanceof Error ? error.message : 'No se pudo guardar el estudio.'});
         }
+        onProgress?.(changed + failures.length);
     }
 
     if (queued) {
@@ -109,7 +115,22 @@ async function applyStudyChanges(
 }
 
 export function editStudyBatch(selected: readonly Study[], changes: StudyBatchChanges): Promise<BatchResult> {
-    return withBatchSession(session => applyStudyChanges(selected, changes, session));
+    return withBatchSession(session => applyStudyChanges(selected.map(study => ({study, changes})), session));
+}
+
+export function saveLabBatch(
+    entries: readonly {study: Study; imported: Biomarker[]}[],
+    owner: string,
+    onProgress: (processed: number) => void,
+): Promise<BatchResult> {
+    if (!navigator.onLine) throw new Error('Conectate a Drive para guardar los resultados.');
+    return withBatchSession(session => {
+        if (!session.token || session.owner !== owner) throw new DriveSessionError();
+        if (session.queued) throw new Error('Conectate a Drive para guardar los resultados.');
+        return applyStudyChanges(entries.map(({study, imported}) => ({
+            study, changes: {biomarkers: [...(study.biomarkers ?? []), ...imported]},
+        })), session, onProgress);
+    });
 }
 
 function assertCatalogUpdate(result: BatchResult): number {
@@ -140,7 +161,9 @@ async function moveLinkedStudies(
         }
     }
     const linked = [...records.values()].filter(study => matches(study[field]) && study[field] !== newName);
-    return assertCatalogUpdate(await applyStudyChanges(linked, {[field]: newName}, session));
+    return assertCatalogUpdate(await applyStudyChanges(
+        linked.map(study => ({study, changes: {[field]: newName}})), session,
+    ));
 }
 
 export function renameDoctorAndStudies(
