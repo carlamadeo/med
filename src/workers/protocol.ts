@@ -10,5 +10,5 @@ export interface AnalysisProgress {
 
 export interface PdfWorkerApi {
     analyze(file: File, vendorBase: string, onProgress: (event: AnalysisProgress) => void, institutions?: readonly string[]): Promise<ExtractedFields>;
-    extractLab(file: File, vendorBase: string, onPage: (page: number, total: number) => void): Promise<LabSuggestion[]>;
+    extractLab(file: File, vendorBase: string, onPage: (page: number, total: number) => void, includeOcr?: boolean): Promise<LabSuggestion[]>;
 }

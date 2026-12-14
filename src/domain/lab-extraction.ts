@@ -80,3 +80,20 @@ export function addLabSuggestions(existing: Biomarker[], suggestions: readonly L
     }
     return added;
 }
+
+export function planLabImport(existing: Biomarker[], suggestions: readonly LabSuggestion[]) {
+    const available = availableLabSuggestions(existing, suggestions);
+    const counts = new Map<string, number>();
+    for (const {biomarker} of available) {
+        const key = labIndicatorKey(biomarker);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const ready = available.filter(({biomarker}) =>
+        biomarker.unit.trim() && counts.get(labIndicatorKey(biomarker)) === 1);
+    const imported = ready.map(({biomarker, page}) => ({
+        ...biomarker,
+        source: {indicator: biomarker.indicator, unit: biomarker.unit, page, pendingReview: true},
+    }));
+    const readyRows = new Set(ready);
+    return {imported, needsReview: available.filter(row => !readyRows.has(row))};
+}

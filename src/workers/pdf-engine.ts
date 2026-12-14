@@ -54,7 +54,7 @@ function signatureArea(item: TextItem, viewport: Viewport) {
 
 type RecognizeRegion = { anchor?: TextItem; image?: Region };
 
-async function recognizePage(worker: OcrWorkerApi, pdfjs: typeof PdfJs, page: PdfPage, {
+async function recognizePage(read: (image: Blob) => Promise<string>, pdfjs: typeof PdfJs, page: PdfPage, {
     anchor,
     image
 }: RecognizeRegion = {}) {
@@ -82,7 +82,7 @@ async function recognizePage(worker: OcrWorkerApi, pdfjs: typeof PdfJs, page: Pd
             annotationMode: pdfjs.AnnotationMode.DISABLE,
             transform: [1, 0, 0, 1, -area.left, -area.top],
         }).promise;
-        return await worker.recognize(await canvas.convertToBlob({type: 'image/png'}));
+        return await read(await canvas.convertToBlob({type: 'image/png'}));
     } finally {
         canvas.width = canvas.height = 0;
     }
@@ -113,8 +113,11 @@ export async function extractLabInWorker(
     file: File,
     base: string,
     onPage: (page: number, total: number) => void,
+    includeOcr = false,
 ): Promise<LabSuggestion[]> {
-    const {loading} = await openPdf(file, base);
+    const {pdfjs, loading} = await openPdf(file, base);
+    let thread: Worker | undefined;
+    let ocr: OcrWorkerApi | undefined;
     try {
         const document = await loading.promise;
         const suggestions: LabSuggestion[] = [];
@@ -122,11 +125,24 @@ export async function extractLabInWorker(
             onPage(number, document.numPages);
             const page = await document.getPage(number);
             const {items} = await page.getTextContent();
-            suggestions.push(...extractLabSuggestions(pageText(items, true), number));
+            const text = pageText(items, true);
+            let rows = extractLabSuggestions(text, number);
+            if (includeOcr && !rows.length && text.replace(/[^\p{L}\d]/gu, '').length < SCANNED_PAGE_LETTERS) {
+                if (!ocr) {
+                    thread = new Worker(new URL('./ocr.worker.ts', import.meta.url), {type: 'module', name: 'lab-ocr'});
+                    ocr = wrap<OcrWorkerApi>(thread);
+                    await ocr.initialize(base, proxy(() => {}));
+                    await ocr.sparseMode();
+                }
+                const worker = ocr;
+                rows = extractLabSuggestions(await recognizePage(image => worker.recognizeTable(image), pdfjs, page), number);
+            }
+            suggestions.push(...rows);
             page.cleanup();
         }
         return suggestions;
     } finally {
+        thread?.terminate();
         await loading.destroy();
     }
 }
@@ -196,7 +212,7 @@ export async function analyzeInWorker(file: File, base: string, onProgress: (eve
                 currentPage = number;
                 signal.throwIfAborted();
                 const page = await document.getPage(number);
-                pages[number - 1] += '\n' + (await recognizePage(worker, pdfjs, page));
+                pages[number - 1] += '\n' + (await recognizePage(image => worker.recognize(image), pdfjs, page));
             }
             const result = extractFields(pages.join('\f'), institutions);
             if (!result.doctor && signatures.length) {
@@ -205,7 +221,7 @@ export async function analyzeInWorker(file: File, base: string, onProgress: (eve
                 for (const {page, region} of signatures.slice(0, 2)) {
                     currentPage = page.pageNumber;
                     signal.throwIfAborted();
-                    text.push(await recognizePage(worker, pdfjs, page, region));
+                    text.push(await recognizePage(image => worker.recognize(image), pdfjs, page, region));
                 }
                 const doctor = extractSignatureDoctor(text.join('\n'));
                 if (doctor) result.doctor = doctor;

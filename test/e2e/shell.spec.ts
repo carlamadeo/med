@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {navigateTo, openLibraryFilters} from './nav';
-import {pdf} from './pdf-fixture';
+import {pdf, scannedPdf, textLabPdf} from './pdf-fixture';
 import axe from 'axe-core';
 
 const sessionKey = 'mis-estudios:drive-session:123-test.apps.googleusercontent.com';
@@ -1385,23 +1385,76 @@ test('protege los cambios y el archivo al cerrar el editor', async ({page}) => {
     await expect(editor).toBeHidden();
 });
 
+test('permite desplazar un documento ampliado hasta ambos bordes', async ({page, browserName, hasTouch}) => {
+    const attachment = Buffer.from(textLabPdf([
+        ['Determinacion', 'Resultado', 'Unidad', 'Referencia'],
+        ['Sodio', '140', 'mmol/L', '135 - 145'],
+    ]), 'base64');
+    await page.route('https://www.googleapis.com/drive/v3/files/study-1?**', route =>
+        new URL(route.request().url()).searchParams.get('alt') === 'media'
+            ? route.fulfill({contentType: 'application/pdf', body: attachment})
+            : route.fulfill({json: files[0]}));
+
+    await page.goto('/');
+    await navigateTo(page, 'cronologia');
+    await page.getByRole('button', {name: 'Ver detalle de Mamografía bilateral'}).click();
+    await page.getByRole('button', {name: 'Ver documento', exact: true}).click();
+    const stage = page.getByRole('region', {name: 'Página del documento'});
+    const image = stage.getByRole('img');
+    await expect(image).toBeVisible();
+    await image.evaluate((element: HTMLImageElement) => element.decode());
+
+    await page.getByRole('button', {name: 'Acercar', exact: true}).click();
+    await page.getByRole('button', {name: 'Acercar', exact: true}).click();
+    const size = () => stage.evaluate(element => ({
+        offset: element.scrollLeft,
+        available: element.scrollWidth - element.clientWidth,
+        left: element.getBoundingClientRect().left,
+        right: element.getBoundingClientRect().right,
+    }));
+    expect((await size()).available).toBeGreaterThan(20);
+    expect((await image.boundingBox())!.x).toBeGreaterThanOrEqual((await size()).left);
+
+    await stage.scrollIntoViewIfNeeded();
+    const box = (await stage.boundingBox())!;
+    const start = box.x + box.width * 0.75;
+    const finish = box.x + box.width * 0.25;
+    const y = box.y + Math.min(box.height * 0.4, 60);
+    if (hasTouch && browserName === 'chromium') {
+        const touch = await page.context().newCDPSession(page);
+        await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: start, y}]});
+        for (const step of [0.25, 0.5, 0.75, 1]) {
+            await touch.send('Input.dispatchTouchEvent', {
+                type: 'touchMove', touchPoints: [{x: start + (finish - start) * step, y}],
+            });
+        }
+        await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    } else {
+        await page.mouse.move(start, y);
+        await page.mouse.down();
+        await page.mouse.move(finish, y, {steps: 5});
+        await page.mouse.up();
+    }
+    await expect.poll(async () => (await size()).offset).toBeGreaterThan(20);
+
+    await page.getByRole('button', {name: 'Rotar 90 grados'}).click();
+    await expect(image).toHaveAttribute('data-quarter-turn', 'true');
+    await stage.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    const right = (await image.boundingBox())!;
+    expect(right.x + right.width).toBeLessThanOrEqual((await size()).right + 1);
+    await stage.evaluate(element => { element.scrollLeft = 0; });
+    expect((await image.boundingBox())!.x).toBeGreaterThanOrEqual((await size()).left - 1);
+});
+
 test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo', async ({page}) => {
     const rows = [
         ['Determinacion', 'Resultado', 'Unidad', 'Referencia'],
         ['Creatinina', '0,95', 'mg/dL', '0,6 - 1,2'],
         ['Sodio', '140', 'mmol/L', '135 - 145'],
         ['Potasio', '4,5', 'mmol/L', '3,5 - 5,1'],
+        ['Potasio', '4,7', 'mmol/L', '3,5 - 5,1'],
     ];
-    const text = rows.map((row, index) => row.map((cell, column) =>
-        `1 0 0 1 ${[50, 230, 330, 430][column]} ${740 - index * 25} Tm (${cell}) Tj`).join(' ')).join(' ');
-    const stream = `BT /F1 12 Tf ${text} ET`;
-    const attachment = Buffer.from(pdf([
-        '<< /Type /Catalog /Pages 2 0 R >>',
-        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    ]), 'base64');
+    const attachment = Buffer.from(textLabPdf(rows), 'base64');
     let saved = {...files[0]!};
     await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
         const query = new URL(route.request().url()).searchParams.get('q') ?? '';
@@ -1429,8 +1482,19 @@ test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo'
     await extract.click();
     const review = editor.getByRole('group', {name: 'Resultados encontrados'});
     const creatinine = review.getByRole('checkbox', {name: /Creatinina.*0,95.*Página 1/});
+    const sodium = review.getByRole('checkbox', {name: /Sodio.*140.*Página 1/});
+    const potassium = review.getByRole('checkbox', {name: /Potasio.*4,5.*Página 1/});
+    const otherPotassium = review.getByRole('checkbox', {name: /Potasio.*4,7.*Página 1/});
     await expect(creatinine).toBeVisible();
     await expect(editor.getByRole('spinbutton', {name: 'Valor del biomarcador'})).toHaveCount(0);
+    await potassium.check();
+    await review.getByRole('button', {name: 'Seleccionar todo', exact: true}).click();
+    await expect(creatinine).toBeChecked();
+    await expect(sodium).toBeChecked();
+    await expect(potassium).toBeChecked();
+    await expect(otherPotassium).not.toBeChecked();
+    await review.getByRole('button', {name: 'Deseleccionar todo', exact: true}).click();
+    await expect(review.locator('input:checked')).toHaveCount(0);
     await creatinine.check();
     await review.getByRole('button', {name: 'Agregar resultados seleccionados (1)'}).click();
     const value = editor.getByRole('spinbutton', {name: 'Valor del biomarcador'});
@@ -1443,14 +1507,16 @@ test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo'
     });
     await expect(review).toHaveCount(0);
     await extract.click();
-    await expect(review.getByRole('checkbox', {name: /Sodio.*140.*Página 1/})).toBeVisible();
+    await expect(sodium).toBeVisible();
     await expect(creatinine).toHaveCount(0);
     await expect(value).toHaveValue('0.96');
 
     await editor.getByRole('button', {name: 'Quitar archivo seleccionado'}).click();
     await extract.click();
-    await review.getByRole('checkbox', {name: /Sodio.*140.*Página 1/}).check();
-    await expect(review.getByRole('checkbox', {name: /Potasio/})).not.toBeChecked();
+    await review.getByRole('button', {name: 'Seleccionar todo', exact: true}).click();
+    await expect(sodium).toBeChecked();
+    await expect(potassium).not.toBeChecked();
+    await expect(otherPotassium).not.toBeChecked();
     await editor.getByRole('button', {name: 'Guardar cambios'}).click();
     await expect(editor).toBeHidden();
     expect(JSON.parse(saved.description).biomarkers).toEqual([{
@@ -1464,6 +1530,125 @@ test('extrae resultados de laboratorio de un PDF guardado y de un adjunto nuevo'
     await expect(page.getByRole('heading', {name: 'Creatinina corregida'})).toBeVisible();
     await expect(page.getByText('0,96 mg/dL').first()).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Sodio', exact: true})).toBeVisible();
+});
+
+test('lee informes archivados en lote y guarda solo los resultados nuevos que se confirmaron', async ({page}) => {
+    test.setTimeout(90_000);
+    const headings = ['Determinacion', 'Resultado', 'Unidad', 'Referencia'];
+    const attachment = textLabPdf([
+        headings,
+        ['Creatinina', '0,95', 'mg/dL', '0,6 - 1,2'],
+        ['Sodio', '140', 'mmol/L', '135 - 145'],
+        ['Potasio', '4,5', 'mmol/L', '3,5 - 5,1'],
+        ['Potasio', '4,7', 'mmol/L', '3,5 - 5,1'],
+    ]);
+    const corrected = {
+        indicator: 'Creatinina corregida', value: 0.96, unit: 'mg/dL',
+        source: {indicator: 'Creatinina', unit: 'mg/dL'},
+    };
+    const fileFor = (index: number, title: string, mimeType: string, biomarkers?: unknown[]) => ({
+        ...files[index]!,
+        mimeType,
+        description: JSON.stringify({
+            ...JSON.parse(files[index]!.description),
+            title, hasPdf: mimeType === 'application/pdf', biomarkers,
+        }),
+    });
+    const archived = new Map([
+        ['study-1', fileFor(0, 'Informe de texto', 'application/pdf', [corrected])],
+        ['study-2', fileFor(1, 'Informe escaneado', 'application/pdf')],
+        ['study-3', fileFor(2, 'Foto de laboratorio', 'image/jpeg')],
+    ]);
+    const media = new Map<string, string>([['study-1', attachment]]);
+    await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
+        const query = new URL(route.request().url()).searchParams.get('q') ?? '';
+        return query.includes('estudio-v1')
+            ? route.fulfill({json: {files: [...archived.values()]}})
+            : route.fallback();
+    });
+    const patched: string[] = [];
+    await page.route(/^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/study-\d+\?/, route => {
+        const url = new URL(route.request().url());
+        const id = url.pathname.split('/').at(-1)!;
+        const file = archived.get(id);
+        if (!file) return route.fallback();
+        if (url.searchParams.get('alt') === 'media') {
+            const encoded = media.get(id)!;
+            return route.fulfill({contentType: file.mimeType, body: Buffer.from(encoded, 'base64')});
+        }
+        if (route.request().method() === 'PATCH') {
+            const {description} = route.request().postDataJSON() as {description: string};
+            const updated = {...file, description, version: String(Number(file.version) + 1)};
+            patched.push(id);
+            archived.set(id, updated);
+            return route.fulfill({json: updated});
+        }
+        return route.fulfill({json: file});
+    });
+
+    await page.goto('/');
+    const jpeg = await page.evaluate(rows => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1550;
+        canvas.height = 420;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'black';
+        ctx.font = '42px Arial';
+        rows.forEach((row, line) => row.forEach((cell, column) =>
+            ctx.fillText(cell, [55, 500, 780, 1080][column]!, 100 + line * 110)));
+        return canvas.toDataURL('image/jpeg', 0.98).split(',')[1]!;
+    }, [headings, ['Cloro', '102', 'mmol/L', '96 - 106']]);
+    media.set('study-2', scannedPdf(jpeg, 1550, 420));
+    media.set('study-3', jpeg);
+
+    await navigateTo(page, 'laboratorio');
+    await page.getByRole('button', {name: 'Procesar informes existentes'}).click();
+    const batch = page.getByRole('dialog', {name: 'Procesar informes existentes'});
+    await batch.getByRole('button', {name: 'Leer informes'}).click();
+    const saveButton = batch.getByRole('button', {name: 'Guardar resultados (3)'});
+    await expect(saveButton).toBeVisible({timeout: 50_000});
+    expect(patched).toEqual([]);
+    await expect(batch.getByText(/2 filas para resolver a mano/)).toBeVisible();
+    await batch.getByRole('button', {name: 'Deseleccionar todos los informes', exact: true}).click();
+    await expect(batch.getByRole('button', {name: 'Guardar resultados (0)'})).toBeDisabled();
+    await batch.getByRole('button', {name: 'Seleccionar todos los informes', exact: true}).click();
+    await expect(saveButton).toBeEnabled();
+    await batch.getByText(/Foto de laboratorio.*1 resultado nuevo/).click();
+    await batch.getByRole('checkbox', {name: 'Incluir Foto de laboratorio'}).uncheck();
+    await batch.getByRole('button', {name: 'Guardar resultados (2)'}).click();
+    await expect(batch.getByText(/Se guardaron 2 resultados en 2 informes/)).toBeVisible();
+    expect(patched.sort()).toEqual(['study-1', 'study-2']);
+    expect(JSON.parse(archived.get('study-1')!.description).biomarkers).toEqual([
+        corrected,
+        {indicator: 'Sodio', value: 140, unit: 'mmol/L', reference: '135 - 145',
+            source: {indicator: 'Sodio', unit: 'mmol/L', page: 1, pendingReview: true}},
+    ]);
+    await batch.getByRole('button', {name: 'Cerrar', exact: true}).last().click();
+    await page.getByRole('checkbox', {name: 'Pendientes de revisión (2)'}).check();
+    await expect(page.getByRole('heading', {name: 'Sodio', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Cloro', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Creatinina corregida'})).toHaveCount(0);
+    await page.getByRole('button', {name: 'Informe de texto', exact: true}).click();
+    await page.getByRole('dialog', {name: 'Informe de texto'}).getByRole('button', {name: 'Editar'}).click();
+    const editor = page.getByRole('dialog', {name: 'Editar estudio'});
+    await editor.getByRole('checkbox', {name: /Revisado.*Página 1/}).check();
+    await editor.getByRole('button', {name: 'Guardar cambios'}).click();
+    await expect(editor).toBeHidden();
+    await expect(page.getByRole('checkbox', {name: 'Pendientes de revisión (1)'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Sodio', exact: true})).toHaveCount(0);
+
+    await page.getByRole('button', {name: 'Procesar informes existentes'}).click();
+    await batch.getByRole('button', {name: 'Leer informes'}).click();
+    const saveRemaining = batch.getByRole('button', {name: 'Guardar resultados (1)'});
+    await expect(saveRemaining).toBeVisible({timeout: 50_000});
+    const photo = archived.get('study-3')!;
+    archived.set('study-3', {...photo, version: '2'});
+    patched.length = 0;
+    await saveRemaining.click();
+    await expect(batch.getByText(/Quedó 1 informe sin guardar/)).toBeVisible();
+    expect(patched).toEqual([]);
 });
 
 test('permite conservar y descartar el borrador con teclado', async ({page, browserName}) => {

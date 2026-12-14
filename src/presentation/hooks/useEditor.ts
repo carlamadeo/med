@@ -26,7 +26,7 @@
  */
 import {useEffect, useRef, useState, useCallback} from 'preact/hooks';
 import {useSignal} from '@preact/signals';
-import {analyzePdf, extractLabFromPdf, validateDocument} from '@data/pdf-analysis';
+import {analyzePdf, extractLabFromDocument, validateDocument} from '@data/pdf-analysis';
 import {readVerifiedStudyAttachment} from '@data/verified-study-attachment';
 import {createPhotoPagesPdf} from '@data/photo-pages-pdf';
 import type {PhotoPage} from '@data/photo-pages-pdf';
@@ -184,7 +184,7 @@ export function useEditor({
             }
             if (!active()) return;
             if (!file) throw new Error('Adjuntá un informe PDF para leer sus resultados.');
-            const suggestions = await extractLabFromPdf(file, signal, (page, total) => {
+            const suggestions = await extractLabFromDocument(file, signal, (page, total) => {
                 if (active()) setLabRead({status: 'reading', message: `Leyendo página ${page} de ${total}…`});
             });
             if (token !== undefined && await driveAuth.getAccessToken() !== token) throw new DriveSessionError();

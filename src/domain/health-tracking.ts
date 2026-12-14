@@ -12,7 +12,12 @@ export function cleanBiomarkers(value: unknown): Biomarker[] {
         const sourceIndicator = shortText(raw.source?.indicator);
         return [{
             indicator, value: raw.value, unit: shortText(raw.unit), reference: shortText(raw.reference) || undefined,
-            ...(sourceIndicator ? {source: {indicator: sourceIndicator, unit: shortText(raw.source.unit)}} : {}),
+            ...(sourceIndicator ? {source: {
+                indicator: sourceIndicator,
+                unit: shortText(raw.source.unit),
+                ...(Number.isSafeInteger(raw.source.page) && raw.source.page > 0 ? {page: raw.source.page} : {}),
+                ...(raw.source.pendingReview === true ? {pendingReview: true} : {}),
+            }} : {}),
         }];
     });
 }

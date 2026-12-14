@@ -1,7 +1,7 @@
 /** Main-thread boundary: validate the attachment, then delegate all PDF work. */
 import {proxy, releaseProxy, wrap, type Remote} from 'comlink';
 import {extractFields, type ExtractedFields} from '@domain/extract';
-import type {LabSuggestion} from '@domain/lab-extraction';
+import {extractLabSuggestions, type LabSuggestion} from '@domain/lab-extraction';
 import type {AnalysisProgress, PdfWorkerApi} from '@workers/protocol';
 import type {OcrWorkerApi} from '@workers/ocr.worker';
 
@@ -49,21 +49,37 @@ export async function validateDocument(file: Blob): Promise<'application/pdf' | 
     throw new Error('Elegí un archivo PDF, JPEG o PNG válido.');
 }
 
-export async function extractLabFromPdf(
+export async function extractLabFromDocument(
     file: File,
     signal: AbortSignal,
     onPage: (page: number, total: number) => void,
+    includeOcr = false,
 ): Promise<LabSuggestion[]> {
     signal.throwIfAborted();
-    if (await validateDocument(file) !== 'application/pdf') throw new Error('Elegí un informe PDF.');
+    const type = await validateDocument(file);
     signal.throwIfAborted();
+    if (type !== 'application/pdf') {
+        if (!includeOcr) throw new Error('Elegí un informe PDF.');
+        onPage(1, 1);
+        const text = await runWorkerTask<OcrWorkerApi, string>(
+            new Worker(new URL('../workers/ocr.worker.ts', import.meta.url), {type: 'module', name: 'lab-ocr'}),
+            signal,
+            'No pudimos iniciar la lectura de la imagen.',
+            async (api, base) => {
+                await api.initialize(base, proxy(() => {}));
+                await api.sparseMode();
+                return api.recognizeTable(file);
+            },
+        );
+        return extractLabSuggestions(text, 1);
+    }
     return runWorkerTask<PdfWorkerApi, LabSuggestion[]>(
         new Worker(new URL('../workers/pdf.worker.ts', import.meta.url), {type: 'module', name: 'lab-analysis'}),
         signal,
         'No pudimos iniciar la lectura de resultados.',
         (api, base) => api.extractLab(file, base, proxy((page: number, total: number) => {
             if (!signal.aborted) onPage(page, total);
-        })),
+        }), includeOcr),
     );
 }
 
