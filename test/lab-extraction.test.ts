@@ -1,6 +1,14 @@
 import {describe, expect, it} from 'vitest';
 import {cleanBiomarkers} from '@domain/health-tracking';
-import {addLabSuggestions, availableLabSuggestions, extractLabSuggestions, planLabImport} from '@domain/lab-extraction';
+import {
+    addLabSuggestions,
+    availableLabSuggestions,
+    extractLabPage,
+    extractLabSuggestions,
+    LAB_JSON_PROMPT,
+    parseLabJson,
+    planLabImport,
+} from '@domain/lab-extraction';
 
 const table = [
     'Determinación  Resultado  Unidad  Valores de referencia',
@@ -62,5 +70,71 @@ describe('laboratory extraction', () => {
             source: {indicator: 'Potasio', unit: 'mmol/L', page: 2, pendingReview: true},
         });
         expect(planLabImport([...existing, ...result.imported], rows).imported).toEqual([]);
+    });
+
+    it('parses Gemini JSON output including markdown fences, Spanish keys and localized numbers', () => {
+        expect(LAB_JSON_PROMPT).toContain('"indicator"');
+        const fenced = [
+            'Aquí tenés los resultados:',
+            '```json',
+            JSON.stringify([
+                {indicator: 'Glucemia', value: 94.5, unit: 'mg/dL', reference: '70 - 100', page: 2},
+                {indicador: 'Leucocitos', valor: '6.250,75', unidad: 'células/µL', referencia: '4.000 - 10.000'},
+                {indicator: 'Orina', value: 'Negativo', unit: ''},
+            ]),
+            '```',
+        ].join('\n');
+        const result = parseLabJson(fenced);
+        expect(result.error).toBeUndefined();
+        expect(result.skipped).toBe(1);
+        expect(result.suggestions.map(row => ({...row.biomarker, page: row.page}))).toEqual([
+            {indicator: 'Glucemia', value: 94.5, unit: 'mg/dL', reference: '70 - 100', page: 2},
+            {indicator: 'Leucocitos', value: 6250.75, unit: 'células/µL', reference: '4.000 - 10.000', page: 1},
+        ]);
+
+        const wrapped = parseLabJson('{"resultados":[{"parametro":"TSH","resultado":"1,85","unidad":"µUI/mL"}]}');
+        expect(wrapped.error).toBeUndefined();
+        expect(wrapped.suggestions[0]?.biomarker).toEqual({
+            indicator: 'TSH', value: 1.85, unit: 'µUI/mL', reference: undefined,
+        });
+
+        expect(parseLabJson('   ').error).toContain('Pegá el JSON');
+        expect(parseLabJson('no es json').error).toContain('JSON válido');
+        expect(parseLabJson('{"foo":123}').error).toContain('lista de resultados');
+        expect(parseLabJson('[{"indicator":"Orina","value":"Negativo"}]').error).toContain('resultados numéricos válidos');
+    });
+
+    it('handles missing trailing columns, value+unit in one cell, multi-page tables and inline colon rows', () => {
+        const page1 = [
+            'Determinación  Resultado  Unidad  Valores de referencia',
+            'Creatinina  0,92  mg/dL',
+            'Sodio  140 mmol/L',
+        ].join('\n');
+        const first = extractLabPage(page1, 1);
+        expect(first.suggestions.map(row => row.biomarker)).toEqual([
+            {indicator: 'Creatinina', value: 0.92, unit: 'mg/dL', reference: undefined},
+            {indicator: 'Sodio', value: 140, unit: 'mmol/L', reference: undefined},
+        ]);
+
+        // Page 2 continues the table without repeating headers
+        const page2 = 'Potasio  4,4  mmol/L  3,5 - 5,1';
+        const second = extractLabPage(page2, 2, first.columns);
+        expect(second.suggestions.map(row => ({...row.biomarker, page: row.page}))).toEqual([
+            {indicator: 'Potasio', value: 4.4, unit: 'mmol/L', reference: '3,5 - 5,1', page: 2},
+        ]);
+
+        // Inline colon rows without a table header
+        const inline = [
+            'Paciente: 12345',
+            'Edad: 34 años',
+            'Glucemia: 94,5 mg/dL (70 - 100)',
+            'Hemoglobina: 13.8 g/dL Ref: 12.0 - 16.0',
+            'TSH: 2,1 µUI/mL',
+        ].join('\n');
+        expect(extractLabSuggestions(inline, 1).map(row => row.biomarker)).toEqual([
+            {indicator: 'Glucemia', value: 94.5, unit: 'mg/dL', reference: '70 - 100'},
+            {indicator: 'Hemoglobina', value: 13.8, unit: 'g/dL', reference: '12.0 - 16.0'},
+            {indicator: 'TSH', value: 2.1, unit: 'µUI/mL', reference: undefined},
+        ]);
     });
 });

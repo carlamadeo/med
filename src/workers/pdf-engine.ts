@@ -4,7 +4,7 @@
  * scripts/vendor.mjs) instead of being bundled: they ship workers, WASM, fonts and language data by URL.
  */
 import {extractFields, extractSignatureDoctor, type ExtractedFields} from '@domain/extract';
-import {extractLabSuggestions, type LabSuggestion} from '@domain/lab-extraction';
+import {extractLabPage, type LabSuggestion, type LabTableColumns} from '@domain/lab-extraction';
 
 import {signatureImages} from '@domain/pdf-signatures';
 import type {AnalysisProgress} from './protocol';
@@ -121,13 +121,14 @@ export async function extractLabInWorker(
     try {
         const document = await loading.promise;
         const suggestions: LabSuggestion[] = [];
+        let columns: LabTableColumns | undefined;
         for (let number = 1; number <= document.numPages; number++) {
             onPage(number, document.numPages);
             const page = await document.getPage(number);
             const {items} = await page.getTextContent();
             const text = pageText(items, true);
-            let rows = extractLabSuggestions(text, number);
-            if (includeOcr && !rows.length && text.replace(/[^\p{L}\d]/gu, '').length < SCANNED_PAGE_LETTERS) {
+            let parsed = extractLabPage(text, number, columns);
+            if (includeOcr && !parsed.suggestions.length && text.replace(/[^\p{L}\d]/gu, '').length < SCANNED_PAGE_LETTERS) {
                 if (!ocr) {
                     thread = new Worker(new URL('./ocr.worker.ts', import.meta.url), {type: 'module', name: 'lab-ocr'});
                     ocr = wrap<OcrWorkerApi>(thread);
@@ -135,9 +136,10 @@ export async function extractLabInWorker(
                     await ocr.sparseMode();
                 }
                 const worker = ocr;
-                rows = extractLabSuggestions(await recognizePage(image => worker.recognizeTable(image), pdfjs, page), number);
+                parsed = extractLabPage(await recognizePage(image => worker.recognizeTable(image), pdfjs, page), number, columns);
             }
-            suggestions.push(...rows);
+            columns = parsed.columns;
+            suggestions.push(...parsed.suggestions);
             page.cleanup();
         }
         return suggestions;

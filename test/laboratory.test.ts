@@ -109,4 +109,66 @@ describe('laboratory and biomarkers flow', () => {
         expect(detail?.textContent).toContain('Resultados de laboratorio');
         expect(detail?.textContent).toContain('102');
     });
+
+    it('imports biomarkers from Gemini JSON in EditorDialog and saves them', async () => {
+        await mountPage();
+        await act(async () => {
+            $<HTMLButtonElement>('.mobile-add-study').click();
+        });
+        const editor = document.querySelector<HTMLFormElement>('#editor-form')!;
+        const titleInput = editor.elements.namedItem('title') as HTMLInputElement;
+        const dateInput = editor.elements.namedItem('date') as HTMLInputElement;
+        await act(async () => {
+            titleInput.value = 'Laboratorio completo';
+            titleInput.dispatchEvent(new Event('input', {bubbles: true}));
+            dateInput.value = '2026-05-10';
+            dateInput.dispatchEvent(new Event('input', {bubbles: true}));
+        });
+        await act(async () => {
+            editor.querySelector<HTMLButtonElement>('[role="combobox"]')!.click();
+        });
+        await act(async () => {
+            editor.querySelector<HTMLLIElement>('[role="option"]')!.click();
+        });
+
+        const detailsList = [...editor.querySelectorAll<HTMLDetailsElement>('details.editor-advanced')];
+        const bioDetails = detailsList.find(el => el.textContent?.includes('Resultados de laboratorio'))!;
+        bioDetails.open = true;
+        const importBtn = [...bioDetails.querySelectorAll('button')].find(btn => btn.textContent?.includes('Importar JSON'))!;
+        await act(async () => {
+            importBtn.click();
+        });
+
+        const textarea = bioDetails.querySelector<HTMLTextAreaElement>('textarea')!;
+        await act(async () => {
+            textarea.value = '```json\n[{"indicator":"TSH","value":2.1,"unit":"µUI/mL","reference":"0.4 - 4.0"}]\n```';
+            textarea.dispatchEvent(new Event('input', {bubbles: true}));
+        });
+        const parseBtn = [...bioDetails.querySelectorAll('button')].find(btn => btn.textContent === 'Leer JSON')!;
+        await act(async () => {
+            parseBtn.click();
+        });
+
+        const addSelectedBtn = [...bioDetails.querySelectorAll('button')].find(btn => btn.textContent?.includes('Agregar resultados seleccionados'))!;
+        expect(addSelectedBtn.textContent).toContain('(1)');
+        await act(async () => {
+            addSelectedBtn.click();
+        });
+
+        const indicatorInput = bioDetails.querySelector<HTMLInputElement>('input[aria-label="Indicador del biomarcador"]')!;
+        expect(indicatorInput.value).toBe('TSH');
+
+        await act(async () => {
+            editor.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        });
+        await vi.waitFor(() => {
+            expect(document.body.textContent).toContain('Laboratorio completo');
+        });
+
+        await act(async () => {
+            $('#nav-laboratorio').click();
+        });
+        expect($('.laboratory').textContent).toContain('TSH');
+        expect($('.laboratory').textContent).toContain('2,1 µUI/mL');
+    });
 });

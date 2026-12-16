@@ -10,6 +10,7 @@ export interface Preferences {
     pageSize: number;
     timeZone: string;
     consultationMode: boolean;
+    geminiApiKey: string;
 }
 
 const STORAGE_KEY = 'mis-estudios-preferences';
@@ -35,6 +36,7 @@ export const defaultPreferences: Preferences = {
     pageSize: 50,
     timeZone: DEFAULT_APPOINTMENT_TIME_ZONE,
     consultationMode: false,
+    geminiApiKey: '',
 };
 
 function validate(value: Partial<Preferences>): Preferences {
@@ -47,6 +49,7 @@ function validate(value: Partial<Preferences>): Preferences {
             : defaultPreferences.pageSize,
         timeZone: isAppointmentTimeZone(value.timeZone) ? value.timeZone : defaultPreferences.timeZone,
         consultationMode: value.consultationMode === true,
+        geminiApiKey: typeof value.geminiApiKey === 'string' ? value.geminiApiKey.trim().slice(0, 200) : '',
     };
 }
 

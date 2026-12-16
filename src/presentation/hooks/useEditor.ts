@@ -38,6 +38,7 @@ import type {ExtractedFields} from '@domain/extract';
 import {isValidDate, normalize} from '@domain/utils';
 import type {Biomarker, Operation, Study, StudyDraft} from '@domain/models';
 import {isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy, studies, portals} from '../state/store';
+import {preferences} from '../state/preferencesStore';
 
 type SuggestionField = keyof ExtractedFields;
 type LabRead =
@@ -184,9 +185,12 @@ export function useEditor({
             }
             if (!active()) return;
             if (!file) throw new Error('Adjuntá un informe PDF para leer sus resultados.');
+            const geminiKey = preferences.value.geminiApiKey;
+            const usingGemini = Boolean(geminiKey && navigator.onLine);
+            if (usingGemini) setLabRead({status: 'reading', message: 'Analizando resultados con Gemini…'});
             const suggestions = await extractLabFromDocument(file, signal, (page, total) => {
-                if (active()) setLabRead({status: 'reading', message: `Leyendo página ${page} de ${total}…`});
-            });
+                if (active() && !usingGemini) setLabRead({status: 'reading', message: `Leyendo página ${page} de ${total}…`});
+            }, false, geminiKey);
             if (token !== undefined && await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
             if (active()) setLabRead({status: 'review', file, suggestions});
         } catch (err) {

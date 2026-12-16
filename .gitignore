@@ -22,3 +22,4 @@ report_*.sarif.json
 
 
 .env.telegram
+.env.labs
