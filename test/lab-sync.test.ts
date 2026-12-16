@@ -1,7 +1,13 @@
 import {describe, expect, it, vi} from 'vitest';
 import type {Study} from '@domain/models';
-import {extractBiomarkersWithGemini} from '@data/gemini-lab';
-import {isLaboratoryStudy, parseCliOptions, syncLaboratoryBiomarkers} from '../src/bot/lab-sync';
+import {extractBiomarkersWithGemini, proposeLabNormalizationWithGemini} from '@data/gemini-lab';
+import {buildLabJsonPrompt} from '@domain/lab-extraction';
+import {
+    isLaboratoryStudy,
+    normalizeLaboratoryBiomarkers,
+    parseCliOptions,
+    syncLaboratoryBiomarkers,
+} from '../src/bot/lab-sync';
 
 function makeStudy(overrides: Partial<Study> & Pick<Study, 'id' | 'title' | 'date'>): Study {
     return {
@@ -49,7 +55,7 @@ describe('Gemini lab extraction', () => {
         });
 
         expect(calls).toHaveLength(2);
-        expect(calls[0]!.url).toContain('gemini-2.5-flash:generateContent');
+        expect(calls[0]!.url).toContain('gemini-3.5-flash-lite:generateContent');
         expect((calls[0]!.init?.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key');
         expect(result).toEqual([
             {
@@ -88,12 +94,14 @@ describe('lab-sync batch orchestration', () => {
             authorize: false,
             reset: true,
             clearOnly: false,
+            normalize: false,
             all: false,
             dryRun: true,
             limit: 5,
             delayMs: 0,
             help: false,
         });
+        expect(parseCliOptions(['--normalize', '--dry-run']).normalize).toBe(true);
     });
 
     it('clears all existing biomarkers first on --reset and then extracts fresh ones with updated revisions', async () => {
@@ -183,5 +191,71 @@ describe('lab-sync batch orchestration', () => {
         expect(clearOnly).toEqual({cleared: 1, clearFailed: 0, processed: 0, saved: 0, empty: 0, failed: 0});
         expect(saveStudy).toHaveBeenCalledTimes(1);
         expect(extractBiomarkers).not.toHaveBeenCalled();
+    });
+
+    it('includes known indicators in the prompt and normalizes existing studies in one Gemini call', async () => {
+        const prompt = buildLabJsonPrompt(['TSH', 'Albúmina', 'TSH']);
+        expect(prompt).toContain('Albúmina, TSH');
+
+        const fetchImpl: typeof fetch = vi.fn(async () => new Response(JSON.stringify({
+            candidates: [{
+                content: {
+                    parts: [{
+                        text: JSON.stringify([
+                            {fromIndicator: 'Alanina Aminotransferasa (ALT)', fromUnit: 'U/l', toIndicator: 'ALT (TGP)', toUnit: 'U/L'},
+                            {fromIndicator: 'ALBUMINA', fromUnit: '%', toIndicator: 'Albúmina', toUnit: 'g/dL'},
+                        ]),
+                    }],
+                },
+            }],
+        }), {status: 200}));
+
+        const mappings = await proposeLabNormalizationWithGemini([
+            {indicator: 'Alanina Aminotransferasa (ALT)', unit: 'U/l'},
+            {indicator: 'ALBUMINA', unit: '%'},
+        ], {apiKey: 'k', fetchImpl});
+        // Rejects the unsafe % -> g/dL mapping while keeping the valid ALT rename
+        expect(mappings).toEqual([
+            {fromIndicator: 'Alanina Aminotransferasa (ALT)', fromUnit: 'U/l', toIndicator: 'ALT (TGP)', toUnit: 'U/L'},
+        ]);
+
+        const saved: Array<{id: string; biomarkers: Study['biomarkers']}> = [];
+        const summary = await normalizeLaboratoryBiomarkers({
+            listStudies: async () => [
+                makeStudy({
+                    id: 's1',
+                    title: 'Lab 2018',
+                    date: '2018-01-11',
+                    biomarkers: [
+                        {indicator: 'Alanina Aminotransferasa (ALT)', value: 14, unit: 'U/l', reference: '10 a 49._page 3'},
+                        {indicator: 'ALBUMINA', value: 4.46, unit: 'gr/dL.', reference: '3.5 a 5.2_page 1'},
+                    ],
+                }),
+            ],
+            proposeNormalization: async () => mappings,
+            saveStudy: async (study, biomarkers) => {
+                saved.push({id: study.id, biomarkers});
+                return {...study, biomarkers};
+            },
+            log: () => {},
+        }, {dryRun: false});
+
+        expect(summary).toEqual({mappings: 1, updated: 1, failed: 0});
+        expect(saved[0]?.biomarkers).toEqual([
+            {
+                indicator: 'ALT (TGP)',
+                value: 14,
+                unit: 'U/L',
+                reference: '10 a 49',
+                source: {indicator: 'Alanina Aminotransferasa (ALT)', unit: 'U/l'},
+            },
+            {
+                indicator: 'ALBUMINA',
+                value: 4.46,
+                unit: 'g/dL',
+                reference: '3.5 a 5.2',
+                source: {indicator: 'ALBUMINA', unit: 'gr/dL.'},
+            },
+        ]);
     });
 });

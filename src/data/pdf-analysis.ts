@@ -56,6 +56,7 @@ export async function extractLabFromDocument(
     onPage: (page: number, total: number) => void,
     includeOcr = false,
     geminiApiKey?: string,
+    knownIndicators?: readonly string[],
 ): Promise<LabSuggestion[]> {
     signal.throwIfAborted();
     const type = await validateDocument(file);
@@ -63,7 +64,7 @@ export async function extractLabFromDocument(
     const key = geminiApiKey?.trim();
     if (key && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         onPage(1, 1);
-        return extractLabSuggestionsWithGemini(file, {apiKey: key, signal});
+        return extractLabSuggestionsWithGemini(file, {apiKey: key, knownIndicators, signal});
     }
     if (type !== 'application/pdf') {
         if (!includeOcr) throw new Error('Elegí un informe PDF.');

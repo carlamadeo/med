@@ -5,7 +5,15 @@ import {DriveStudyRepository} from '@data/drive-study-repository';
 import {hasStudyAttachment} from '@domain/library';
 import type {Biomarker, Study, StudyDraft} from '@domain/models';
 import {normalize} from '@domain/utils';
-import {DEFAULT_GEMINI_MODEL, extractBiomarkersWithGemini} from '@data/gemini-lab';
+import {
+    DEFAULT_GEMINI_MODEL,
+    extractBiomarkersWithGemini,
+    proposeLabNormalizationWithGemini,
+    type LabNormalizationEntry,
+    type LabNormalizationMapping,
+} from '@data/gemini-lab';
+import {cleanBiomarkers} from '@domain/health-tracking';
+import {canonicalLabUnit, cleanLabReference} from '@domain/lab-normalization';
 import {authorizeGoogle, createDriveSession, resolveGoogleAuthDir} from './google';
 
 const STUDY_FIELDS = 'id,name,description,version,modifiedTime,mimeType,trashed,appProperties';
@@ -15,6 +23,7 @@ export interface LabSyncOptions {
     authorize: boolean;
     reset: boolean;
     clearOnly: boolean;
+    normalize: boolean;
     all: boolean;
     dryRun: boolean;
     limit?: number;
@@ -25,10 +34,23 @@ export interface LabSyncOptions {
 export interface LabSyncDeps {
     listStudies: () => Promise<Study[]>;
     downloadAttachment: (study: Study) => Promise<File>;
-    extractBiomarkers: (file: File) => Promise<Biomarker[]>;
+    extractBiomarkers: (file: File, knownIndicators: readonly string[]) => Promise<Biomarker[]>;
     saveStudy: (study: Study, biomarkers: Biomarker[]) => Promise<Study>;
     sleep?: (ms: number) => Promise<void>;
     log?: (line: string) => void;
+}
+
+export interface LabNormalizeDeps {
+    listStudies: () => Promise<Study[]>;
+    proposeNormalization: (entries: readonly LabNormalizationEntry[]) => Promise<LabNormalizationMapping[]>;
+    saveStudy: (study: Study, biomarkers: Biomarker[]) => Promise<Study>;
+    log?: (line: string) => void;
+}
+
+export interface LabNormalizeSummary {
+    mappings: number;
+    updated: number;
+    failed: number;
 }
 
 export interface LabSyncSummary {
@@ -72,6 +94,7 @@ export function parseCliOptions(argv: readonly string[]): LabSyncOptions {
         authorize: false,
         reset: false,
         clearOnly: false,
+        normalize: false,
         all: false,
         dryRun: false,
         delayMs: 1_500,
@@ -82,6 +105,7 @@ export function parseCliOptions(argv: readonly string[]): LabSyncOptions {
         if (arg === 'authorize') options.authorize = true;
         else if (arg === '--reset') options.reset = true;
         else if (arg === '--clear-only') options.clearOnly = true;
+        else if (arg === '--normalize') options.normalize = true;
         else if (arg === '--all') options.all = true;
         else if (arg === '--dry-run') options.dryRun = true;
         else if (arg === '--help' || arg === '-h') options.help = true;
@@ -102,7 +126,7 @@ export function parseCliOptions(argv: readonly string[]): LabSyncOptions {
 
 export async function syncLaboratoryBiomarkers(
     deps: LabSyncDeps,
-    options: Omit<LabSyncOptions, 'authorize' | 'help'>,
+    options: Omit<LabSyncOptions, 'authorize' | 'help' | 'normalize'>,
 ): Promise<LabSyncSummary> {
     const log = deps.log ?? console.log;
     const sleep = deps.sleep ?? (ms => delay(ms));
@@ -148,6 +172,13 @@ export async function syncLaboratoryBiomarkers(
         .sort((a, b) => b.date.localeCompare(a.date));
     const targets = options.limit ? candidates.slice(0, options.limit) : candidates;
 
+    const knownIndicators = new Set<string>();
+    for (const study of byId.values()) {
+        for (const row of study.biomarkers ?? []) {
+            if (row.indicator.trim()) knownIndicators.add(row.indicator.trim());
+        }
+    }
+
     log(`Fase 2 (Gemini): ${targets.length} ${targets.length === 1 ? 'estudio para procesar' : 'estudios para procesar'}${options.limit && candidates.length > targets.length ? ` (de ${candidates.length} disponibles)` : ''}.`);
     for (let index = 0; index < targets.length; index++) {
         const study = targets[index]!;
@@ -160,12 +191,13 @@ export async function syncLaboratoryBiomarkers(
         summary.processed++;
         try {
             const file = await deps.downloadAttachment(study);
-            const biomarkers = await deps.extractBiomarkers(file);
+            const biomarkers = await deps.extractBiomarkers(file, [...knownIndicators]);
             if (!biomarkers.length) {
                 summary.empty++;
                 log(`${prefix} → sin indicadores numéricos detectados`);
             } else {
                 await deps.saveStudy(study, biomarkers);
+                for (const row of biomarkers) knownIndicators.add(row.indicator);
                 summary.saved++;
                 log(`${prefix} → ${biomarkers.length} indicadores guardados (pendientes de revisión)`);
             }
@@ -180,6 +212,94 @@ export async function syncLaboratoryBiomarkers(
     return summary;
 }
 
+function pairKey(indicator: string, unit: string): string {
+    return JSON.stringify([indicator.trim(), unit.trim()]);
+}
+
+export async function normalizeLaboratoryBiomarkers(
+    deps: LabNormalizeDeps,
+    options: {dryRun: boolean},
+): Promise<LabNormalizeSummary> {
+    const log = deps.log ?? console.log;
+    const studies = await deps.listStudies();
+    const uniqueEntries = new Map<string, LabNormalizationEntry>();
+    for (const study of studies) {
+        for (const row of cleanBiomarkers(study.biomarkers)) {
+            const key = pairKey(row.indicator, row.unit);
+            if (!uniqueEntries.has(key)) uniqueEntries.set(key, {indicator: row.indicator, unit: row.unit});
+        }
+    }
+    if (!uniqueEntries.size) {
+        log('No hay biomarcadores cargados para normalizar.');
+        return {mappings: 0, updated: 0, failed: 0};
+    }
+
+    log(`Consultando a Gemini por ${uniqueEntries.size} combinaciones únicas de (indicador, unidad)…`);
+    const mappings = await deps.proposeNormalization([...uniqueEntries.values()]);
+    const byPair = new Map<string, LabNormalizationMapping>();
+    for (const mapping of mappings) {
+        byPair.set(pairKey(mapping.fromIndicator, mapping.fromUnit), mapping);
+    }
+
+    if (mappings.length) {
+        log(`Unificaciones propuestas por Gemini (${mappings.length}):`);
+        for (const m of mappings) {
+            log(`  "${m.fromIndicator}" [${m.fromUnit}] → "${m.toIndicator}" [${m.toUnit}]`);
+        }
+    } else {
+        log('Gemini no propuso cambios adicionales; revisando normalización de unidades…');
+    }
+
+    let updated = 0;
+    let failed = 0;
+    for (const study of studies.sort((a, b) => b.date.localeCompare(a.date))) {
+        if (!study.driveFileId || !study.revision || !(study.biomarkers?.length)) continue;
+        let changed = false;
+        const next: Biomarker[] = [];
+        const seenInStudy = new Set<string>();
+        for (const rawRow of study.biomarkers) {
+            const [row] = cleanBiomarkers([rawRow]);
+            if (!row) continue;
+            const mapping = byPair.get(pairKey(row.indicator, row.unit));
+            const targetIndicator = mapping?.toIndicator ?? row.indicator;
+            const targetUnit = mapping?.toUnit ?? canonicalLabUnit(row.unit);
+            const targetReference = cleanLabReference(rawRow.reference);
+            if (targetIndicator !== rawRow.indicator || targetUnit !== rawRow.unit || targetReference !== rawRow.reference) {
+                changed = true;
+            }
+            const dedupKey = JSON.stringify([targetIndicator, targetUnit, row.value]);
+            if (seenInStudy.has(dedupKey)) {
+                changed = true;
+                continue;
+            }
+            seenInStudy.add(dedupKey);
+            next.push({
+                ...row,
+                indicator: targetIndicator,
+                unit: targetUnit,
+                reference: targetReference,
+                source: row.source ?? {indicator: row.indicator, unit: row.unit},
+            });
+        }
+        if (!changed) continue;
+        const prefix = `[normalizar] ${study.date} · ${study.title}`;
+        if (options.dryRun) {
+            log(`${prefix} → se actualizarían ${next.length} indicadores (dry-run)`);
+            updated++;
+            continue;
+        }
+        try {
+            await deps.saveStudy(study, next);
+            updated++;
+            log(`${prefix} → actualizado`);
+        } catch (error) {
+            failed++;
+            log(`${prefix} → ERROR: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+    return {mappings: mappings.length, updated, failed};
+}
+
 const HELP_TEXT = [
     'Sincronización masiva de biomarcadores con Gemini y Google Drive',
     '',
@@ -188,6 +308,8 @@ const HELP_TEXT = [
     '  npm run labs:sync -- --reset --dry-run       Previsualiza limpieza y estudios a procesar sin modificar Drive',
     '  npm run labs:sync -- --reset                 Primero elimina todos los biomarcadores existentes y luego procesa con Gemini',
     '  npm run labs:sync -- --clear-only            Solo elimina todos los biomarcadores existentes en Drive',
+    '  npm run labs:sync -- --normalize --dry-run   Pide a Gemini unificar nombres/unidades equivalentes y muestra los cambios',
+    '  npm run labs:sync -- --normalize             Unifica nombres/unidades equivalentes en 1 sola llamada a Gemini y guarda en Drive',
     '  npm run labs:sync                            Procesa solo los laboratorios que todavía no tienen biomarcadores',
     '',
     'Opciones:',
@@ -216,37 +338,51 @@ async function main() {
 
     const apiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
     const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-    if (!options.clearOnly && !options.dryRun && !apiKey) {
+    if (!options.clearOnly && (!options.dryRun || options.normalize) && !apiKey) {
         throw new Error('Configurá GEMINI_API_KEY en .env.labs o en tu entorno antes de procesar con Gemini.');
     }
 
     const {drive} = await createDriveSession(directory);
-    const summary = await syncLaboratoryBiomarkers({
-        async listStudies() {
-            const client = await drive();
-            const token = await client.getAccessToken();
-            const files = await client.listFiles('estudio-v1', STUDY_FIELDS, token);
-            const list: Study[] = [];
-            for (const file of files) {
-                try {
-                    list.push(client.parseRecord(file));
-                } catch {
-                    // Ignore malformed records so one broken entry does not block the batch.
-                }
+    const listStudies = async (): Promise<Study[]> => {
+        const client = await drive();
+        const token = await client.getAccessToken();
+        const files = await client.listFiles('estudio-v1', STUDY_FIELDS, token);
+        const list: Study[] = [];
+        for (const file of files) {
+            try {
+                list.push(client.parseRecord(file));
+            } catch {
+                // Ignore malformed records so one broken entry does not block the batch.
             }
-            return list;
-        },
+        }
+        return list;
+    };
+    const saveStudy = async (study: Study, biomarkers: Biomarker[]): Promise<Study> => {
+        const client = await drive();
+        return new DriveStudyRepository(client, false).save(studyToBiomarkerDraft(study, biomarkers));
+    };
+
+    if (options.normalize) {
+        const summary = await normalizeLaboratoryBiomarkers({
+            listStudies,
+            proposeNormalization: entries => proposeLabNormalizationWithGemini(entries, {apiKey, model}),
+            saveStudy,
+        }, {dryRun: options.dryRun});
+        console.log('');
+        console.log(`Resumen normalización: mapeos=${summary.mappings}, estudios_actualizados=${summary.updated}, errores=${summary.failed}`);
+        return;
+    }
+
+    const summary = await syncLaboratoryBiomarkers({
+        listStudies,
         async downloadAttachment(study) {
             const client = await drive();
             return new DriveStudyRepository(client, false).getDocumentFile(study.driveFileId);
         },
-        extractBiomarkers(file) {
-            return extractBiomarkersWithGemini(file, {apiKey, model});
+        extractBiomarkers(file, knownIndicators) {
+            return extractBiomarkersWithGemini(file, {apiKey, model, knownIndicators});
         },
-        async saveStudy(study, biomarkers) {
-            const client = await drive();
-            return new DriveStudyRepository(client, false).save(studyToBiomarkerDraft(study, biomarkers));
-        },
+        saveStudy,
     }, options);
 
     console.log('');

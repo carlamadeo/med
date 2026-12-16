@@ -1,4 +1,5 @@
 import type {Appointment, Biomarker, PreventiveCheck, ReimbursementStatus, Study} from './models';
+import {canonicalLabIndicator, canonicalLabUnit, cleanLabReference, preferDisplayIndicator} from './lab-normalization';
 import {isValidDate, normalize, todayLocal} from './utils';
 
 const shortText = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, 120) : '';
@@ -11,7 +12,7 @@ export function cleanBiomarkers(value: unknown): Biomarker[] {
         if (!indicator || typeof raw.value !== 'number' || !Number.isFinite(raw.value)) return [];
         const sourceIndicator = shortText(raw.source?.indicator);
         return [{
-            indicator, value: raw.value, unit: shortText(raw.unit), reference: shortText(raw.reference) || undefined,
+            indicator, value: raw.value, unit: shortText(raw.unit), reference: cleanLabReference(shortText(raw.reference)),
             ...(sourceIndicator ? {source: {
                 indicator: sourceIndicator,
                 unit: shortText(raw.source.unit),
@@ -73,8 +74,14 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
     for (const study of studies) {
         if (!isValidDate(study.date)) continue;
         for (const result of cleanBiomarkers(study.biomarkers)) {
-            const key = JSON.stringify([normalize(result.indicator), result.unit]);
-            const group = groups.get(key) ?? {key, indicator: result.indicator, unit: result.unit, points: []};
+            const indicator = canonicalLabIndicator(result.indicator);
+            const unit = canonicalLabUnit(result.unit);
+            const key = JSON.stringify([indicator.key, unit]);
+            const existing = groups.get(key);
+            const group = existing ?? {key, indicator: indicator.label ?? result.indicator, unit, points: []};
+            if (existing && !indicator.label) {
+                group.indicator = preferDisplayIndicator(existing.indicator, result.indicator);
+            }
             group.points.push({...result, date: study.date, studyId: study.id, studyTitle: study.title});
             groups.set(key, group);
         }

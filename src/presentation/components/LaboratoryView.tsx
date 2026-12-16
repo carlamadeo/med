@@ -78,7 +78,7 @@ export function LaboratoryView({onEditStudy, onDeleteStudy, onPrintStudy}: Labor
     const normalized = normalize(query);
     const filtered = normalized
         ? series.filter(item =>
-            matchesWordPrefix(normalize(`${item.indicator} ${item.unit} ${item.points.map(p => p.studyTitle).join(' ')}`), normalized))
+            matchesWordPrefix(normalize(`${item.indicator} ${item.unit} ${item.points.map(p => `${p.indicator} ${p.studyTitle}`).join(' ')}`), normalized))
         : series;
     const detailStudy = detailId ? visibleStudies.value.find(item => item.id === detailId) : undefined;
 

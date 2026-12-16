@@ -88,6 +88,12 @@ export function LabBatchDialog({ studies, onClose }: LabBatchDialogProps) {
         try {
           const file = await readVerifiedStudyAttachment(study, token, signal);
           const geminiKey = preferences.value.geminiApiKey;
+          const knownIndicators = geminiKey
+            ? [
+                ...studies.flatMap(item => (item.biomarkers ?? []).map(row => row.indicator)),
+                ...results.flatMap(item => item.imported.map(row => row.indicator)),
+              ]
+            : undefined;
           const suggestions = await extractLabFromDocument(
             file,
             signal,
@@ -102,7 +108,8 @@ export function LabBatchDialog({ studies, onClose }: LabBatchDialogProps) {
                 });
             },
             true,
-            geminiKey
+            geminiKey,
+            knownIndicators
           );
           await driveClient.assertSession(token);
           signal.throwIfAborted();

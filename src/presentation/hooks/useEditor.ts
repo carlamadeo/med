@@ -187,10 +187,13 @@ export function useEditor({
             if (!file) throw new Error('Adjuntá un informe PDF para leer sus resultados.');
             const geminiKey = preferences.value.geminiApiKey;
             const usingGemini = Boolean(geminiKey && navigator.onLine);
+            const knownIndicators = usingGemini
+                ? studies.value.flatMap(item => (item.biomarkers ?? []).map(row => row.indicator))
+                : undefined;
             if (usingGemini) setLabRead({status: 'reading', message: 'Analizando resultados con Gemini…'});
             const suggestions = await extractLabFromDocument(file, signal, (page, total) => {
                 if (active() && !usingGemini) setLabRead({status: 'reading', message: `Leyendo página ${page} de ${total}…`});
-            }, false, geminiKey);
+            }, false, geminiKey, knownIndicators);
             if (token !== undefined && await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
             if (active()) setLabRead({status: 'review', file, suggestions});
         } catch (err) {
