@@ -1,3 +1,4 @@
+import {cleanLabReference} from './lab-normalization';
 import type {Biomarker} from './models';
 import {normalize} from './utils';
 
@@ -169,8 +170,21 @@ export const LAB_JSON_PROMPT = [
     'Reglas:',
     '- "value" debe ser un número JSON (usá punto para decimales y sin separador de miles, ej. 6250.75).',
     '- Omití resultados cualitativos (como "Negativo", "Normal", "< 0.1").',
+    '- Normalizá las unidades estándar sin punto final (ej. "g/dL", "mg/dL", "U/L", "mEq/L", "mmol/L", "µUI/mL", "%").',
     '- Si falta la unidad dejá "" y si falta el rango de referencia omití "reference".',
 ].join('\n');
+
+export function buildLabJsonPrompt(knownIndicators: readonly string[] = []): string {
+    const unique = [...new Set(knownIndicators.map(item => item.trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'es-AR'))
+        .slice(0, 200);
+    if (!unique.length) return LAB_JSON_PROMPT;
+    return [
+        LAB_JSON_PROMPT,
+        '- Si un análisis equivale clínicamente a uno de los indicadores ya cargados en el historial, usá exactamente ese nombre (respetando la unidad real del estudio; nunca mezcles escalas distintas como "%" con "g/dL"):',
+        unique.join(', '),
+    ].join('\n');
+}
 
 export interface LabJsonParseResult {
     suggestions: LabSuggestion[];
@@ -253,9 +267,9 @@ export function parseLabJson(raw: string): LabJsonParseResult {
             continue;
         }
         const unit = pickString(record, ['unit', 'unidad', 'unidades', 'um']);
-        const reference = pickString(record, [
+        const reference = cleanLabReference(pickString(record, [
             'reference', 'referencia', 'rango', 'rango_referencia', 'valores_de_referencia', 'valor_de_referencia', 'intervalo',
-        ]) || undefined;
+        ]));
         const rawPage = Number(record.page ?? record.pagina ?? record.página);
         const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
         const excerpt = `JSON · ${indicator}: ${value}${unit ? ` ${unit}` : ''}${reference ? ` (${reference})` : ''}`;

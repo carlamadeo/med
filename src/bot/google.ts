@@ -1,4 +1,5 @@
 import {createHash, randomBytes} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -118,6 +119,18 @@ function openAuthorization(clientId: string, calendar: boolean): Promise<{
             console.log(`Abrí este enlace y elegí la cuenta que usás en Mis estudios:\n${consent.href}`);
         });
     });
+}
+
+export const DEFAULT_GOOGLE_AUTH_DIR = '.data/google';
+
+export function resolveGoogleAuthDir(explicit?: string): string {
+    const custom = explicit?.trim();
+    if (custom) return custom;
+    const hasFiles = (dir: string) =>
+        existsSync(join(dir, 'google-client.json')) || existsSync(join(dir, 'google-authorization.json'));
+    if (hasFiles(DEFAULT_GOOGLE_AUTH_DIR)) return DEFAULT_GOOGLE_AUTH_DIR;
+    if (hasFiles('.data/telegram')) return '.data/telegram';
+    return DEFAULT_GOOGLE_AUTH_DIR;
 }
 
 export async function authorizeGoogle(directory: string, calendar: boolean): Promise<void> {
