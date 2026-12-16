@@ -6,6 +6,7 @@ import { planLabImport, type LabSuggestion } from '@domain/lab-extraction';
 import { formatStudyDate } from '@domain/library';
 import type { Biomarker, Study } from '@domain/models';
 import { useFocusTrap, useModalDialog } from '../utils/focusTrap';
+import { preferences } from '../state/preferencesStore';
 import { saveLabBatch } from '../utils/studyBatch';
 
 interface ReportResult {
@@ -86,6 +87,7 @@ export function LabBatchDialog({ studies, onClose }: LabBatchDialogProps) {
         const signal = AbortSignal.any([controller.signal, timeout]);
         try {
           const file = await readVerifiedStudyAttachment(study, token, signal);
+          const geminiKey = preferences.value.geminiApiKey;
           const suggestions = await extractLabFromDocument(
             file,
             signal,
@@ -94,10 +96,13 @@ export function LabBatchDialog({ studies, onClose }: LabBatchDialogProps) {
                 setProgress({
                   completed: results.length,
                   total: selected.length,
-                  detail: `${study.title} · Página ${page} de ${total}`,
+                  detail: geminiKey
+                    ? `${study.title} · Analizando con Gemini…`
+                    : `${study.title} · Página ${page} de ${total}`,
                 });
             },
-            true
+            true,
+            geminiKey
           );
           await driveClient.assertSession(token);
           signal.throwIfAborted();

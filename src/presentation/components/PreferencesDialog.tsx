@@ -72,6 +72,7 @@ export function PreferencesDialog({open, onClose}: PreferencesDialogProps) {
             pageSize: Number(data.get('pageSize')),
             timeZone,
             consultationMode: data.has('consultationMode'),
+            geminiApiKey: String(data.get('geminiApiKey') ?? '').trim(),
         });
         close();
     }
@@ -126,6 +127,15 @@ export function PreferencesDialog({open, onClose}: PreferencesDialogProps) {
                         <datalist id="preferences-time-zones">
                             {[...new Set(TIME_ZONES)].map(zone => <option key={zone} value={zone}/>)}
                         </datalist>
+                    </label>
+                    <label className="field">
+                        <span>Clave API de Gemini (opcional)</span>
+                        <input type="password" name="geminiApiKey" autoComplete="off" spellcheck={false}
+                               placeholder="AIza…" defaultValue={settings.geminiApiKey}/>
+                        <small className="hint">
+                            Se guarda solo en este navegador. Si está configurada y hay conexión, se usa para leer
+                            resultados de laboratorio; si no, se usa la lectura local sin conexión.
+                        </small>
                     </label>
                     <label className="checkbox preferences-private-toggle">
                         <input type="checkbox" name="consultationMode" defaultChecked={settings.consultationMode}/>

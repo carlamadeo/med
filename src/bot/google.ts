@@ -146,7 +146,10 @@ export async function authorizeGoogle(directory: string, calendar: boolean): Pro
     console.log(authorization.calendar ? 'Drive y Calendar autorizados.' : 'Drive autorizado.');
 }
 
-export async function googleServices(directory: string, download: (document: DocumentRef) => Promise<File>) {
+export async function createDriveSession(directory: string): Promise<{
+    folderId: string;
+    drive: () => Promise<DriveClient>;
+}> {
     const client = await credentials(directory);
     const auth = await readJson<Authorization>(join(directory, 'google-authorization.json'));
     if (!auth?.refreshToken || !/^[\w-]+$/.test(auth.folderId)) throw new Error('Primero autorizá Google con el comando authorize.');
@@ -160,6 +163,12 @@ export async function googleServices(directory: string, download: (document: Doc
         }
         return new BotDriveClient(cached.token, folderId, calendar);
     }
+
+    return {folderId, drive};
+}
+
+export async function googleServices(directory: string, download: (document: DocumentRef) => Promise<File>) {
+    const {folderId, drive} = await createDriveSession(directory);
 
     return {
         folderId,

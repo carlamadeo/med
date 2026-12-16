@@ -44,6 +44,7 @@
  * ```
  */
 import { useEditor } from '../hooks/useEditor';
+import { preferences } from '../state/preferencesStore';
 import { useFocusTrap } from '../utils/focusTrap';
 import {
   COMMON_SPECIALTIES,
@@ -59,6 +60,7 @@ import {
 import { compareOptionLabels, todayLocal } from '@domain/utils';
 import { AutocompleteTextField } from './AutocompleteTextField';
 import { DocumentPreviewPane } from './DocumentPreviewPane';
+import { LabJsonImport } from './LabJsonImport';
 import { LabSuggestions } from './LabSuggestions';
 import { OperationContactFields } from './OperationContactFields';
 import { MultiSelectCombobox } from './MultiSelectCombobox';
@@ -200,10 +202,17 @@ export function EditorDialog({
     onClose,
   });
 
+  const hasGeminiKey = Boolean(preferences.value.geminiApiKey);
   const canExtractLab = selectedReport
     ? selectedReport.type === 'application/pdf' ||
-      (!selectedReport.type && /\.pdf$/i.test(selectedReport.name))
-    : Boolean(currentReportName && study?.driveFileId && !study.attachmentMime && !removeReport);
+      (!selectedReport.type && /\.pdf$/i.test(selectedReport.name)) ||
+      (hasGeminiKey && /^image\/(jpeg|png)$/.test(selectedReport.type))
+    : Boolean(
+        currentReportName &&
+          study?.driveFileId &&
+          !removeReport &&
+          (!study.attachmentMime || hasGeminiKey)
+      );
   const previewFile = selectedReport ?? (labRead.status === 'review' ? labRead.file : null);
 
   // Test-only: expose setTypes for e2e tests
@@ -950,19 +959,29 @@ export function EditorDialog({
                         )}
                       </div>
                     ))}
-                    <button
-                      type="button"
-                      className="button secondary button-sm"
-                      onClick={() => {
-                        changed.current = true;
-                        setBiomarkers(prev => [
-                          ...prev,
-                          { indicator: '', value: Number.NaN, unit: '' },
-                        ]);
-                      }}
-                    >
-                      + Indicador
-                    </button>
+                    <div className="lab-extraction-actions">
+                      <button
+                        type="button"
+                        className="button secondary button-sm"
+                        onClick={() => {
+                          changed.current = true;
+                          setBiomarkers(prev => [
+                            ...prev,
+                            { indicator: '', value: Number.NaN, unit: '' },
+                          ]);
+                        }}
+                      >
+                        + Indicador
+                      </button>
+                      <LabJsonImport
+                        editorOpen={isEditorOpen.value}
+                        biomarkers={biomarkers}
+                        onAdd={rows => {
+                          changed.current = true;
+                          acceptLabSuggestions(rows);
+                        }}
+                      />
+                    </div>
                   </details>
                 </div>
 

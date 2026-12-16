@@ -4,6 +4,7 @@ import {extractFields, type ExtractedFields} from '@domain/extract';
 import {extractLabSuggestions, type LabSuggestion} from '@domain/lab-extraction';
 import type {AnalysisProgress, PdfWorkerApi} from '@workers/protocol';
 import type {OcrWorkerApi} from '@workers/ocr.worker';
+import {extractLabSuggestionsWithGemini} from './gemini-lab';
 
 export {signatureImages} from '@domain/pdf-signatures';
 export type {AnalysisProgress} from '@workers/protocol';
@@ -54,10 +55,16 @@ export async function extractLabFromDocument(
     signal: AbortSignal,
     onPage: (page: number, total: number) => void,
     includeOcr = false,
+    geminiApiKey?: string,
 ): Promise<LabSuggestion[]> {
     signal.throwIfAborted();
     const type = await validateDocument(file);
     signal.throwIfAborted();
+    const key = geminiApiKey?.trim();
+    if (key && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        onPage(1, 1);
+        return extractLabSuggestionsWithGemini(file, {apiKey: key, signal});
+    }
     if (type !== 'application/pdf') {
         if (!includeOcr) throw new Error('Elegí un informe PDF.');
         onPage(1, 1);
