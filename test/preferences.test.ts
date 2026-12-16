@@ -28,10 +28,12 @@ it('saves the initial view, page size, time zone, automatic theme and consultati
     (form.elements.namedItem('pageSize') as HTMLSelectElement).value = '100';
     (form.elements.namedItem('timeZone') as HTMLInputElement).value = 'America/Santiago';
     (form.elements.namedItem('consultationMode') as HTMLInputElement).checked = true;
+    (form.elements.namedItem('geminiApiKey') as HTMLInputElement).value = '  AIzaTestKey  ';
     await act(() => form.requestSubmit());
     expect(close).toHaveBeenCalledOnce();
     expect(preferences.value).toEqual({
         theme: 'system', initialView: 'turnos', pageSize: 100, timeZone: 'America/Santiago', consultationMode: true,
+        geminiApiKey: 'AIzaTestKey',
     });
     expect(JSON.parse(localStorage.getItem('mis-estudios-preferences')!)).toEqual(preferences.value);
     expect(document.documentElement.dataset.theme).toBe('dark');
