@@ -14,7 +14,7 @@ it('shows linked sample records in local mode and resets them when starting a fr
         ['portales', 'Laboratorio Central'],
         ['operaciones', 'Cirugía de rodilla'],
         ['episodios', 'Molestia de rodilla'],
-        ['laboratorio', 'Glucosa'],
+        ['laboratorio', 'Glucemia'],
         ['historia', 'Cirugía de rodilla'],
     ] as const;
     for (const [view, sample] of sampleViews) {
