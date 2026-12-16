@@ -99,6 +99,37 @@ export function cleanLabReference(reference?: string): string | undefined {
     return cleaned || undefined;
 }
 
+const PRESERVED_ACRONYMS: Record<string, string> = {
+    alt: 'ALT', alat: 'ALAT', ast: 'AST', asat: 'ASAT', tgp: 'TGP', tgo: 'TGO', gpt: 'GPT', got: 'GOT',
+    rdw: 'RDW', cv: 'CV', ade: 'ADE', vcm: 'VCM', mcv: 'MCV', hcm: 'HCM', mch: 'MCH', chcm: 'CHCM', mchc: 'MCHC',
+    hdl: 'HDL', ldl: 'LDL', vldl: 'VLDL', tsh: 'TSH', ft4: 'FT4', ft3: 'FT3', t4: 'T4', t4l: 'T4L', t3: 'T3',
+    fal: 'FAL', alp: 'ALP', ggt: 'GGT', vsg: 'VSG', ers: 'ERS', pcr: 'PCR',
+    wbc: 'WBC', rbc: 'RBC', plt: 'PLT', hgb: 'HGB', hct: 'HCT', hb: 'Hb', hto: 'Hto', hba1c: 'HbA1c',
+    hiv: 'HIV', vih: 'VIH', vdrl: 'VDRL', igg: 'IgG', igm: 'IgM', iga: 'IgA', ige: 'IgE',
+    hbc: 'HBc', hbs: 'HBs', hbsag: 'HBsAg', hcv: 'HCV', hav: 'HAV',
+    psa: 'PSA', cea: 'CEA', afp: 'AFP', ldh: 'LDH', cpk: 'CPK', ck: 'CK',
+    b12: 'B12', d3: 'D3', d2: 'D2', oh: 'OH', ph: 'pH', bun: 'BUN', egfr: 'eGFR', tfg: 'TFG',
+    inr: 'INR', kptt: 'KPTT', aptt: 'APTT', tp: 'TP', tt: 'TT', rh: 'Rh', abo: 'ABO',
+};
+
+const LOWERCASE_CONNECTORS = new Set(['a', 'al', 'con', 'de', 'del', 'e', 'el', 'en', 'la', 'las', 'los', 'o', 'por', 'sin', 'u', 'y']);
+
+export function formatLabIndicatorName(name: string): string {
+    const trimmed = name.trim().replace(/\s+/g, ' ');
+    if (!trimmed) return '';
+    let wordIndex = 0;
+    return trimmed.replace(/[\p{L}\d]+/gu, token => {
+        const currentIndex = wordIndex++;
+        const lower = token.toLocaleLowerCase('es-AR');
+        const normalized = normalize(token);
+        const preserved = PRESERVED_ACRONYMS[normalized];
+        if (preserved) return preserved;
+        if (currentIndex > 0 && LOWERCASE_CONNECTORS.has(lower)) return lower;
+        if (/^\d+$/.test(token)) return token;
+        return lower.charAt(0).toLocaleUpperCase('es-AR') + lower.slice(1);
+    });
+}
+
 export function preferDisplayIndicator(current: string, candidate: string): string {
     const isAllUpper = (text: string) => text === text.toUpperCase() && text !== text.toLowerCase();
     if (isAllUpper(current) && !isAllUpper(candidate)) return candidate;

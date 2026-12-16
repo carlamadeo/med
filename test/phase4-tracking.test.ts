@@ -47,6 +47,21 @@ describe('seguimiento longitudinal', () => {
 
         const rdw = groups.find(group => group.indicator === 'RDW');
         expect(rdw?.points.map(point => point.value)).toEqual([12.8, 13.1]);
+
+        const formatted = biomarkerSeries([
+            {...study('2026-11-27'), biomarkers: [
+                {indicator: 'ALFA 1 GLOBULINAS', value: 4, unit: '%'},
+                {indicator: '25 Hidroxi VITAMINA D3', value: 12.7, unit: 'ng/ml'},
+                {indicator: 'ACIDO URICO EN SANGRE', value: 2.4, unit: 'mg/dl'},
+                {indicator: 'Anti HBc Rel. de Positividad', value: 1.32, unit: ''},
+            ]},
+        ]);
+        expect(formatted.map(group => group.indicator)).toEqual([
+            '25 Hidroxi Vitamina D3',
+            'Acido Urico en Sangre',
+            'Alfa 1 Globulinas',
+            'Anti HBc Rel. de Positividad',
+        ]);
     });
 
     it('suma consultas realizadas y descuenta únicamente reintegros cobrados', () => {

@@ -1,6 +1,6 @@
 import {cleanBiomarkers} from '@domain/health-tracking';
 import {buildLabJsonPrompt, labIndicatorKey, parseLabJson, type LabSuggestion} from '@domain/lab-extraction';
-import {canonicalLabUnit} from '@domain/lab-normalization';
+import {canonicalLabUnit, formatLabIndicatorName} from '@domain/lab-normalization';
 import type {Biomarker} from '@domain/models';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
@@ -280,7 +280,9 @@ export async function proposeLabNormalizationWithGemini(
         const record = item as Record<string, unknown>;
         const fromIndicator = typeof record.fromIndicator === 'string' ? record.fromIndicator.trim() : '';
         const fromUnit = typeof record.fromUnit === 'string' ? record.fromUnit.trim() : '';
-        const toIndicator = typeof record.toIndicator === 'string' ? record.toIndicator.trim().slice(0, 120) : '';
+        const toIndicator = typeof record.toIndicator === 'string'
+            ? formatLabIndicatorName(record.toIndicator).slice(0, 120)
+            : '';
         const toUnit = typeof record.toUnit === 'string' ? canonicalLabUnit(record.toUnit).slice(0, 120) : '';
         if (!fromIndicator || !toIndicator) continue;
         // Safety guardrail: never cross between percentage and non-percentage scales.

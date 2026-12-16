@@ -13,7 +13,7 @@ import {
     type LabNormalizationMapping,
 } from '@data/gemini-lab';
 import {cleanBiomarkers} from '@domain/health-tracking';
-import {canonicalLabUnit, cleanLabReference} from '@domain/lab-normalization';
+import {canonicalLabUnit, cleanLabReference, formatLabIndicatorName} from '@domain/lab-normalization';
 import {authorizeGoogle, createDriveSession, resolveGoogleAuthDir} from './google';
 
 const STUDY_FIELDS = 'id,name,description,version,modifiedTime,mimeType,trashed,appProperties';
@@ -261,7 +261,7 @@ export async function normalizeLaboratoryBiomarkers(
             const [row] = cleanBiomarkers([rawRow]);
             if (!row) continue;
             const mapping = byPair.get(pairKey(row.indicator, row.unit));
-            const targetIndicator = mapping?.toIndicator ?? row.indicator;
+            const targetIndicator = formatLabIndicatorName(mapping?.toIndicator ?? row.indicator);
             const targetUnit = mapping?.toUnit ?? canonicalLabUnit(row.unit);
             const targetReference = cleanLabReference(rawRow.reference);
             if (targetIndicator !== rawRow.indicator || targetUnit !== rawRow.unit || targetReference !== rawRow.reference) {

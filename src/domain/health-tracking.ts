@@ -1,5 +1,11 @@
 import type {Appointment, Biomarker, PreventiveCheck, ReimbursementStatus, Study} from './models';
-import {canonicalLabIndicator, canonicalLabUnit, cleanLabReference, preferDisplayIndicator} from './lab-normalization';
+import {
+    canonicalLabIndicator,
+    canonicalLabUnit,
+    cleanLabReference,
+    formatLabIndicatorName,
+    preferDisplayIndicator,
+} from './lab-normalization';
 import {isValidDate, normalize, todayLocal} from './utils';
 
 const shortText = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, 120) : '';
@@ -78,9 +84,10 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
             const unit = canonicalLabUnit(result.unit);
             const key = JSON.stringify([indicator.key, unit]);
             const existing = groups.get(key);
-            const group = existing ?? {key, indicator: indicator.label ?? result.indicator, unit, points: []};
+            const display = indicator.label ?? formatLabIndicatorName(result.indicator);
+            const group = existing ?? {key, indicator: display, unit, points: []};
             if (existing && !indicator.label) {
-                group.indicator = preferDisplayIndicator(existing.indicator, result.indicator);
+                group.indicator = preferDisplayIndicator(existing.indicator, display);
             }
             group.points.push({...result, date: study.date, studyId: study.id, studyTitle: study.title});
             groups.set(key, group);

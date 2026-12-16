@@ -250,7 +250,7 @@ describe('lab-sync batch orchestration', () => {
                 source: {indicator: 'Alanina Aminotransferasa (ALT)', unit: 'U/l'},
             },
             {
-                indicator: 'ALBUMINA',
+                indicator: 'Albumina',
                 value: 4.46,
                 unit: 'g/dL',
                 reference: '3.5 a 5.2',
