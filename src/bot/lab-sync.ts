@@ -6,7 +6,7 @@ import {hasStudyAttachment} from '@domain/library';
 import type {Biomarker, Study, StudyDraft} from '@domain/models';
 import {normalize} from '@domain/utils';
 import {DEFAULT_GEMINI_MODEL, extractBiomarkersWithGemini} from '@data/gemini-lab';
-import {authorizeGoogle, createDriveSession} from './google';
+import {authorizeGoogle, createDriveSession, resolveGoogleAuthDir} from './google';
 
 const STUDY_FIELDS = 'id,name,description,version,modifiedTime,mimeType,trashed,appProperties';
 const LAB_KEYWORDS = /\b(laboratorio|analisis|hemograma|bioquim\w*|glucemia|perfil\s+lipid\w*|tiroid\w*|orina)\b/;
@@ -199,7 +199,7 @@ const HELP_TEXT = [
     'Variables de entorno (.env.labs o entorno local):',
     '  GEMINI_API_KEY       Clave de Google AI Studio (requerida salvo --clear-only / --dry-run / authorize)',
     `  GEMINI_MODEL         Modelo de Gemini (por defecto: ${DEFAULT_GEMINI_MODEL})`,
-    '  TELEGRAM_STATE_DIR   Carpeta con google-client.json y google-authorization.json (por defecto: .data/telegram)',
+    '  GOOGLE_AUTH_DIR      Carpeta compartida con google-client.json y google-authorization.json (por defecto: .data/google)',
 ].join('\n');
 
 async function main() {
@@ -208,7 +208,7 @@ async function main() {
         console.log(HELP_TEXT);
         return;
     }
-    const directory = process.env.TELEGRAM_STATE_DIR || '.data/telegram';
+    const directory = resolveGoogleAuthDir(process.env.GOOGLE_AUTH_DIR || process.env.TELEGRAM_STATE_DIR);
     if (options.authorize) {
         await authorizeGoogle(directory, false);
         return;

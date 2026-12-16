@@ -27,7 +27,7 @@
     "bot:build": "vite build --config vite.telegram.config.ts",
     "bot": "node --env-file-if-exists=.env.telegram .data/telegram-build/telegram.mjs",
     "labs:build": "vite build --config vite.labs.config.ts",
-    "labs:sync": "node --env-file-if-exists=.env.labs --env-file-if-exists=.env.telegram .data/labs-build/lab-sync.mjs"
+    "labs:sync": "node --env-file-if-exists=.env.labs .data/labs-build/lab-sync.mjs"
   },
   "dependencies": {
     "@preact/signals": "^2.0.0",

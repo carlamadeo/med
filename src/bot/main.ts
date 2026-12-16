@@ -3,12 +3,13 @@ import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DEFAULT_APPOINTMENT_TIME_ZONE} from '@domain/appointments';
 import {createConversation, type BotState} from './conversation';
-import {authorizeGoogle, googleServices} from './google';
+import {authorizeGoogle, googleServices, resolveGoogleAuthDir} from './google';
 import {readReport} from './pdf';
 import {readJson, writeJson} from './private-state';
 import {incoming, privateUpdate, telegramClient} from './telegram';
 
 const directory = process.env.TELEGRAM_STATE_DIR || '.data/telegram';
+const googleAuthDir = resolveGoogleAuthDir(process.env.GOOGLE_AUTH_DIR || process.env.TELEGRAM_STATE_DIR);
 
 function todayInBuenosAires(): string {
     const parts = new Intl.DateTimeFormat('en', {
@@ -21,7 +22,7 @@ function todayInBuenosAires(): string {
 async function run() {
     const mode = process.argv[2] ?? 'run';
     if (mode === 'authorize') {
-        await authorizeGoogle(directory, process.argv.includes('--calendar'));
+        await authorizeGoogle(googleAuthDir, process.argv.includes('--calendar'));
         return;
     }
     const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -48,7 +49,7 @@ async function run() {
     if (!Number.isSafeInteger(owner) || owner <= 0) throw new Error('Configurá TELEGRAM_OWNER_ID con tu ID numérico de Telegram.');
     if (mode !== 'run') throw new Error('Usá run, identify o authorize.');
 
-    const {folderId, ...google} = await googleServices(directory, telegram.download);
+    const {folderId, ...google} = await googleServices(googleAuthDir, telegram.download);
     const path = join(directory, `state-${owner}-${folderId}.json`);
     const state = await readJson<BotState>(path) ?? {};
     const persist = () => writeJson(path, state);
