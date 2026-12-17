@@ -16,7 +16,6 @@ import {
   pendingAppointmentsQuery,
   setEditingAppointment,
   setEditingConsultation,
-  showStudyInLibrary,
   visibleAppointments,
   visibleStudies,
 } from '../state/store';
@@ -42,38 +41,6 @@ import {
 import { AppointmentCalendar } from './AppointmentCalendar';
 import '../styles/appointments-view.css';
 import { AppointmentAttachmentReminder } from './AttachmentReminder';
-
-function AppointmentLinkedStudies({ ids }: { ids: readonly string[] }) {
-  return (
-    <div className="appointment-linked-studies">
-      {ids.map(id => {
-        const study = visibleStudies.value.find(record => record.id === id);
-        return study ? (
-          <button
-            type="button"
-            key={id}
-            className="button ghost button-sm appointment-linked-study"
-            onClick={() => showStudyInLibrary(study)}
-          >
-            <span className="appointment-linked-study-label">
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-file" />
-              </svg>
-              <span>Ver estudio · {study.title}</span>
-            </span>
-            <svg className="icon appointment-linked-study-chevron" aria-hidden="true">
-              <use href="#i-chevron-right" />
-            </svg>
-          </button>
-        ) : (
-          <span key={id} className="appointment-linked-study-missing">
-            Estudio no disponible
-          </span>
-        );
-      })}
-    </div>
-  );
-}
 
 interface AppointmentsProps {
   onLoadOrderResult?: (order: OrderResultRequest) => void;
@@ -104,7 +71,6 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<Appointment | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
-  const [expandedStudies, setExpandedStudies] = useState<Set<string>>(() => new Set());
   const registeringId = useRef<string | null>(null);
   const [expenseYear, setExpenseYear] = useState(() => String(new Date().getFullYear()));
   const selectedAppointment = detail && visibleAppointments.value.find(item => item.id === detail);
@@ -358,31 +324,8 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
               Editar consulta
             </button>
           )}
-          {Boolean(item.studyIds?.length) && (
-            <button
-              type="button"
-              className="button ghost button-sm appointment-studies-trigger"
-              aria-expanded={expandedStudies.has(item.id)}
-              onClick={() =>
-                setExpandedStudies(previous => {
-                  const next = new Set(previous);
-                  if (next.has(item.id)) next.delete(item.id);
-                  else next.add(item.id);
-                  return next;
-                })
-              }
-            >
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-file" />
-              </svg>
-              Estudios vinculados ({item.studyIds?.length})
-            </button>
-          )}
           <PrepareAppointment appointment={item} studyIds={item.studyIds} />
         </div>
-        {expandedStudies.has(item.id) && Boolean(item.studyIds?.length) && (
-          <AppointmentLinkedStudies ids={item.studyIds ?? []} />
-        )}
       </li>
     );
   }
