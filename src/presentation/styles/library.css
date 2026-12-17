@@ -778,13 +778,6 @@
 
 /* Library controls and aligned study fields */
 
-.library-sort {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-
 .library-view-tools,
 .library-view-switch,
 .dropzone-actions {
@@ -938,28 +931,6 @@
   object-fit: contain;
 }
 
-.library-controls > .library-sort {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  margin-block-start: var(--space-2);
-  min-width: 0;
-  max-inline-size: 100%;
-  flex-wrap: wrap;
-}
-
-.library-sort .select-control {
-  width: auto;
-}
-
-.library-sort select {
-  min-width: 0;
-  max-inline-size: 100%;
-  min-height: 2.25rem;
-  border-color: var(--color-border);
-  border-radius: var(--radius-md);
-}
-
 /* Compact library rows and controls */
 .library-table.summary-table-scroll tbody .study-row td {
   padding-block: 0.5rem;
@@ -1052,18 +1023,8 @@
   gap: var(--space-2);
 }
 
-.library-control-row .library-view-tools,
-.library-controls .library-sort {
+.library-control-row .library-view-tools {
   margin: 0;
-}
-
-.library-controls .library-sort {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  gap: var(--space-1);
-  white-space: nowrap;
 }
 
 .library-layout-table .study-row td {
@@ -1138,14 +1099,5 @@
 
   .library-controls .library-view-tools {
     margin-inline-start: 0;
-  }
-
-  .library-controls .library-sort {
-    max-inline-size: 100%;
-  }
-
-  .library-controls .library-sort select {
-    min-inline-size: 0;
-    max-inline-size: 100%;
   }
 }

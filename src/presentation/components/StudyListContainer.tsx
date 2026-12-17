@@ -1,6 +1,5 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import type { StudySortOrder } from '@domain/library';
 import {
   filteredStudies,
   loading,
@@ -185,33 +184,7 @@ export function StudyListContainer({
               </button>
             )}
           </div>
-          <div className="library-control-row">
-            <label className="library-sort">
-              <span>Ordenar</span>
-              <span className="select-control">
-                <select
-                  value={sortOrder.value}
-                  onChange={event =>
-                    (sortOrder.value = event.currentTarget.value as StudySortOrder)
-                  }
-                >
-                  <option value="date-desc">Fecha, recientes primero</option>
-                  <option value="date-asc">Fecha, antiguos primero</option>
-                  <option value="title">Nombre, A a Z</option>
-                  <option value="title-desc">Nombre, Z a A</option>
-                  <option value="doctor">Profesional, A a Z</option>
-                  <option value="doctor-desc">Profesional, Z a A</option>
-                  <option value="portal">Institución, A a Z</option>
-                  <option value="portal-desc">Institución, Z a A</option>
-                  <option value="type">Tipo</option>
-                </select>
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-chevron-down" />
-                </svg>
-              </span>
-            </label>
-            {views}
-          </div>
+          <div className="library-control-row">{views}</div>
         </div>
         <div className="library-active-filters">
           {libraryQuery.value.trim() && (
