@@ -64,6 +64,8 @@ Con **Probar en modo local (sin cuenta)** podés recorrer la app con turnos, por
 resultados de laboratorio, historia clínica y una ficha médica ficticios. Los cambios se conservan durante la sesión
 local y los ejemplos se restauran al volver a entrar.
 
+Consultá la [guía de uso de las vistas](docs/uso-redisenio.md) para conocer las opciones y sus límites.
+
 ## Publicar
 
 1. Creá un repositorio en tu cuenta de GitHub y subí este código a la rama `main`. El sitio de Pages puede ser público:

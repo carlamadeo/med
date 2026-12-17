@@ -544,7 +544,8 @@ export function Episodes() {
             ];
             return fields.some((value) => matchesWordPrefix(normalize(value ?? ''), normalizedQuery));
         })
-        .sort((a, b) => latestDate(b).localeCompare(latestDate(a)));
+        .sort((a, b) => Number(Boolean(a.closed || a.endDate)) - Number(Boolean(b.closed || b.endDate)) ||
+            latestDate(b).localeCompare(latestDate(a)));
 
     return <section className="episodes" aria-labelledby="episodes-title">
         <div className="episodes-head">
@@ -563,8 +564,6 @@ export function Episodes() {
                 </button>
             </div>
         </div>
-
-        <EpisodesSummary episodes={episodes.value}/>
 
         <div className="episodes-toolbar">
             <label className="episodes-search">
@@ -609,7 +608,7 @@ export function Episodes() {
                     };
 
                     return <li className="episode-card" key={episode.id}>
-                        <div className="episode-summary" onClick={toggleExpand}>
+                        <div className="episode-summary">
                             <div className="episode-summary-main">
                                 <div className="episode-summary-title">
                                     <h3>{summary.illness}</h3>
@@ -802,12 +801,14 @@ export function Episodes() {
                 {normalizedQuery ? (
                     <button className="button secondary" type="button" onClick={() => setQuery('')}>Limpiar
                         búsqueda</button>
-                ) : (
-                    <button className="button secondary" type="button" onClick={openNew}>Nuevo
-                        episodio</button>
-                )}
+                ) : null}
             </div>
         )}
+
+        {visibleEpisodes.value.length > 0 && <details className="episode-statistics">
+            <summary>Estadísticas de episodios</summary>
+            <EpisodesSummary episodes={visibleEpisodes.value}/>
+        </details>}
 
         <dialog ref={dialogRef} id="episode-dialog" className="dialog episode-dialog"
                 aria-labelledby="episode-dialog-title"

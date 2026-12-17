@@ -958,3 +958,31 @@
         justify-content: center;
     }
 }
+
+.timeline-linked-documents {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: .25rem;
+    margin: .25rem 0 .75rem 1.5rem;
+    padding-inline-start: 1rem;
+    border-inline-start: 2px solid var(--color-border);
+    list-style: none;
+}
+
+.timeline-linked-documents li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.episode-statistics {
+    margin-block: 1rem;
+}
+
+.episode-statistics > summary {
+    cursor: pointer;
+    padding: .75rem;
+    color: var(--color-text-secondary);
+    font-weight: 600;
+}

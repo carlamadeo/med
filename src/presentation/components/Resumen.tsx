@@ -1,39 +1,26 @@
-import {useRef, useState} from 'preact/hooks';
-import {upcomingAppointment} from '@domain/summary';
-import {currentMedications} from '@domain/health-profile';
-import {preventiveStatus} from '@domain/health-tracking';
+import {useState} from 'preact/hooks';
+import {appointmentStatus} from '@domain/appointments';
+import {biomarkerSeries} from '@domain/health-tracking';
 import {pendingMedicalOrders} from '@domain/medical-orders';
-import {computeEpisodesAggregate, formatMonth} from '@domain/episodes-aggregate';
+import {currentMedications} from '@domain/health-profile';
+import {computeEpisodesAggregate} from '@domain/episodes-aggregate';
+import {reminderLabel} from '@domain/reminders';
 import {formatStudyDate, sortStudies} from '@domain/library';
-import type {Episode, Appointment, Operation, MedicalEvent, Study, ViewMode} from '@domain/models';
+import type {Appointment, Episode, Operation, Study, ViewMode} from '@domain/models';
 import {
-    error,
-    loading,
-    newEpisodeRequested,
-    offline,
-    pendingChanges,
-    setEditingAppointment,
-    view,
-    visibleAppointments,
-    visibleEpisodes,
-    visibleHealthProfile,
-    visibleOperations,
-    visibleMedicalEvents,
-    visibleStudies,
+    error, loading, offline, pendingChanges, setEditingAppointment, view,
+    visibleAppointments, visibleOperations, visibleEpisodes, visibleStudies, visibleHealthProfile,
 } from '../state/store';
+import {reminders} from '../state/remindersStore';
+import {isFavorite, toggleFavorite} from '../state/favorites';
+import {openAppointmentTab} from './appointmentViewState';
+import {LabSeriesDetail} from './LabSeriesDetail';
 import {PrepareAppointment} from './AppointmentStudies';
 import {StudyDetailDialog} from './StudyDetailDialog';
 import {SummaryChart} from './SummaryChart';
 
-const syncLabels = {
-    pending: 'Pendiente',
-    conflict: 'Conflicto',
-    failed: 'Sin sincronizar',
-} as const;
-
 type ActivityPeriod = '6m' | '12m' | 'year';
-
-const ACTIVITY_PERIODS: { value: ActivityPeriod; label: string }[] = [
+const ACTIVITY_PERIODS: {value: ActivityPeriod; label: string}[] = [
     {value: '6m', label: '6 meses'},
     {value: '12m', label: '12 meses'},
     {value: 'year', label: 'Año actual'},
@@ -45,13 +32,6 @@ interface ResumenProps {
     onDeleteStudy?: (study: Study) => void;
     onPrintStudy?: (study: Study) => void;
     typesReady?: boolean;
-}
-
-function monthDay(date: string): { month: string; day: string } {
-    const [year, month, day] = date.split('-').map(Number);
-    if (!year || !month || !day) return {month: '', day: ''};
-    const label = new Intl.DateTimeFormat('es-AR', {month: 'short'}).format(new Date(year, month - 1, 1));
-    return {month: label.replace('.', ''), day: String(day)};
 }
 
 function computeHealthActivity(
@@ -93,495 +73,167 @@ function computeHealthActivity(
     return result;
 }
 
-function getActiveEpisodes(episodes: readonly Episode[]) {
-    return episodes.filter(ep => !ep.closed && !ep.endDate);
-}
-
-function getTopSymptomsActive(episodes: readonly Episode[], limit = 3) {
-    const freq = new Map<string, { count: number; maxIntensity: number }>();
-    for (const ep of episodes) {
-        if (ep.closed || ep.endDate) continue;
-        for (const obs of ep.observations) {
-            for (const sym of obs.symptoms) {
-                const name = sym.name.trim().toLowerCase();
-                if (!name) continue;
-                const existing = freq.get(name) ?? {count: 0, maxIntensity: 0};
-                existing.count++;
-                if (sym.intensity !== undefined) existing.maxIntensity = Math.max(existing.maxIntensity, sym.intensity);
-                freq.set(name, existing);
-            }
-        }
-    }
-    return [...freq.entries()]
-        .map(([name, data]) => ({name, count: data.count, maxIntensity: data.maxIntensity}))
-        .sort((a, b) => b.count - a.count || b.maxIntensity - a.maxIntensity)
-        .slice(0, limit);
-}
-
-function getRecentOperation(operations: readonly Operation[]) {
-    const withDate = operations.filter(op => op.date).sort((a, b) => b.date!.localeCompare(a.date!));
-    return withDate[0] ?? null;
-}
-
-function getAppointmentsThisMonth(appointments: readonly Appointment[]) {
-    const now = new Date();
-    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    return appointments.filter(ap => ap.date.startsWith(monthKey)).length;
-}
-
-function getSpecialtiesThisYear(appointments: readonly Appointment[], events: readonly MedicalEvent[]) {
-    const now = new Date();
-    const yearStart = `${now.getFullYear()}-01`;
-    const specs = new Set<string>();
-    for (const ap of appointments) {
-        if (ap.date >= yearStart && ap.specialty) specs.add(ap.specialty);
-    }
-    for (const ev of events) {
-        if (ev.date >= yearStart && ev.specialty) specs.add(ev.specialty);
-    }
-    return [...specs].slice(0, 5);
-}
-
-export function Resumen({
-                            onAddStudy,
-                            onEditStudy,
-                            onDeleteStudy,
-                            onPrintStudy,
-                            typesReady = true,
-                        }: ResumenProps = {}) {
+export function Resumen({onAddStudy, onEditStudy, onDeleteStudy, onPrintStudy, typesReady = true}: ResumenProps = {}) {
     const [period, setPeriod] = useState<ActivityPeriod>('6m');
     const [detailId, setDetailId] = useState<string | null>(null);
-    const detailTrigger = useRef<HTMLButtonElement | null>(null);
-
-    const episodes = visibleEpisodes.value;
-    const appointments = visibleAppointments.value;
-    const operations = visibleOperations.value;
-    const medicalEvents = visibleMedicalEvents.value;
+    const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+    const [preparing, setPreparing] = useState(false);
+    const [labKey, setLabKey] = useState<string | null>(null);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [showStats, setShowStats] = useState(true);
     const studies = visibleStudies.value;
-
-    const activeEpisodes = getActiveEpisodes(episodes);
+    const appointments = visibleAppointments.value;
+    const upcoming = appointments.filter(item => appointmentStatus(item, new Date()) === 'upcoming')
+        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)).slice(0, 3);
+    const orders = pendingMedicalOrders(appointments, studies);
+    const alerts = reminders.value.filter(item => !item.completed).sort((a, b) =>
+        a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    const recent = sortStudies(studies, 'date-desc').slice(0, 4);
+    const updated = studies.filter(item => item.driveModifiedTime)
+        .sort((a, b) => b.driveModifiedTime.localeCompare(a.driveModifiedTime)).slice(0, 4);
+    const favorites = studies.filter(item => isFavorite('study', item.id));
+    const labFavorites = biomarkerSeries(studies).filter(item => isFavorite('lab', item.key));
+    const detail = studies.find(item => item.id === detailId);
+    const lab = labFavorites.find(item => item.key === labKey);
+    const activity = computeHealthActivity(studies, visibleEpisodes.value, appointments, visibleOperations.value, period);
+    const total = activity.reduce((sum, item) => sum + item.count, 0);
+    const episodes = visibleEpisodes.value;
+    const active = episodes.filter(item => !item.closed && !item.endDate);
     const aggregate = computeEpisodesAggregate(episodes, 'year');
-    const currentMeds = currentMedications(visibleHealthProfile.value, episodes);
-    const pendingOrders = pendingMedicalOrders(appointments, studies);
-    const ordersPast30Days = pendingOrders.filter(order => order.urgency === '30-days').length;
-    const ordersPast60Days = pendingOrders.filter(order => order.urgency === '60-days').length;
-    const preventiveAlerts = (visibleHealthProfile.value?.preventiveChecks ?? [])
-        .map(check => ({check, state: preventiveStatus(check, studies)}))
-        .filter(item => item.state.status === 'overdue' || item.state.status === 'upcoming');
-    const overduePreventives = preventiveAlerts.filter(item => item.state.status === 'overdue').length;
-    const topActiveSymptoms = getTopSymptomsActive(episodes);
-    const recentOp = getRecentOperation(operations);
-    const appointmentsThisMonth = getAppointmentsThisMonth(appointments);
-    const specialties = getSpecialtiesThisYear(appointments, medicalEvents);
-    const healthActivity = computeHealthActivity(studies, episodes, appointments, operations, period);
-    const recentStudies = sortStudies(studies, 'date-desc').slice(0, 4);
-    const detailStudy = detailId ? studies.find((item) => item.id === detailId) : undefined;
-    const appointment = upcomingAppointment(appointments);
-    const appointmentDate = appointment ? monthDay(appointment.date) : null;
-    const totalEpisodesThisYear = aggregate.totalEpisodes;
-    const totalDaysIllThisYear = aggregate.totalDaysIll;
-    const pending = pendingChanges.value;
-    const conflicts = pending.filter((entry) => entry.status === 'conflict').length;
-
-    const activityThisMonth = healthActivity[healthActivity.length - 1]?.count ?? 0;
-    const totalActivity = healthActivity.reduce((sum, item) => sum + item.count, 0);
-    const averageActivity = healthActivity.length ? totalActivity / healthActivity.length : 0;
-    const bestMonth = healthActivity.reduce((top, item) => (item.count > top.count ? item : top), healthActivity[0] ?? {
-        key: '',
-        label: '',
-        count: 0
-    });
-
-    const navigateTo = (target: ViewMode) => {
-        view.value = target;
+    const medications = currentMedications(visibleHealthProfile.value, episodes);
+    const operations = visibleOperations.value;
+    const latestOperation = [...operations].filter(item => item.date).sort((a, b) => b.date!.localeCompare(a.date!))[0];
+    const navigate = (target: ViewMode) => { view.value = target; };
+    const openStudy = (id: string, button: HTMLButtonElement) => {
+        setTrigger(button);
+        setDetailId(id);
     };
+    const studyList = (items: Study[]) => items.length ? (
+        <ul className="resumen-recent-list">
+            {items.map(item => <li key={item.id} className="summary-study-row">
+                <button className="resumen-recent-button" type="button" aria-haspopup="dialog"
+                        onClick={event => openStudy(item.id, event.currentTarget)}>
+                    <span className="resumen-recent-title">{item.title}</span>
+                    <time className="resumen-recent-date" dateTime={item.date}>{formatStudyDate(item.date)}</time>
+                </button>
+                <button className="icon-button" type="button" aria-label={isFavorite('study', item.id) ? 'Quitar de favoritos' : 'Agregar a favoritos'}
+                        aria-pressed={isFavorite('study', item.id)} onClick={() => toggleFavorite('study', item.id)}>
+                    <span aria-hidden="true">{isFavorite('study', item.id) ? '★' : '☆'}</span>
+                </button>
+            </li>)}
+        </ul>
+    ) : <p className="side-empty">No hay estudios para mostrar.</p>;
 
-    if (loading.value && studies.length === 0 && episodes.length === 0 && appointments.length === 0) {
-        return (
-            <div className="resumen" id="resumen" role="group" aria-busy="true" aria-label="Cargando el resumen">
-                <div className="kpi-grid">
-                    {[0, 1, 2, 3].map((item) => (
-                        <article className="card kpi-card" key={item}>
-                            <div className="skeleton skeleton-line"/>
-                            <div className="skeleton skeleton-value"/>
-                            <div className="skeleton skeleton-line short"/>
-                        </article>
-                    ))}
-                </div>
-                <div className="card skeleton-panel"/>
-            </div>
-        );
+    if (loading.value && !studies.length && !appointments.length) {
+        return <div id="resumen" className="resumen" role="status">Cargando el resumen…</div>;
     }
-
-    if (error.value && studies.length === 0 && episodes.length === 0 && appointments.length === 0) {
-        return (
-            <div className="resumen" id="resumen">
-                <section className="card resumen-state" role="alert">
-                    <span className="resumen-state-icon" aria-hidden="true">
-                        <svg className="icon"><use href="#i-alert"/></svg>
-                    </span>
-                    <h2>No se pudo abrir el archivo</h2>
-                    <p>{error.value}</p>
-                </section>
-            </div>
-        );
+    if (error.value && !studies.length && !appointments.length) {
+        return <div id="resumen" className="resumen card" role="alert">{error.value}</div>;
     }
-
-    return (
-        <div className="resumen" id="resumen">
-            {(offline.value || pending.length > 0) && (
-                <p className="offline-notice" role="status">
-                    {offline.value ? 'Sin conexión. ' : ''}
-                    {conflicts ? `${conflicts} ${conflicts === 1 ? 'cambio requiere' : 'cambios requieren'} revisión.`
-                        : pending.length ? `${pending.length} ${pending.length === 1 ? 'cambio pendiente' : 'cambios pendientes'} de sincronización.`
-                            : 'Mostrando la copia de este dispositivo.'}
-                </p>
-            )}
-
-            <div className="resumen-actions" role="group" aria-label="Acciones rápidas">
-                {onAddStudy && (
-                    <button className="button primary button-sm" type="button" disabled={!typesReady}
-                            onClick={onAddStudy}>
-                        <svg className="icon" aria-hidden="true">
-                            <use href="#i-plus"/>
-                        </svg>
-                        Agregar estudio
-                    </button>
-                )}
-                <button className="button secondary button-sm" type="button"
-                        onClick={() => setEditingAppointment(null)}>
-                    <svg className="icon" aria-hidden="true">
-                        <use href="#i-calendar"/>
-                    </svg>
-                    Agendar turno
-                </button>
-                <button className="button secondary button-sm" type="button"
-                        onClick={() => {
-                            newEpisodeRequested.value = true;
-                            navigateTo('episodios');
-                        }}>
-                    <svg className="icon" aria-hidden="true">
-                        <use href="#i-activity"/>
-                    </svg>
-                    Nuevo episodio
-                </button>
-                <button className="button secondary button-sm" type="button"
-                        onClick={() => navigateTo('historia')}>
-                    <svg className="icon" aria-hidden="true">
-                        <use href="#i-layers"/>
-                    </svg>
-                    Historia clínica
-                </button>
-            </div>
-
-            <div className="resumen-grid">
-                <div className="resumen-side">
-                    <section className="card side-card" aria-labelledby="next-appointment-title">
-                        <div className="side-head">
-                            <h2 className="card-title" id="next-appointment-title">Próximo turno</h2>
-                            {appointment && <span className="tag tag-primary">
-                                {appointment.syncStatus ? syncLabels[appointment.syncStatus] : 'Confirmado'}
-                            </span>}
-                        </div>
-
-                        {appointment && appointmentDate ? (
-                            <div className="resumen-appointment-wrap">
-                                <div className="appointment">
-                                    <div className="date-tile"
-                                         aria-label={`${appointmentDate.day} de ${appointmentDate.month}`}>
-                                        <span>{appointmentDate.month}</span>
-                                        <strong>{appointmentDate.day}</strong>
-                                    </div>
-                                    <div className="appointment-body">
-                                        <p className="appointment-title">
-                                            <button type="button" className="resumen-link-button"
-                                                    onClick={() => navigateTo('turnos')}>
-                                                {appointment.professional || 'Turno médico'}
-                                            </button>
-                                        </p>
-                                        <p className="appointment-meta">
-                                            {appointment.time}
-                                            {appointment.specialty && ` · ${appointment.specialty}`}
-                                            {appointment.coverage && ` · Cobertura: ${appointment.coverage === 'all' ? 'Total' : appointment.coverage === 'partial' ? 'Parcial' : 'Ninguna'}`}
-                                        </p>
-                                        {appointment.location && (
-                                            <p className="appointment-meta">{appointment.location}</p>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="resumen-appointment-actions">
-                                    <PrepareAppointment appointment={appointment} studyIds={appointment.studyIds}/>
-                                    <button type="button" className="button ghost button-sm"
-                                            onClick={() => navigateTo('turnos')}>
-                                        Ver turnos
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="resumen-empty-block">
-                                <p className="side-empty">No hay turnos próximos.</p>
-                                <button type="button" className="button secondary button-sm"
-                                        onClick={() => setEditingAppointment(null)}>
-                                    Agendar turno
-                                </button>
-                            </div>
-                        )}
-                    </section>
-
-                    <section className="card side-card" aria-labelledby="recent-studies-title">
-                        <div className="side-head">
-                            <h2 className="card-title" id="recent-studies-title">Estudios recientes</h2>
-                            <button type="button" className="button ghost button-sm"
-                                    onClick={() => navigateTo('cronologia')}>
-                                Ver todos
-                            </button>
-                        </div>
-                        {recentStudies.length > 0 ? (
-                            <ul className="resumen-recent-list">
-                                {recentStudies.map((study) => (
-                                    <li key={study.id} className="resumen-recent-item">
-                                        <button
-                                            type="button"
-                                            className="resumen-recent-button"
-                                            aria-haspopup="dialog"
-                                            onClick={(event) => {
-                                                detailTrigger.current = event.currentTarget;
-                                                setDetailId(study.id);
-                                            }}
-                                        >
-                                            <span className="resumen-recent-title">{study.title}</span>
-                                            <time className="resumen-recent-date" dateTime={study.date}>
-                                                {formatStudyDate(study.date)}
-                                            </time>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : (
-                            <p className="side-empty">Todavía no hay estudios guardados.</p>
-                        )}
-                    </section>
-
-                    <section className="card side-card" aria-labelledby="insights-title">
-                        <div className="side-head">
-                            <h2 className="card-title" id="insights-title">Resumen rápido</h2>
-                        </div>
-                        <div className="insights-list">
-                            {activeEpisodes.length > 0 && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('episodios')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-alert"/>
-                                    </svg>
-                                    <span>{activeEpisodes.length} episodio{activeEpisodes.length !== 1 ? 's' : ''} en curso: {activeEpisodes.map(e => e.illness || 'Salud').join(', ')}</span>
-                                </button>
-                            )}
-                            {topActiveSymptoms.length > 0 && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('episodios')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-activity"/>
-                                    </svg>
-                                    <span>Síntomas activos: {topActiveSymptoms.map(s => `${s.name}${s.maxIntensity ? ` (${s.maxIntensity}/5)` : ''}`).join(', ')}</span>
-                                </button>
-                            )}
-                            {currentMeds.length > 0 && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('perfil')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-pill"/>
-                                    </svg>
-                                    <span>Medicación: {currentMeds.slice(0, 3).map(m => `${m.name}${m.frequency ? ` ${m.frequency}` : ''}`).join('; ')}</span>
-                                </button>
-                            )}
-                            {pendingOrders.length > 0 && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('turnos')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-clipboard"/>
-                                    </svg>
-                                    <span>{pendingOrders.length} {pendingOrders.length === 1 ? 'orden de estudio pendiente' : 'órdenes de estudio pendientes'} de resultado
-                                        {ordersPast30Days > 0 && ` · ${ordersPast30Days} de 30 a 59 días`}
-                                        {ordersPast60Days > 0 && ` · ${ordersPast60Days} de 60 días o más`}
-                                    </span>
-                                </button>
-                            )}
-                            {preventiveAlerts.length > 0 && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('perfil')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-alert"/>
-                                    </svg>
-                                    <span>
-                                        {preventiveAlerts.length === 1
-                                            ? `Control preventivo ${overduePreventives ? 'vencido' : 'próximo'}: ${preventiveAlerts[0]!.check.name}`
-                                            : `${preventiveAlerts.length} controles preventivos ${overduePreventives ? 'vencidos o próximos' : 'próximos'}`}
-                                    </span>
-                                </button>
-                            )}
-                            {appointmentsThisMonth > 0 && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('turnos')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-calendar"/>
-                                    </svg>
-                                    <span>{appointmentsThisMonth} turno{appointmentsThisMonth !== 1 ? 's' : ''} este mes</span>
-                                </button>
-                            )}
-                            {specialties.length > 0 && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('medicos')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-stethoscope"/>
-                                    </svg>
-                                    <span>Especialidades este año: {specialties.join(', ')}</span>
-                                </button>
-                            )}
-                            {recentOp && (
-                                <button type="button" className="insight-item insight-button"
-                                        onClick={() => navigateTo('operaciones')}>
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-scissors"/>
-                                    </svg>
-                                    <span>Última operación: {recentOp.name} ({formatMonth(recentOp.date!.slice(0, 7))})</span>
-                                </button>
-                            )}
-                            {activeEpisodes.length === 0 && currentMeds.length === 0 && appointmentsThisMonth === 0 && pendingOrders.length === 0 && preventiveAlerts.length === 0 && (
-                                <div className="insight-item">
-                                    <svg className="icon insight-icon" aria-hidden="true">
-                                        <use href="#i-check"/>
-                                    </svg>
-                                    <span>Sin episodios activos ni turnos próximos. ¡Todo tranquilo!</span>
-                                </div>
-                            )}
-                        </div>
-                    </section>
-                </div>
-            <div className="kpi-grid">
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
-                            <span className="kpi-label">Episodios activos</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-activity"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{activeEpisodes.length}</p>
-                    <div className="kpi-foot">
-                        <span
-                            className="kpi-note">{activeEpisodes.length === 1 ? 'episodio en curso' : 'episodios en curso'}</span>
-                    </div>
-                </article>
-
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('episodios')}>
-                            <span className="kpi-label">Días enfermo (año)</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-calendar"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{totalDaysIllThisYear}</p>
-                    <div className="kpi-foot">
-                        <span className="delta"
-                              data-tone="neutral">{totalEpisodesThisYear} {totalEpisodesThisYear === 1 ? 'episodio' : 'episodios'}</span>
-                        <span className="kpi-note">este año</span>
-                    </div>
-                </article>
-
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('perfil')}>
-                            <span className="kpi-label">Medicamentos actuales</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-pill"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{currentMeds.length}</p>
-                    <div className="kpi-foot">
-                        <span
-                            className="kpi-note">{currentMeds.slice(0, 2).map(m => m.name).join(', ') || 'ninguno'}</span>
-                    </div>
-                </article>
-
-                <article className="card kpi-card">
-                    <div className="kpi-top">
-                        <button type="button" className="kpi-card-link" onClick={() => navigateTo('operaciones')}>
-                            <span className="kpi-label">Operaciones</span>
-                        </button>
-                        <span className="kpi-icon" aria-hidden="true"><svg className="icon"><use href="#i-scissors"/></svg></span>
-                    </div>
-                    <p className="kpi-value">{operations.length}</p>
-                    <div className="kpi-foot">
-                        <span
-                            className="kpi-note">{recentOp ? `${recentOp.name} (${formatMonth(recentOp.date!.slice(0, 7))})` : 'sin registros'}</span>
-                    </div>
-                </article>
-            </div>
-
-                <section className="card chart-card" aria-labelledby="activity-title">
-                    <div className="chart-head">
-                        <div>
-                            <h2 className="card-title" id="activity-title">Actividad de salud</h2>
-                            <p className="card-desc">Estudios, turnos, episodios y operaciones por mes</p>
-                            <div className="chart-headline">
-                                <span className="chart-total">{totalActivity}</span>
-                                <span className="chart-delta"><svg className="icon" aria-hidden="true"><use
-                                    href="#i-trend"/></svg> +{activityThisMonth} este mes</span>
-                            </div>
-                        </div>
-                        <div className="resumen-period-tabs" role="group" aria-label="Período de actividad">
-                            {ACTIVITY_PERIODS.map((item) => (
-                                <button
-                                    key={item.value}
-                                    type="button"
-                                    className="button ghost button-sm summary-tab"
-                                    aria-pressed={period === item.value}
-                                    onClick={() => setPeriod(item.value)}
-                                >
-                                    {item.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="chart-wrap">
-                        <SummaryChart data={healthActivity}/>
-                        {totalActivity === 0 &&
-                            <p className="chart-empty">Todavía no hay actividad de salud en este período.</p>}
-                    </div>
-
-                    <dl className="chart-foot">
-                        <div>
-                            <dt>Este mes</dt>
-                            <dd>{activityThisMonth}</dd>
-                        </div>
-                        <div>
-                            <dt>Promedio</dt>
-                            <dd>{averageActivity.toLocaleString('es-AR', {maximumFractionDigits: 1})} por mes</dd>
-                        </div>
-                        <div>
-                            <dt>Mes con más actividad</dt>
-                            <dd>{bestMonth.count ? `${bestMonth.label} · ${bestMonth.count}` : '—'}</dd>
-                        </div>
-                    </dl>
-                </section>
-
-            </div>
-
-            {detailStudy && (
-                <StudyDetailDialog
-                    study={detailStudy}
-                    returnFocus={detailTrigger.current}
-                    onClose={() => setDetailId(null)}
-                    onEdit={(study) => {
-                        setDetailId(null);
-                        onEditStudy?.(study);
-                    }}
-                    onDelete={(study) => {
-                        setDetailId(null);
-                        onDeleteStudy?.(study);
-                    }}
-                    onPrint={onPrintStudy}
-                />
-            )}
+    return <div className="resumen summary-home" id="resumen">
+        {(offline.value || pendingChanges.value.length > 0) && <p className="offline-notice" role="status">
+            {offline.value ? 'Sin conexión. ' : ''}{pendingChanges.value.length
+                ? `${pendingChanges.value.length} cambios pendientes de sincronización.`
+                : 'Mostrando la copia de este dispositivo.'}
+        </p>}
+        <div className="resumen-actions" role="group" aria-label="Acciones rápidas">
+            {onAddStudy && <button className="button primary" type="button" disabled={!typesReady} onClick={onAddStudy}>Agregar estudio</button>}
+            <button className="button secondary" type="button" onClick={() => setEditingAppointment(null)}>Agendar turno</button>
+            <button className="button secondary" type="button" onClick={() => navigate('perfil')}>Ficha médica</button>
+            <button className="button secondary" type="button" aria-expanded={preparing} onClick={() => setPreparing(!preparing)}>Preparar consulta</button>
         </div>
-    );
+        {preparing && <section className="card summary-panel" aria-labelledby="prepare-summary-title">
+            <h2 id="prepare-summary-title">Elegí estudios para la consulta</h2>
+            {studies.length ? <div className="summary-picker">
+                {sortStudies(studies, 'date-desc').map(item => <label key={item.id}>
+                    <input type="checkbox" checked={selected.includes(item.id)} onChange={event => {
+                        const checked = event.currentTarget.checked;
+                        setSelected(previous => checked ? [...previous, item.id] : previous.filter(id => id !== item.id));
+                    }}/><span>{formatStudyDate(item.date)} · {item.title}</span>
+                </label>)}
+            </div> : <p>No hay estudios disponibles.</p>}
+            <div className="resumen-actions">
+                <PrepareAppointment studyIds={selected}/>
+                <button className="button secondary" type="button" onClick={() => {setPreparing(false); setSelected([]);}}>Cerrar selección</button>
+            </div>
+        </section>}
+            <div className="kpi-grid">
+                {[
+                    {label: 'Episodios activos', value: active.length, note: 'episodios en curso', target: 'episodios'},
+                    {label: 'Días enfermo (año)', value: aggregate.totalDaysIll, note: `${aggregate.totalEpisodes} episodios este año`, target: 'episodios'},
+                    {label: 'Medicamentos actuales', value: medications.length, note: medications.slice(0, 2).map(item => item.name).join(', ') || 'ninguno', target: 'perfil'},
+                    {label: 'Operaciones', value: operations.length, note: latestOperation?.name || 'sin registros', target: 'operaciones'},
+                ].map(item => <article className="card kpi-card" key={item.label}>
+                    <button type="button" className="kpi-card-link" onClick={() => navigate(item.target as ViewMode)}>
+                        <span className="kpi-label">{item.label}</span>
+                    </button>
+                    <p className="kpi-value">{item.value}</p>
+                    <span className="kpi-note">{item.note}</span>
+                </article>)}
+            </div>
+        <div className="summary-home-grid">
+            <section className="card summary-panel" aria-labelledby="next-appointment-title">
+                <div className="side-head"><h2 id="next-appointment-title">Próximo turno</h2>
+                    <button className="button ghost" type="button" onClick={() => navigate('turnos')}>Ver turnos</button></div>
+                {upcoming.length ? <ul className="summary-items">{upcoming.map(item => <li key={item.id}>
+                    <strong>{item.professional || 'Turno médico'}</strong>
+                    <span>{formatStudyDate(item.date)} · {item.time}{item.specialty && ` · ${item.specialty}`}</span><PrepareAppointment appointment={item} studyIds={item.studyIds}/>
+                </li>)}</ul> : <p className="side-empty">No hay turnos próximos.</p>}
+            </section>
+            <section className="card summary-panel" aria-labelledby="pending-summary-title">
+                <div className="side-head"><h2 id="pending-summary-title">Pendientes</h2>
+                    <button className="button ghost" type="button" onClick={() => {openAppointmentTab('orders'); navigate('turnos');}}>Ver pendientes</button></div>
+                {orders.length || alerts.length ? <ul className="summary-items">
+                    {orders.slice(0, 4).map(order => <li key={order.attachment.id}>
+                        <strong>Orden de estudio pendiente</strong>
+                        <span>{formatStudyDate(order.appointment.date)} · {order.ageDays} días</span>
+                    </li>)}
+                    {alerts.slice(0, 4).map(item => <li key={item.id}>
+                        <strong>{reminderLabel(item.source)}</strong><span>{formatStudyDate(item.date)} · {item.time}</span>
+                    </li>)}
+                </ul> : <p className="side-empty">No hay órdenes ni avisos pendientes.</p>}
+            </section>
+            <section className="card summary-panel" aria-labelledby="recent-studies-title">
+                <div className="side-head"><h2 id="recent-studies-title">Estudios recientes</h2>
+                    <button className="button ghost" type="button" onClick={() => navigate('cronologia')}>Ver todos</button></div>
+                {studyList(recent)}
+            </section>
+            <section className="card summary-panel" aria-labelledby="updated-studies-title">
+                <h2 id="updated-studies-title">Agregados o actualizados recientemente</h2>
+                {studyList(updated)}
+            </section>
+            <section className="card summary-panel" aria-labelledby="favorite-summary-title">
+                <h2 id="favorite-summary-title">Tus favoritos</h2>
+                {favorites.length ? studyList(favorites) : <p className="side-empty">Marcá estudios con la estrella para tenerlos aquí.</p>}
+                {labFavorites.length > 0 && <ul className="summary-items">{labFavorites.map(item => <li key={item.key}>
+                    <button className="resumen-link-button" type="button" onClick={() => setLabKey(item.key)}>{item.indicator} · {item.unit}</button>
+                    <button className="icon-button" type="button" aria-label="Quitar indicador de favoritos"
+                            onClick={() => toggleFavorite('lab', item.key)}>★</button>
+                </li>)}</ul>}
+            </section>
+        </div>
+        <section className="card summary-panel chart-card" aria-label="Actividad de salud">
+            <button className="button secondary" type="button" aria-expanded={showStats} onClick={() => setShowStats(!showStats)}>
+                {showStats ? 'Ocultar estadísticas' : 'Ver estadísticas'}
+            </button>
+            {showStats && <div className="summary-statistics">
+                <div className="chart-head">
+                    <div><h2>Actividad de salud</h2><p className="card-desc">Estudios, turnos, episodios y operaciones por mes</p>
+                        <span className="chart-total">{total}</span></div>
+                    <div className="resumen-period-tabs" role="group" aria-label="Período de actividad">
+                        {ACTIVITY_PERIODS.map(item => <button key={item.value} className="button ghost button-sm" type="button"
+                            aria-pressed={period === item.value} onClick={() => setPeriod(item.value)}>{item.label}</button>)}
+                    </div>
+                </div>
+                <div className="chart-wrap"><SummaryChart data={activity}/></div>
+                {total === 0 && <p className="chart-empty">Todavía no hay actividad de salud en este período.</p>}
+            </div>}
+        </section>
+        {lab && <LabSeriesDetail series={lab} onClose={() => setLabKey(null)}
+            onReport={(id, button) => {setLabKey(null); openStudy(id, button);}}
+            onEdit={id => {setLabKey(null); const item = studies.find(study => study.id === id); if (item) onEditStudy?.(item);}}/>}
+        {detail && <StudyDetailDialog study={detail} returnFocus={trigger} onClose={() => setDetailId(null)}
+            onEdit={item => {setDetailId(null); onEditStudy?.(item);}}
+            onDelete={item => {setDetailId(null); onDeleteStudy?.(item);}} onPrint={onPrintStudy}/>}
+    </div>;
 }

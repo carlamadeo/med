@@ -19,6 +19,7 @@ import {DriveSessionNotice, PreferencesDialog} from './PreferencesDialog';
 import {ThemeToggle} from './ThemeToggle';
 import {trapFocus} from '../utils/focusTrap';
 import {FolderPickerDialog} from './FolderPickerDialog';
+import {privacyScreen} from '../state/privacyScreen';
 
 interface AppShellProps {
     isSignedIn: boolean;
@@ -58,6 +59,23 @@ const labels: Record<ViewMode, string> = {
 export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAddStudy, canAddStudy, children}: AppShellProps) {
     const [open, setOpen] = useState(false);
     const [preferencesOpen, setPreferencesOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState(false);
+    const privateScreen = privacyScreen.value;
+    const setPrivateScreen = (value: boolean) => { privacyScreen.value = value; };
+    useEffect(() => {
+        if (!isSignedIn) setPrivateScreen(false);
+    }, [isSignedIn]);
+    useEffect(() => {
+        if (!privateScreen) return;
+        const blockSearch = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        };
+        window.addEventListener('keydown', blockSearch, true);
+        return () => window.removeEventListener('keydown', blockSearch, true);
+    }, [privateScreen]);
     const sidebarRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLButtonElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
@@ -145,7 +163,7 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
             ],
         },
         {
-            label: 'Archivo',
+            label: 'Gestión',
             items: [
                 {label: 'Bandeja de entrada', icon: 'i-scan', view: 'intake'},
                 {label: 'Exportar historia', icon: 'i-download', action: 'export'},
@@ -186,9 +204,9 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
     );
 
     return (
-        <div className="app-shell" data-signed-in={isSignedIn}>
+        <div className="app-shell" data-signed-in={isSignedIn} data-collapsed={collapsed} data-private-screen={privateScreen}>
             <div ref={sidebarRef} className="sidebar" id="sidebar" aria-label="Navegación principal"
-                 hidden={!isSignedIn}
+                 hidden={!isSignedIn || privateScreen}
                  role={open ? 'dialog' : 'complementary'} aria-modal={open || undefined} data-open={open}
                  onKeyDown={event => {
                      if (open && event.key === 'Escape' && !event.defaultPrevented &&
@@ -197,6 +215,7 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                          setOpen(false);
                      }
                  }}>
+                {!privateScreen && <>
                 <div className="sidebar-head">
                     <a className="brand" href="#/resumen" onClick={event => {
                         event.preventDefault();
@@ -209,6 +228,11 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
               <span className="brand-tag">Archivo privado</span>
             </span>
                     </a>
+                    <button className="icon-button sidebar-collapse" type="button"
+                            aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
+                            aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+                        <svg className="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+                    </button>
                     <button ref={closeRef} className="icon-button sidebar-close" type="button" aria-label="Cerrar menú"
                             onClick={() => setOpen(false)}>
                         <svg className="icon">
@@ -220,13 +244,20 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                 <nav className="sidebar-nav">
                     {groups.map((group) => (
                         <div className="nav-group" key={group.label}>
-                            <p className="nav-label">{group.label}</p>
+                            <details className="nav-section" open={collapsed ? true : undefined} ref={element => {
+                                if (element && !element.dataset.initialized) {
+                                    element.open = true;
+                                    element.dataset.initialized = 'true';
+                                }
+                            }}>
+                            <summary className="nav-label">{group.label}</summary>
                             {group.items.filter((item) => !item.action || showArchiveActions).map((item) => (
                                 <button
                                     key={item.label}
                                     id={`nav-${item.view ?? item.action ?? item.label}`}
                                     className="nav-item"
                                     type="button"
+                                    title={item.label}
                                     data-nav={item.label}
                                     aria-current={isActive(item) ? 'page' : undefined}
                                     onClick={() => navigate(item)}
@@ -239,6 +270,7 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                                         <span className="nav-count" data-tone={item.tone}>{item.count}</span> : null}
                                 </button>
                             ))}
+                            </details>
                         </div>
                     ))}
                 </nav>
@@ -269,16 +301,17 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                         <a href="./terminos.html" target="_blank" rel="noopener noreferrer">Términos</a>
                     </nav>
                 </div>
+                </>}
             </div>
 
             <button className="sidebar-scrim" type="button" aria-label="Cerrar menú" data-open={open}
-                    tabIndex={-1} aria-hidden="true" hidden={!isSignedIn} onClick={() => setOpen(false)}/>
+                    tabIndex={-1} aria-hidden="true" hidden={!isSignedIn || privateScreen} onClick={() => setOpen(false)}/>
 
             <div className="app-main" inert={open}>
                 <header className="topbar">
                     <button ref={menuRef} id="menuBtn" className="icon-button topbar-menu" type="button"
                             aria-label="Abrir menú"
-                            aria-expanded={open} aria-controls="sidebar" hidden={!isSignedIn}
+                            aria-expanded={open} aria-controls="sidebar" hidden={!isSignedIn || privateScreen}
                             onClick={() => setOpen(true)}>
                         <svg className="icon">
                             <use href="#i-menu"/>
@@ -292,7 +325,7 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                         </a>
                     )}
 
-                    {isSignedIn && (
+                    {isSignedIn && !privateScreen && (
                         <nav className="crumbs" aria-label="Ruta de navegación">
                             <span>Archivo</span>
                             <svg className="icon">
@@ -303,18 +336,22 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                     )}
 
                     <div className="topbar-actions">
-                        <span className="private" hidden={!isSignedIn}><svg className="icon"><use href="#i-lock"/></svg>
+                        <span className="private" hidden={!isSignedIn || privateScreen}><svg className="icon"><use href="#i-lock"/></svg>
                             {isLocalDemo.value ? 'Modo local de prueba' : 'Cuenta privada verificada'}</span>
-                        {showArchiveActions && onOpenSearch && (
-                            <button className="icon-button" id="open-command-palette" type="button"
+                        {showArchiveActions && onOpenSearch && !privateScreen && (
+                            <div className="shell-search-group">
+                            <button className="shell-search" id="open-command-palette" type="button"
                                     title="Buscar en el archivo (⌘K / Ctrl+K)" aria-label="Buscar en el archivo"
                                     onClick={onOpenSearch}>
                                 <svg className="icon">
                                     <use href="#i-search"/>
                                 </svg>
+                                <span>Buscar</span>
                             </button>
+                            <kbd aria-hidden="true">⌘ / Ctrl K</kbd>
+                            </div>
                         )}
-                        {showArchiveActions && (
+                        {showArchiveActions && !privateScreen && (
                             <>
                                 <button className="icon-button optional" id="export-history" type="button"
                                         title="Exportar historia" aria-label="Exportar historia"
@@ -332,16 +369,29 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                                 </button>
                             </>
                         )}
-                        <ThemeToggle/>
-                        <button className="button quiet topbar-signout" id="signout" type="button" hidden={!isSignedIn}
+                        {showArchiveActions && (
+                            <button className="icon-button" type="button" aria-pressed={privateScreen}
+                                    aria-label="Ocultar contenido privado" title="Ocultar contenido privado"
+                                    onClick={() => setPrivateScreen(!privateScreen)}>
+                                <svg className="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+                            </button>
+                        )}
+                        {!privateScreen && <ThemeToggle/>}
+                        <button className="button quiet topbar-signout" id="signout" type="button" hidden={!isSignedIn || privateScreen}
                                 onClick={onSignOut}>Salir
                         </button>
                     </div>
                 </header>
 
                 <DriveSessionNotice signedIn={isSignedIn} onReconnect={onReconnect}/>
-                {children}
-                {isSignedIn && <nav className="mobile-navigation" aria-label="Navegación móvil">
+                {privateScreen && isSignedIn && <div className="privacy-screen" role="status">
+                    <h2>Contenido privado oculto</h2>
+                    <button className="button secondary" type="button" onClick={() => setPrivateScreen(false)}>
+                        Mostrar contenido
+                    </button>
+                </div>}
+                <div className="shell-content" hidden={privateScreen && isSignedIn}>{!privateScreen && children}</div>
+                {isSignedIn && !privateScreen && <nav className="mobile-navigation" aria-label="Navegación móvil">
                     {mobileItems.slice(0, 2).map(mobileButton)}
                     <button className="mobile-add-study" type="button" onClick={onAddStudy}
                             disabled={!canAddStudy} aria-label="Nuevo estudio">
@@ -350,7 +400,7 @@ export function AppShell({isSignedIn, onSignOut, onReconnect, onOpenSearch, onAd
                     {mobileItems.slice(2).map(mobileButton)}
                 </nav>}
             </div>
-            <PreferencesDialog open={preferencesOpen && isSignedIn} onClose={() => {
+            <PreferencesDialog open={preferencesOpen && isSignedIn && !privateScreen} onClose={() => {
                 setPreferencesOpen(false);
                 requestAnimationFrame(() => {
                     const trigger = window.innerWidth <= 1024 ? menuRef.current : document.getElementById('nav-preferences');

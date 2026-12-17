@@ -39,6 +39,7 @@ import {
     studyLoadSkipped,
 } from '../state/store';
 import {preferences} from '../state/preferencesStore';
+import {privacyScreen} from '../state/privacyScreen';
 import {useArchiveNavigation} from '../hooks/useArchiveNavigation';
 import {useAuth} from '../hooks/useAuth';
 import {useLibraryData} from '../hooks/useLibraryData';
@@ -66,6 +67,7 @@ import {BackupRestoreDialog} from '../components/BackupRestoreDialog';
 import {AppointmentDetailDialog} from '../components/AppointmentDetailDialog';
 import {StudyDetailDialog} from '../components/StudyDetailDialog';
 import {StudyPrintDialog} from '../components/StudyPrintDialog';
+import {FavoriteUndo} from '../components/FavoriteUndo';
 
 const outbox = new Outbox();
 
@@ -128,7 +130,7 @@ export function LibraryPage() {
     // Keyboard shortcuts
     useEffect(() => {
         const handleShortcut = (event: KeyboardEvent) => {
-            if (!isSignedIn.value || event.defaultPrevented) return;
+            if (!isSignedIn.value || privacyScreen.value || event.defaultPrevented) return;
             if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
                 event.preventDefault();
                 setPaletteOpen((prev) => !prev);
@@ -474,6 +476,7 @@ export function LibraryPage() {
                 }}
             >
                 <main className="wrap" id="main" role="main" tabIndex={-1}>
+                    <FavoriteUndo />
                     {isLocalDemo.value && (
                         <div className="demo-notice" role="status" aria-label="Modo de prueba local">
                             <strong>Modo local de prueba:</strong> Estás probando la app sin conexión a Google Drive.
@@ -543,6 +546,7 @@ export function LibraryPage() {
                     />}
                 </main>
             </AppShell>
+            {!privacyScreen.value && <>
             <AppointmentDialog/>
             <ReminderDialog/>
             <StudyImportDialog availableTypes={availableTypes} key={importGeneration} open={importOpen} onClose={() => setImportOpen(false)}
@@ -631,6 +635,7 @@ export function LibraryPage() {
                                          message="" onClose={() => setSearchDetail(null)}/>
             )}
             <OnboardingDialog/>
+            </>}
         </>
     );
 }

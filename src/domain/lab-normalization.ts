@@ -1,137 +1,378 @@
-import {normalize} from './utils';
+import { normalize } from './utils';
 
 const UNIT_ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
-    [/^gr?s?\s*\/\s*d[li1]$/i, 'g/dL'],
-    [/^gr?s?\s*%$/i, 'g/dL'],
-    [/^mg\s*\/\s*d[li1]$/i, 'mg/dL'],
-    [/^mg\s*\/\s*[li1]$/i, 'mg/L'],
-    [/^g\s*\/\s*[li1]$/i, 'g/L'],
-    [/^u(?:i)?\s*\/\s*[li1]$/i, 'U/L'],
-    [/^u(?:i)?\s*\/\s*m[li1]$/i, 'U/mL'],
-    [/^m(?:mol)\s*\/\s*[li1]$/i, 'mmol/L'],
-    [/^meq\s*\/\s*[li1]$/i, 'mEq/L'],
-    [/^ng\s*\/\s*m[li1]$/i, 'ng/mL'],
-    [/^ng\s*\/\s*d[li1]$/i, 'ng/dL'],
-    [/^pg\s*\/\s*m[li1]$/i, 'pg/mL'],
-    [/^[uµμ]g\s*\/\s*d[li1]$/i, 'µg/dL'],
-    [/^[uµμ]g\s*\/\s*m[li1]$/i, 'µg/mL'],
-    [/^[uµμ]ui\s*\/\s*m[li1]$/i, 'µUI/mL'],
-    [/^mui\s*\/\s*[li1]$/i, 'µUI/mL'],
-    [/^fl$/i, 'fL'],
-    [/^pg$/i, 'pg'],
-    [/^%$/, '%'],
+  [/^gr?s?\s*\/\s*d[li1]$/i, 'g/dL'],
+  [/^gr?s?\s*%$/i, 'g/dL'],
+  [/^mg\s*\/\s*d[li1]$/i, 'mg/dL'],
+  [/^mg\s*\/\s*[li1]$/i, 'mg/L'],
+  [/^g\s*\/\s*[li1]$/i, 'g/L'],
+  [/^u(?:i)?\s*\/\s*[li1]$/i, 'U/L'],
+  [/^u(?:i)?\s*\/\s*m[li1]$/i, 'U/mL'],
+  [/^m(?:mol)\s*\/\s*[li1]$/i, 'mmol/L'],
+  [/^meq\s*\/\s*[li1]$/i, 'mEq/L'],
+  [/^ng\s*\/\s*m[li1]$/i, 'ng/mL'],
+  [/^ng\s*\/\s*d[li1]$/i, 'ng/dL'],
+  [/^pg\s*\/\s*m[li1]$/i, 'pg/mL'],
+  [/^[uµμ]g\s*\/\s*d[li1]$/i, 'µg/dL'],
+  [/^[uµμ]g\s*\/\s*m[li1]$/i, 'µg/mL'],
+  [/^[uµμ]ui\s*\/\s*m[li1]$/i, 'µUI/mL'],
+  [/^mui\s*\/\s*[li1]$/i, 'mUI/L'],
+  [/^[uµμ]ui\s*\/\s*[li1]$/i, 'µUI/L'],
+  [/^fl$/i, 'fL'],
+  [/^pg$/i, 'pg'],
+  [/^%$/, '%'],
 ];
 
-const INDICATOR_GROUPS: ReadonlyArray<{label: string; match: RegExp}> = [
-    {label: 'ALT (TGP)', match: /^(?:alt|alat|tgp|gpt|alanin[ao]\s+amino\s*transferasa(?:\s+serica)?|transaminasa\s+glutamico\s+piruvica)(?:\s*\((?:alt|alat|tgp|gpt)\))*$/},
-    {label: 'AST (TGO)', match: /^(?:ast|asat|tgo|got|aspartato\s+amino\s*transferasa(?:\s+serica)?|transaminasa\s+glutamico\s+oxalacetica)(?:\s*\((?:ast|asat|tgo|got)\))*$/},
-    {label: 'Albúmina', match: /^albumina(?:\s+serica)?$/},
-    {label: 'Glucemia', match: /^(?:glucemia|glucosa)(?:\s+(?:basal|en\s+ayunas|serica))?$/},
-    {label: 'Hemoglobina', match: /^(?:hemoglobina|hb|hgb)$/},
-    {label: 'Hematocrito', match: /^(?:hematocrito|hto|hct)$/},
-    {label: 'Leucocitos', match: /^(?:recuento\s+de\s+)?(?:leucocitos|globulos\s+blancos|wbc)$/},
-    {label: 'Eritrocitos', match: /^(?:recuento\s+de\s+)?(?:eritrocitos|hematies|globulos\s+rojos|rbc)$/},
-    {label: 'Plaquetas', match: /^(?:recuento\s+de\s+)?(?:plaquetas|plt)$/},
-    {label: 'RDW', match: /^(?:rdw(?:\s*-?\s*cv)?|ade|ancho\s+de\s+distrib.*(?:rdw|eritroc).*)$/},
-    {label: 'VCM', match: /^(?:vcm|mcv|volumen\s+corpuscular\s+medio)(?:\s*\((?:vcm|mcv)\))?$/},
-    {label: 'HCM', match: /^(?:hcm|mch|hemoglobina\s+corpuscular\s+media)(?:\s*\((?:hcm|mch)\))?$/},
-    {label: 'CHCM', match: /^(?:chcm|mchc|concentracion\s+de\s+hemoglobina\s+corpuscular\s+media)(?:\s*\((?:chcm|mchc)\))?$/},
-    {label: 'Colesterol Total', match: /^colesterol(?:\s+total)?$/},
-    {label: 'Colesterol HDL', match: /^(?:colesterol\s+hdl|hdl(?:\s*-?\s*colesterol)?|c\s*-?\s*hdl)$/},
-    {label: 'Colesterol LDL', match: /^(?:colesterol\s+ldl|ldl(?:\s*-?\s*colesterol)?|c\s*-?\s*ldl)$/},
-    {label: 'Triglicéridos', match: /^(?:trigliceridos|trigliceridemia)$/},
-    {label: 'Creatinina', match: /^(?:creatinina(?:\s+serica)?|creatininemia)$/},
-    {label: 'Urea', match: /^(?:urea(?:\s+serica)?|uremia)$/},
-    {label: 'Ácido úrico', match: /^(?:acido\s+urico|uricemia)$/},
-    {label: 'Bilirrubina Total', match: /^bilirrubina\s+total$/},
-    {label: 'Bilirrubina Directa', match: /^bilirrubina\s+(?:directa|conjugada)$/},
-    {label: 'Bilirrubina Indirecta', match: /^bilirrubina\s+(?:indirecta|no\s+conjugada)$/},
-    {label: 'Fosfatasa Alcalina (FAL)', match: /^(?:fosfatasa\s+alcalina|fal|alp)(?:\s*\((?:fal|alp)\))?$/},
-    {label: 'GGT', match: /^(?:ggt|gama\s+gt|gamma\s+gt|gamma\s+glutamil\s+trans(?:peptidasa|ferasa))(?:\s*\(ggt\))?$/},
-    {label: 'TSH', match: /^(?:tsh(?:\s+ultrasensible)?|tirotro[fp]ina(?:\s*\(tsh\))?)$/},
-    {label: 'T4 Libre', match: /^(?:t4\s*libre|t4l|ft4|tiroxina\s+libre)(?:\s*\((?:t4l|ft4)\))?$/},
-    {label: 'T4 Total', match: /^(?:t4(?:\s+total)?|tiroxina(?:\s+total)?)$/},
-    {label: 'T3', match: /^(?:t3(?:\s+total)?|triyodotironina)$/},
-    {label: 'HbA1c', match: /^(?:hba1c|hemoglobina\s+(?:glicosilada|glucosilada|a1c))(?:\s*\(hba1c\))?$/},
-    {label: 'Vitamina D', match: /^(?:25\s*-?\s*(?:oh|hidroxi)\s*-?\s*)?vitamina\s+d(?:\s+total)?$/},
-    {label: 'Vitamina B12', match: /^(?:vitamina\s+b12|cianocobalamina)$/},
-    {label: 'Ferritina', match: /^ferritina(?:\s+serica)?$/},
-    {label: 'Ferremia', match: /^(?:ferremia|hierro(?:\s+serico)?)$/},
-    {label: 'Sodio', match: /^(?:sodio(?:\s+serico)?|na|natremia)$/},
-    {label: 'Potasio', match: /^(?:potasio(?:\s+serico)?|k|kalemia)$/},
-    {label: 'Cloro', match: /^(?:cloro|cloruro|cl|cloremia)$/},
-    {label: 'Calcio', match: /^(?:calcio(?:\s+(?:serico|total))?|calcemia)$/},
-    {label: 'Proteínas Totales', match: /^(?:proteinas\s+totales|proteinemia)$/},
-    {label: 'VSG', match: /^(?:vsg|ers|(?:velocidad\s+de\s+)?eritrosedimentacion)$/},
-    {label: 'PCR', match: /^(?:pcr(?:\s+ultrasensible)?|proteina\s+c\s+reactiva(?:\s+ultrasensible)?)$/},
+const INDICATOR_GROUPS: ReadonlyArray<{ label: string; match: RegExp }> = [
+  {
+    label: 'ALT (TGP)',
+    match:
+      /^(?:alt|alat|tgp|gpt|alanin[ao]\s+amino\s*transferasa(?:\s+serica)?|transaminasa\s+glutamico\s+piruvica)(?:\s*\((?:alt|alat|tgp|gpt)\))*$/,
+  },
+  {
+    label: 'AST (TGO)',
+    match:
+      /^(?:ast|asat|tgo|got|aspartato\s+amino\s*transferasa(?:\s+serica)?|transaminasa\s+glutamico\s+oxalacetica)(?:\s*\((?:ast|asat|tgo|got)\))*$/,
+  },
+  { label: 'Albúmina', match: /^albumina(?:\s+serica)?$/ },
+  { label: 'Glucemia en ayunas', match: /^(?:glucemia|glucosa)\s+(?:basal|en\s+ayunas)$/ },
+  { label: 'Glucemia', match: /^(?:glucemia|glucosa)(?:\s+serica)?$/ },
+  { label: 'Hemoglobina', match: /^(?:hemoglobina|hb|hgb)$/ },
+  { label: 'Hematocrito', match: /^(?:hematocrito|hto|hct)$/ },
+  { label: 'Leucocitos', match: /^(?:recuento\s+de\s+)?(?:leucocitos|globulos\s+blancos|wbc)$/ },
+  {
+    label: 'Eritrocitos',
+    match: /^(?:recuento\s+de\s+)?(?:eritrocitos|hematies|globulos\s+rojos|rbc)$/,
+  },
+  { label: 'Plaquetas', match: /^(?:recuento\s+de\s+)?(?:plaquetas|plt)$/ },
+  { label: 'RDW', match: /^(?:rdw(?:\s*-?\s*cv)?|ade|ancho\s+de\s+distrib.*(?:rdw|eritroc).*)$/ },
+  { label: 'VCM', match: /^(?:vcm|mcv|volumen\s+corpuscular\s+medio)(?:\s*\((?:vcm|mcv)\))?$/ },
+  { label: 'HCM', match: /^(?:hcm|mch|hemoglobina\s+corpuscular\s+media)(?:\s*\((?:hcm|mch)\))?$/ },
+  {
+    label: 'CHCM',
+    match:
+      /^(?:chcm|mchc|concentracion\s+de\s+hemoglobina\s+corpuscular\s+media)(?:\s*\((?:chcm|mchc)\))?$/,
+  },
+  { label: 'Colesterol Total', match: /^colesterol(?:\s+total)?$/ },
+  {
+    label: 'Colesterol HDL',
+    match: /^(?:colesterol\s+hdl|hdl(?:\s*-?\s*colesterol)?|c\s*-?\s*hdl)$/,
+  },
+  {
+    label: 'Colesterol LDL',
+    match: /^(?:colesterol\s+ldl|ldl(?:\s*-?\s*colesterol)?|c\s*-?\s*ldl)$/,
+  },
+  { label: 'Triglicéridos', match: /^(?:trigliceridos|trigliceridemia)$/ },
+  { label: 'Creatinina', match: /^(?:creatinina(?:\s+serica)?|creatininemia)$/ },
+  { label: 'Urea', match: /^(?:urea(?:\s+serica)?|uremia)$/ },
+  { label: 'Ácido úrico', match: /^(?:acido\s+urico|uricemia)$/ },
+  { label: 'Bilirrubina Total', match: /^bilirrubina\s+total$/ },
+  { label: 'Bilirrubina Directa', match: /^bilirrubina\s+(?:directa|conjugada)$/ },
+  { label: 'Bilirrubina Indirecta', match: /^bilirrubina\s+(?:indirecta|no\s+conjugada)$/ },
+  {
+    label: 'Fosfatasa Alcalina (FAL)',
+    match: /^(?:fosfatasa\s+alcalina|fal|alp)(?:\s*\((?:fal|alp)\))?$/,
+  },
+  {
+    label: 'GGT',
+    match:
+      /^(?:ggt|gama\s+gt|gamma\s+gt|gamma\s+glutamil\s+trans(?:peptidasa|ferasa))(?:\s*\(ggt\))?$/,
+  },
+  { label: 'TSH', match: /^(?:tsh(?:\s+ultrasensible)?|tirotro[fp]ina(?:\s*\(tsh\))?)$/ },
+  { label: 'T4 Libre', match: /^(?:t4\s*libre|t4l|ft4|tiroxina\s+libre)(?:\s*\((?:t4l|ft4)\))?$/ },
+  { label: 'T4 Total', match: /^(?:t4(?:\s+total)?|tiroxina(?:\s+total)?)$/ },
+  { label: 'T3', match: /^(?:t3(?:\s+total)?|triyodotironina)$/ },
+  {
+    label: 'HbA1c',
+    match: /^(?:hba1c|hemoglobina\s+(?:glicosilada|glucosilada|a1c))(?:\s*\(hba1c\))?$/,
+  },
+  {
+    label: 'Vitamina D',
+    match: /^(?:25\s*-?\s*(?:oh|hidroxi)\s*-?\s*)?vitamina\s+d(?:\s+total)?$/,
+  },
+  { label: 'Vitamina B12', match: /^(?:vitamina\s+b12|cianocobalamina)$/ },
+  { label: 'Ferritina', match: /^ferritina(?:\s+serica)?$/ },
+  { label: 'Ferremia', match: /^(?:ferremia|hierro(?:\s+serico)?)$/ },
+  { label: 'Sodio', match: /^(?:sodio(?:\s+serico)?|na|natremia)$/ },
+  { label: 'Potasio', match: /^(?:potasio(?:\s+serico)?|k|kalemia)$/ },
+  { label: 'Cloro', match: /^(?:cloro|cloruro|cl|cloremia)$/ },
+  { label: 'Calcio', match: /^(?:calcio(?:\s+(?:serico|total))?|calcemia)$/ },
+  { label: 'Proteínas Totales', match: /^(?:proteinas\s+totales|proteinemia)$/ },
+  { label: 'VSG', match: /^(?:vsg|ers|(?:velocidad\s+de\s+)?eritrosedimentacion)$/ },
+  { label: 'PCR ultrasensible', match: /^(?:pcr|proteina\s+c\s+reactiva)\s+ultrasensible$/ },
+  { label: 'PCR', match: /^(?:pcr|proteina\s+c\s+reactiva)$/ },
 ];
 
 export function canonicalLabUnit(unit: string): string {
-    const cleaned = unit.trim().replace(/\.+$/, '').replace(/\s+/g, ' ');
-    if (!cleaned) return '';
-    for (const [pattern, canonical] of UNIT_ALIASES) {
-        if (pattern.test(cleaned)) return canonical;
-    }
-    return cleaned;
+  const cleaned = unit.trim().replace(/\.+$/, '').replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  for (const [pattern, canonical] of UNIT_ALIASES) {
+    if (pattern.test(cleaned)) return canonical;
+  }
+  return cleaned;
 }
 
-export function canonicalLabIndicator(indicator: string): {key: string; label?: string} {
-    const collapsed = normalize(indicator)
-        .replace(/[.:,;]+/g, ' ')
-        .replace(/\s*\(\s*/g, ' (')
-        .replace(/\s*\)\s*/g, ') ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    for (const group of INDICATOR_GROUPS) {
-        if (group.match.test(collapsed)) {
-            return {key: normalize(group.label), label: group.label};
-        }
+export function canonicalLabIndicator(indicator: string): { key: string; label?: string } {
+  const collapsed = normalize(indicator)
+    .replace(/[.:,;]+/g, ' ')
+    .replace(/\s*\(\s*/g, ' (')
+    .replace(/\s*\)\s*/g, ') ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (const group of INDICATOR_GROUPS) {
+    if (group.match.test(collapsed)) {
+      return { key: normalize(group.label), label: group.label };
     }
-    return {key: collapsed};
+  }
+  return { key: collapsed };
 }
 
 export function cleanLabReference(reference?: string): string | undefined {
-    if (!reference) return undefined;
-    const cleaned = reference
-        .replace(/[\s._-]*page\s*\d+\s*$/i, '')
-        .replace(/\.+$/, '')
-        .trim();
-    return cleaned || undefined;
+  if (!reference) return undefined;
+  const cleaned = reference
+    .replace(/[\s._-]*page\s*\d+\s*$/i, '')
+    .replace(/\.+$/, '')
+    .trim();
+  return cleaned || undefined;
 }
 
 const PRESERVED_ACRONYMS: Record<string, string> = {
-    alt: 'ALT', alat: 'ALAT', ast: 'AST', asat: 'ASAT', tgp: 'TGP', tgo: 'TGO', gpt: 'GPT', got: 'GOT',
-    rdw: 'RDW', cv: 'CV', ade: 'ADE', vcm: 'VCM', mcv: 'MCV', hcm: 'HCM', mch: 'MCH', chcm: 'CHCM', mchc: 'MCHC',
-    hdl: 'HDL', ldl: 'LDL', vldl: 'VLDL', tsh: 'TSH', ft4: 'FT4', ft3: 'FT3', t4: 'T4', t4l: 'T4L', t3: 'T3',
-    fal: 'FAL', alp: 'ALP', ggt: 'GGT', vsg: 'VSG', ers: 'ERS', pcr: 'PCR',
-    wbc: 'WBC', rbc: 'RBC', plt: 'PLT', hgb: 'HGB', hct: 'HCT', hb: 'Hb', hto: 'Hto', hba1c: 'HbA1c',
-    hiv: 'HIV', vih: 'VIH', vdrl: 'VDRL', igg: 'IgG', igm: 'IgM', iga: 'IgA', ige: 'IgE',
-    hbc: 'HBc', hbs: 'HBs', hbsag: 'HBsAg', hcv: 'HCV', hav: 'HAV',
-    psa: 'PSA', cea: 'CEA', afp: 'AFP', ldh: 'LDH', cpk: 'CPK', ck: 'CK',
-    b12: 'B12', d3: 'D3', d2: 'D2', oh: 'OH', ph: 'pH', bun: 'BUN', egfr: 'eGFR', tfg: 'TFG',
-    inr: 'INR', kptt: 'KPTT', aptt: 'APTT', tp: 'TP', tt: 'TT', rh: 'Rh', abo: 'ABO',
+  alt: 'ALT',
+  alat: 'ALAT',
+  ast: 'AST',
+  asat: 'ASAT',
+  tgp: 'TGP',
+  tgo: 'TGO',
+  gpt: 'GPT',
+  got: 'GOT',
+  rdw: 'RDW',
+  cv: 'CV',
+  ade: 'ADE',
+  vcm: 'VCM',
+  mcv: 'MCV',
+  hcm: 'HCM',
+  mch: 'MCH',
+  chcm: 'CHCM',
+  mchc: 'MCHC',
+  hdl: 'HDL',
+  ldl: 'LDL',
+  vldl: 'VLDL',
+  tsh: 'TSH',
+  ft4: 'FT4',
+  ft3: 'FT3',
+  t4: 'T4',
+  t4l: 'T4L',
+  t3: 'T3',
+  fal: 'FAL',
+  alp: 'ALP',
+  ggt: 'GGT',
+  vsg: 'VSG',
+  ers: 'ERS',
+  pcr: 'PCR',
+  wbc: 'WBC',
+  rbc: 'RBC',
+  plt: 'PLT',
+  hgb: 'HGB',
+  hct: 'HCT',
+  hb: 'Hb',
+  hto: 'Hto',
+  hba1c: 'HbA1c',
+  hiv: 'HIV',
+  vih: 'VIH',
+  vdrl: 'VDRL',
+  igg: 'IgG',
+  igm: 'IgM',
+  iga: 'IgA',
+  ige: 'IgE',
+  hbc: 'HBc',
+  hbs: 'HBs',
+  hbsag: 'HBsAg',
+  hcv: 'HCV',
+  hav: 'HAV',
+  psa: 'PSA',
+  cea: 'CEA',
+  afp: 'AFP',
+  ldh: 'LDH',
+  cpk: 'CPK',
+  ck: 'CK',
+  b12: 'B12',
+  d3: 'D3',
+  d2: 'D2',
+  oh: 'OH',
+  ph: 'pH',
+  bun: 'BUN',
+  egfr: 'eGFR',
+  tfg: 'TFG',
+  inr: 'INR',
+  kptt: 'KPTT',
+  aptt: 'APTT',
+  tp: 'TP',
+  tt: 'TT',
+  rh: 'Rh',
+  abo: 'ABO',
 };
 
-const LOWERCASE_CONNECTORS = new Set(['a', 'al', 'con', 'de', 'del', 'e', 'el', 'en', 'la', 'las', 'los', 'o', 'por', 'sin', 'u', 'y']);
+const LOWERCASE_CONNECTORS = new Set([
+  'a',
+  'al',
+  'con',
+  'de',
+  'del',
+  'e',
+  'el',
+  'en',
+  'la',
+  'las',
+  'los',
+  'o',
+  'por',
+  'sin',
+  'u',
+  'y',
+]);
 
 export function formatLabIndicatorName(name: string): string {
-    const trimmed = name.trim().replace(/\s+/g, ' ');
-    if (!trimmed) return '';
-    let wordIndex = 0;
-    return trimmed.replace(/[\p{L}\d]+/gu, token => {
-        const currentIndex = wordIndex++;
-        const lower = token.toLocaleLowerCase('es-AR');
-        const normalized = normalize(token);
-        const preserved = PRESERVED_ACRONYMS[normalized];
-        if (preserved) return preserved;
-        if (currentIndex > 0 && LOWERCASE_CONNECTORS.has(lower)) return lower;
-        if (/^\d+$/.test(token)) return token;
-        return lower.charAt(0).toLocaleUpperCase('es-AR') + lower.slice(1);
-    });
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return '';
+  let wordIndex = 0;
+  return trimmed.replace(/[\p{L}\d]+/gu, token => {
+    const currentIndex = wordIndex++;
+    const lower = token.toLocaleLowerCase('es-AR');
+    const normalized = normalize(token);
+    const preserved = PRESERVED_ACRONYMS[normalized];
+    if (preserved) return preserved;
+    if (currentIndex > 0 && LOWERCASE_CONNECTORS.has(lower)) return lower;
+    if (/^\d+$/.test(token)) return token;
+    return lower.charAt(0).toLocaleUpperCase('es-AR') + lower.slice(1);
+  });
 }
 
 export function preferDisplayIndicator(current: string, candidate: string): string {
-    const isAllUpper = (text: string) => text === text.toUpperCase() && text !== text.toLowerCase();
-    if (isAllUpper(current) && !isAllUpper(candidate)) return candidate;
-    return current;
+  const isAllUpper = (text: string) => text === text.toUpperCase() && text !== text.toLowerCase();
+  if (isAllUpper(current) && !isAllUpper(candidate)) return candidate;
+  return current;
+}
+
+// Only conversions within the same physical dimension are automatic. No
+// analyte-independent mass/molar or activity conversions are inferred.
+const UNIT_SCALES: Readonly<Record<string, readonly [string, number]>> = {
+  'g/L': ['mass/volume', 1],
+  'g/dL': ['mass/volume', 10],
+  'mg/L': ['mass/volume', 0.001],
+  'mg/dL': ['mass/volume', 0.01],
+  'µg/dL': ['mass/volume', 0.00001],
+  'µg/mL': ['mass/volume', 0.001],
+  'ng/mL': ['mass/volume', 0.000001],
+  'ng/dL': ['mass/volume', 0.00000001],
+  'pg/mL': ['mass/volume', 0.000000001],
+  'U/L': ['activity/volume', 1],
+  'U/mL': ['activity/volume', 1000],
+};
+
+export function labUnitFamily(unit: string): string {
+  const canonical = canonicalLabUnit(unit);
+  return UNIT_SCALES[canonical]?.[0] ?? JSON.stringify(['unit', canonical]);
+}
+
+export function convertLabValue(
+  indicator: string,
+  value: number,
+  from: string,
+  to: string
+): number | undefined {
+  if (!Number.isFinite(value)) return undefined;
+  const source = canonicalLabUnit(from);
+  const target = canonicalLabUnit(to);
+  if (source === target) return value;
+  const glucose = canonicalLabIndicator(indicator).key.startsWith('glucemia');
+  if (glucose && target === 'mmol/L' && UNIT_SCALES[source]?.[0] === 'mass/volume') {
+    const mass = convertLabValue('', value, source, 'mg/dL');
+    return mass === undefined ? undefined : Number((mass * 0.0555).toPrecision(14));
+  }
+  if (glucose && source === 'mmol/L' && UNIT_SCALES[target]?.[0] === 'mass/volume') {
+    return convertLabValue('', value / 0.0555, 'mg/dL', target);
+  }
+  const a = UNIT_SCALES[source];
+  const b = UNIT_SCALES[target];
+  if (!a || !b || a[0] !== b[0]) return undefined;
+  const converted = value * (a[1] / b[1]);
+  return Number.isFinite(converted) ? Number(converted.toPrecision(14)) : undefined;
+}
+
+export interface LabReferenceBounds {
+  lower?: number;
+  upper?: number;
+  lowerInclusive?: boolean;
+  upperInclusive?: boolean;
+}
+
+export function parseLabReference(reference?: string): LabReferenceBounds | undefined {
+  if (!reference) return undefined;
+  const text = reference.trim().replace(/,/g, '.').replace(/−/g, '-');
+  const number = '(-?\\d+(?:\\.\\d+)?)';
+  const range = text.match(
+    new RegExp('^' + number + '\\s*(?:-|–|a|hasta)\\s*' + number + '$', 'i')
+  );
+  if (range) {
+    const lower = Number(range[1]);
+    const upper = Number(range[2]);
+    return lower <= upper
+      ? { lower, upper, lowerInclusive: true, upperInclusive: true }
+      : undefined;
+  }
+  const limit = text.match(new RegExp('^(<=|>=|<|>|≤|≥)\\s*' + number + '$'));
+  if (!limit) return undefined;
+  const value = Number(limit[2]);
+  const op = limit[1];
+  return op === '<' || op === '<=' || op === '≤'
+    ? { upper: value, upperInclusive: op !== '<' }
+    : { lower: value, lowerInclusive: op !== '>' };
+}
+
+export type LabReferenceStatus = 'low' | 'high' | 'within' | 'unknown';
+
+export function labReferenceStatus(value: number, reference?: string): LabReferenceStatus {
+  const bounds = parseLabReference(reference);
+  if (!bounds || !Number.isFinite(value)) return 'unknown';
+  if (
+    bounds.lower !== undefined &&
+    (value < bounds.lower || (value === bounds.lower && !bounds.lowerInclusive))
+  )
+    return 'low';
+  if (
+    bounds.upper !== undefined &&
+    (value > bounds.upper || (value === bounds.upper && !bounds.upperInclusive))
+  )
+    return 'high';
+  return 'within';
+}
+
+export function convertLabReference(
+  indicator: string,
+  reference: string | undefined,
+  from: string,
+  to: string
+): LabReferenceBounds | undefined {
+  const bounds = parseLabReference(reference);
+  if (!bounds) return undefined;
+  const result = { ...bounds };
+  for (const key of ['lower', 'upper'] as const) {
+    if (bounds[key] === undefined) continue;
+    const converted = convertLabValue(indicator, bounds[key], from, to);
+    if (converted === undefined) return undefined;
+    result[key] = converted;
+  }
+  return result;
+}
+
+export function alternativeLabUnits(unit: string, indicator = ''): string[] {
+  const canonical = canonicalLabUnit(unit);
+  const conventional = canonicalLabIndicator(indicator).key.startsWith('glucemia')
+    ? ['mg/dL', 'mmol/L']
+    : [];
+  const candidates = [...conventional, ...Object.keys(UNIT_SCALES)];
+  return [...new Set(candidates)].filter(
+    candidate =>
+      candidate !== canonical && convertLabValue(indicator, 1, canonical, candidate) !== undefined
+  );
 }

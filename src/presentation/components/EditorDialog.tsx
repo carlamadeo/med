@@ -43,6 +43,8 @@
  * />
  * ```
  */
+import { driveAuth, DriveSessionError } from '@data';
+import { readVerifiedStudyAttachment } from '@data/verified-study-attachment';
 import { useEditor } from '../hooks/useEditor';
 import { preferences } from '../state/preferencesStore';
 import { useFocusTrap } from '../utils/focusTrap';
@@ -140,6 +142,10 @@ export function EditorDialog({
   const [splitView, setSplitView] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const changed = useRef(false);
+  const previewRequest = useRef<AbortController | null>(null);
+  const [existingPreview, setExistingPreview] = useState<File | null>(null);
+  const [previewError, setPreviewError] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const {
     dialogRef,
@@ -194,6 +200,8 @@ export function EditorDialog({
     applySuggestion,
     discardSuggestion,
     resetForm,
+    undo,
+    canUndo,
   } = useEditor({
     study,
     onSave,
@@ -209,11 +217,51 @@ export function EditorDialog({
       (hasGeminiKey && /^image\/(jpeg|png)$/.test(selectedReport.type))
     : Boolean(
         currentReportName &&
-          study?.driveFileId &&
-          !removeReport &&
-          (!study.attachmentMime || hasGeminiKey)
+        study?.driveFileId &&
+        !removeReport &&
+        (!study.attachmentMime || hasGeminiKey)
       );
-  const previewFile = selectedReport ?? (labRead.status === 'review' ? labRead.file : null);
+  useEffect(() => {
+    setExistingPreview(null);
+    setPreviewError('');
+    setPreviewLoading(false);
+    return () => {
+      previewRequest.current?.abort();
+      previewRequest.current = null;
+    };
+  }, [study?.id, isEditorOpen.value, selectedReport, removeReport]);
+  const previewFile =
+    selectedReport ?? (labRead.status === 'review' ? labRead.file : existingPreview);
+  async function previewExistingReport() {
+    if (!study || previewRequest.current) return;
+    if (existingPreview) {
+      setSplitView(prev => !prev);
+      return;
+    }
+    const controller = new AbortController();
+    previewRequest.current = controller;
+    setPreviewLoading(true);
+    setPreviewError('');
+    try {
+      if (!navigator.onLine) throw new Error('Conectate a internet para abrir el informe.');
+      if (!(await verifyOwner())) throw new DriveSessionError();
+      controller.signal.throwIfAborted();
+      const token = await driveAuth.getAccessToken();
+      const file = await readVerifiedStudyAttachment(study, token, controller.signal);
+      if ((await driveAuth.getAccessToken()) !== token) throw new DriveSessionError();
+      if (controller.signal.aborted || previewRequest.current !== controller) return;
+      setExistingPreview(file);
+      setSplitView(true);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setPreviewError(error instanceof Error ? error.message : 'No se pudo abrir el informe.');
+    } finally {
+      if (previewRequest.current === controller) {
+        previewRequest.current = null;
+        setPreviewLoading(false);
+      }
+    }
+  }
 
   // Test-only: expose setTypes for e2e tests
   useEffect(() => {
@@ -382,6 +430,15 @@ export function EditorDialog({
                         onChange={handleReportChange}
                       />
                     </label>
+                    {!isEdit && (
+                      <button
+                        type="button"
+                        className="button quiet"
+                        onClick={() => document.getElementById('editor-title-field')?.focus()}
+                      >
+                        Completar a mano
+                      </button>
+                    )}
                   </div>
 
                   {isEditorOpen.value && (
@@ -458,7 +515,7 @@ export function EditorDialog({
                           <svg className="icon" aria-hidden="true">
                             <use href="#i-scan" />
                           </svg>
-                          <span>Sugerencias del informe</span>
+                          <span>Sugerencias automáticas del informe</span>
                         </div>
                         {Object.keys(candidates).length > 1 && (
                           <button
@@ -547,6 +604,24 @@ export function EditorDialog({
                       </label>
                     </div>
                   )}
+                  {currentReportName && !removeReport && !selectedReport && study?.driveFileId && (
+                    <div className="lab-extraction-actions">
+                      <button
+                        type="button"
+                        className="button secondary button-sm"
+                        disabled={previewLoading}
+                        aria-pressed={splitView}
+                        onClick={() => void previewExistingReport()}
+                      >
+                        {previewLoading
+                          ? 'Abriendo informe…'
+                          : splitView
+                            ? 'Ocultar documento'
+                            : 'Ver documento al lado'}
+                      </button>
+                      {previewError && <p role="alert">{previewError}</p>}
+                    </div>
+                  )}
                   {canExtractLab && (
                     <div className="lab-extraction">
                       <div className="lab-extraction-actions">
@@ -568,7 +643,7 @@ export function EditorDialog({
                             Extraer resultados de laboratorio
                           </button>
                         )}
-                        {!selectedReport && labRead.status === 'review' && (
+                        {!selectedReport && labRead.status === 'review' && !currentReportName && (
                           <button
                             type="button"
                             className="button secondary button-sm editor-split-toggle"
@@ -938,13 +1013,14 @@ export function EditorDialog({
                             <use href="#i-close" />
                           </svg>
                         </button>
-                        {row.source?.page && (
+                        {row.source && (
                           <label className="checkbox biomarker-review">
                             <input
                               type="checkbox"
                               checked={!row.source.pendingReview}
                               onChange={event => {
                                 const pendingReview = !event.currentTarget.checked;
+                                changed.current = true;
                                 setBiomarkers(prev =>
                                   prev.map((item, i) =>
                                     i === index && item.source
@@ -954,7 +1030,10 @@ export function EditorDialog({
                                 );
                               }}
                             />
-                            Revisado · Página {row.source.page} del informe original
+                            Revisado
+                            {row.source.page
+                              ? ` · Página ${row.source.page} del informe original`
+                              : ''}
                           </label>
                         )}
                       </div>
@@ -1033,6 +1112,9 @@ export function EditorDialog({
             Reconectar Google Drive
           </button>
           <div className="dialog-actions">
+            <button type="button" className="button secondary" disabled={!canUndo || busy} onClick={undo}>
+              Deshacer cambio
+            </button>
             <button type="button" className="button secondary" data-close onClick={requestClose}>
               Cancelar
             </button>

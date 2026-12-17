@@ -1,3 +1,4 @@
+import {selectAppointmentTab} from './appointment-view-helpers';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
 import JSZip from 'jszip';
@@ -331,6 +332,7 @@ it('shows Documentos de la consulta for completed consultations, separates order
         $('#nav-turnos').click();
     });
 
+    await act(() => selectAppointmentTab('Consultas anteriores'));
     const card = $('.appointment-card');
     const docsBtn = () => [...card.querySelectorAll('button')].find(button => button.textContent === 'Documentos');
     await vi.waitFor(() => expect(docsBtn()).toBeDefined());

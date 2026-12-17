@@ -70,17 +70,28 @@ for (const scenario of [
         await mockArchive(page, marker => marker === scenario.marker ? state : undefined);
         await page.goto('/#/' + scenario.route);
 
+        if (scenario.route === 'turnos') {
+            await page.getByRole('button', {name: 'Órdenes y recetas'}).click();
+        }
         const section = page.getByRole('region', {name: scenario.heading, exact: true});
         const warning = section.getByRole('status').filter({hasText: `No se pudieron actualizar las ${scenario.resource}`});
         const retry = section.getByRole('button', {name: 'Reintentar'});
         await expect(warning).toBeVisible();
         await expect(section.getByText(scenario.empty)).toHaveCount(0);
-        if (scenario.unaffected) await expect(page.getByText(scenario.unaffected, {exact: true})).toBeVisible();
+        if (scenario.unaffected) {
+            await page.getByRole('button', {name: 'Próximos', exact: true}).click();
+            await expect(page.getByText(scenario.unaffected, {exact: true})).toBeVisible();
+            await page.getByRole('button', {name: 'Órdenes y recetas'}).click();
+            await expect(warning).toBeVisible();
+        }
 
         await page.goto('/#/historia');
         await expect(page.getByRole('status').filter({hasText: `No se pudieron actualizar las ${scenario.resource}`})).toBeVisible();
         await expect(page.getByText('Informe ficticio de seguimiento', {exact: true})).toBeVisible();
         await page.goto('/#/' + scenario.route);
+        if (scenario.route === 'turnos') {
+            await page.getByRole('button', {name: 'Órdenes y recetas'}).click();
+        }
         await expect(warning).toBeVisible();
         state = undefined;
         await retry.focus();
