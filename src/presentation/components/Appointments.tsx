@@ -52,13 +52,23 @@ function AppointmentLinkedStudies({ ids }: { ids: readonly string[] }) {
           <button
             type="button"
             key={id}
-            className="button quiet button-sm"
+            className="button ghost button-sm appointment-linked-study"
             onClick={() => showStudyInLibrary(study)}
           >
-            Ver estudio · {study.title}
+            <span className="appointment-linked-study-label">
+              <svg className="icon" aria-hidden="true">
+                <use href="#i-file" />
+              </svg>
+              <span>Ver estudio · {study.title}</span>
+            </span>
+            <svg className="icon appointment-linked-study-chevron" aria-hidden="true">
+              <use href="#i-chevron-right" />
+            </svg>
           </button>
         ) : (
-          <span key={id}>Estudio no disponible</span>
+          <span key={id} className="appointment-linked-study-missing">
+            Estudio no disponible
+          </span>
         );
       })}
     </div>
@@ -330,7 +340,7 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
           {status === 'overdue' && !item.syncStatus && (
             <button
               type="button"
-              className="button ghost button-sm appointment-register-btn"
+              className="button secondary button-sm appointment-register-btn"
               onClick={() => {
                 registeringId.current = item.id;
                 setEditingConsultation(item);
@@ -351,7 +361,7 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
           {Boolean(item.studyIds?.length) && (
             <button
               type="button"
-              className="button quiet button-sm"
+              className="button ghost button-sm appointment-studies-trigger"
               aria-expanded={expandedStudies.has(item.id)}
               onClick={() =>
                 setExpandedStudies(previous => {
@@ -362,6 +372,9 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
                 })
               }
             >
+              <svg className="icon" aria-hidden="true">
+                <use href="#i-file" />
+              </svg>
               Estudios vinculados ({item.studyIds?.length})
             </button>
           )}
@@ -379,15 +392,17 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
       <div className="appointments-head">
         <div>
           <p className="eyebrow">Seguimiento</p>
-          <h2 id="appointments-title" tabIndex={-1}>
-            Turnos, consultas y recetas
-          </h2>
+          <div className="page-title-row">
+            <h2 id="appointments-title" tabIndex={-1}>
+              Turnos, consultas y recetas
+            </h2>
+            <span className="count-badge">{visibleAppointments.value.length}</span>
+          </div>
           <p className="appointments-desc">
             Agendá un turno y, después de la consulta, guardá notas, recetas y órdenes de estudio.
           </p>
         </div>
         <div className="appointments-head-actions">
-          <span className="count-badge">{visibleAppointments.value.length}</span>
           <button
             className="button primary"
             type="button"
@@ -417,47 +432,51 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
         </label>
       </div>
 
-      <nav className="appointment-tabs" aria-label="Turnos y consultas">
-        {(
-          [
-            ['upcoming', 'Próximos'],
-            ['history', 'Consultas anteriores'],
-            ['orders', 'Órdenes y recetas'],
-            ...(!consultationMode ? [['expenses', 'Gastos'] as const] : []),
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            type="button"
-            key={key}
-            className="button secondary"
-            aria-pressed={tab === key}
-            onClick={() => selectTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      {(tab === 'upcoming' || tab === 'history') && (
-        <div className="appointment-view-switch" aria-label="Vista de turnos">
-          <button
-            type="button"
-            className="button secondary button-sm"
-            aria-pressed={layout === 'list'}
-            onClick={() => setLayout('list')}
-          >
-            Lista
-          </button>
-          <button
-            type="button"
-            className="button secondary button-sm"
-            aria-pressed={layout === 'calendar'}
-            onClick={() => setLayout('calendar')}
-          >
-            Calendario
-          </button>
-        </div>
+      <div className="appointments-nav-bar">
+        <nav className="appointment-tabs" aria-label="Turnos y consultas">
+          {(
+            [
+              ['upcoming', 'Próximos'],
+              ['history', 'Consultas anteriores'],
+              ['orders', 'Órdenes y recetas'],
+              ...(!consultationMode ? [['expenses', 'Gastos'] as const] : []),
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              className="button secondary"
+              aria-pressed={tab === key}
+              onClick={() => selectTab(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        {(tab === 'upcoming' || tab === 'history') && (
+          <div className="appointment-view-switch" aria-label="Vista de turnos">
+            <button
+              type="button"
+              className="button secondary button-sm"
+              aria-pressed={layout === 'list'}
+              onClick={() => setLayout('list')}
+            >
+              Lista
+            </button>
+            <button
+              type="button"
+              className="button secondary button-sm"
+              aria-pressed={layout === 'calendar'}
+              onClick={() => setLayout('calendar')}
+            >
+              Calendario
+            </button>
+          </div>
+        )}
+      </div>
+      {tab !== 'history' && (
+        <Reminders onRetryDirectories={onRetryDirectories} compact={tab !== 'upcoming'} />
       )}
-      {tab !== 'history' && <Reminders onRetryDirectories={onRetryDirectories} compact={tab !== 'upcoming'} />}
 
       {message && !selectedAppointment && (
         <p className="appointment-message" role="status">

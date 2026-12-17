@@ -100,6 +100,11 @@ export function StudyListContainer({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const studiesList = filteredStudies.value;
   const hasFilters = libraryHasFilters.value || sortOrder.value !== 'date-desc';
+  const activeFilterCount =
+    (categoryTypes.value.length > 0 ? 1 : 0) +
+    (libraryYear.value ? 1 : 0) +
+    (libraryDoctor.value ? 1 : 0) +
+    (librarySpecialty.value ? 1 : 0);
   const isLoading = loading.value;
   const loadError = error.value;
   const directories = directoryByView[view.value];
@@ -130,7 +135,9 @@ export function StudyListContainer({
               Estudios guardados
             </h2>
             <span id="count" className="count" aria-live="polite" aria-atomic="true">
-              {hasFilters || count !== visibleStudies.value.length ? `${count} de ${visibleStudies.value.length}` : count}
+              {hasFilters || count !== visibleStudies.value.length
+                ? `${count} de ${visibleStudies.value.length}`
+                : count}
               <span className="sr-only"> estudios</span>
             </span>
           </div>
@@ -154,12 +161,17 @@ export function StudyListContainer({
               aria-controls="library-filter-fields"
               onClick={() => setFiltersOpen(open => !open)}
             >
-              Filtros
               <svg className="icon" aria-hidden="true">
-                <use href="#i-chevron-down" />
+                <use href="#i-filter" />
               </svg>
+              Filtros
+              {activeFilterCount > 0 && (
+                <span className="nav-count" aria-hidden="true">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
-            <div className="library-advanced-filters" hidden={!filtersOpen}>
+            <div className="library-advanced-filters">
               <LibraryTabs availableTypes={availableTypes} />
             </div>
 
@@ -175,21 +187,28 @@ export function StudyListContainer({
           </div>
           <div className="library-control-row">
             <label className="library-sort">
-              Ordenar
-              <select
-                value={sortOrder.value}
-                onChange={event => (sortOrder.value = event.currentTarget.value as StudySortOrder)}
-              >
-                <option value="date-desc">Fecha, recientes primero</option>
-                <option value="date-asc">Fecha, antiguos primero</option>
-                <option value="title">Nombre, A a Z</option>
-                <option value="title-desc">Nombre, Z a A</option>
-                <option value="doctor">Profesional, A a Z</option>
-                <option value="doctor-desc">Profesional, Z a A</option>
-                <option value="portal">Institución, A a Z</option>
-                <option value="portal-desc">Institución, Z a A</option>
-                <option value="type">Tipo</option>
-              </select>
+              <span>Ordenar</span>
+              <span className="select-control">
+                <select
+                  value={sortOrder.value}
+                  onChange={event =>
+                    (sortOrder.value = event.currentTarget.value as StudySortOrder)
+                  }
+                >
+                  <option value="date-desc">Fecha, recientes primero</option>
+                  <option value="date-asc">Fecha, antiguos primero</option>
+                  <option value="title">Nombre, A a Z</option>
+                  <option value="title-desc">Nombre, Z a A</option>
+                  <option value="doctor">Profesional, A a Z</option>
+                  <option value="doctor-desc">Profesional, Z a A</option>
+                  <option value="portal">Institución, A a Z</option>
+                  <option value="portal-desc">Institución, Z a A</option>
+                  <option value="type">Tipo</option>
+                </select>
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-chevron-down" />
+                </svg>
+              </span>
             </label>
             {views}
           </div>

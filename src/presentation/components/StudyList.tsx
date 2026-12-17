@@ -214,6 +214,7 @@ export function StudyList({
         aria-pressed={favoritesOnly}
         onClick={() => setFavoritesOnly(!favoritesOnly)}
       >
+        <span aria-hidden="true">{favoritesOnly ? '★' : '☆'}</span>
         Favoritos
       </button>
     </div>

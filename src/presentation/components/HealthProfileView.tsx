@@ -619,7 +619,7 @@ function ProfileReadView({ profile }: { profile: HealthProfile | null }) {
           <p>Sin registrar</p>
         )}
       </section>
-      <section>
+      <section className="profile-read-wide">
         <h3>Controles preventivos periódicos</h3>
         {checks.length ? (
           <ul>

@@ -225,7 +225,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .library-filters-row[data-expanded='false'] .library-classification-filters {
+  .library-filters-row[data-expanded='false'] .library-classification-filters,
+  .library-filters-row[data-expanded='false'] .library-advanced-filters {
     display: none;
   }
 }
@@ -797,9 +798,35 @@
   margin-block-end: var(--space-3);
 }
 
-.library-view-tools [aria-pressed='true'],
+.library-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-hover);
+}
+
+.library-view-switch .button {
+  min-height: 2rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  box-shadow: none;
+}
+
+.library-view-switch .button[aria-pressed='true'] {
+  background: var(--color-surface);
+  color: var(--color-brand);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: var(--shadow-xs);
+}
+
+.library-view-tools > button[aria-pressed='true'],
 .favorite-study[aria-pressed='true'] {
   color: var(--color-brand);
+  border-color: var(--color-brand);
   background: var(--color-brand-light);
 }
 
@@ -921,9 +948,16 @@
   flex-wrap: wrap;
 }
 
+.library-sort .select-control {
+  width: auto;
+}
+
 .library-sort select {
   min-width: 0;
   max-inline-size: 100%;
+  min-height: 2.25rem;
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 /* Compact library rows and controls */
@@ -1004,17 +1038,14 @@
   flex-basis: 100%;
 }
 
-.library-advanced-filters[hidden] {
-  display: none;
-}
-
 .library-advanced-filters .library-classification-filters {
   width: 100%;
 }
 
-.library-filters-row .library-toggle-filters {
-  display: inline-flex;
-  align-items: center;
+.library-toggle-filters[aria-expanded='true'] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-light);
+  color: var(--color-brand);
 }
 
 .library-control-row {

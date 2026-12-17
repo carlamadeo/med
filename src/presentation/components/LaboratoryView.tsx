@@ -156,13 +156,18 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
           .map(name => (
             <details className="lab-category" key={`${name}-${Boolean(query.trim())}`} open>
               <summary>
-                {name}{' '}
-                <small>
-                  {filtered.filter(s => labCategory(s.indicator) === name).length}{' '}
-                  {filtered.filter(s => labCategory(s.indicator) === name).length === 1
-                    ? 'indicador'
-                    : 'indicadores'}
-                </small>
+                <span>
+                  {name}{' '}
+                  <small>
+                    {filtered.filter(s => labCategory(s.indicator) === name).length}{' '}
+                    {filtered.filter(s => labCategory(s.indicator) === name).length === 1
+                      ? 'indicador'
+                      : 'indicadores'}
+                  </small>
+                </span>
+                <svg className="icon lab-category-chevron" aria-hidden="true">
+                  <use href="#i-chevron-down" />
+                </svg>
               </summary>
               <div className="lab-table">
                 {filtered

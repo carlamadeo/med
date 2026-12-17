@@ -274,12 +274,8 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
         });
         const first = (await cards.first().boundingBox())!;
         const second = (await cards.last().boundingBox())!;
-        if (view === 'operaciones') {
-            expect(second.y).toBeGreaterThan(first.y);
-        } else {
-            expect(second.x).toBeGreaterThan(first.x);
-            expect(second.y).toBeCloseTo(first.y);
-        }
+        expect(second.x).toBeGreaterThan(first.x);
+        expect(second.y).toBeCloseTo(first.y);
         expect(second.width).toBeCloseTo(first.width);
         expect(second.height).not.toBeCloseTo(first.height);
         if (view === 'operaciones') {
@@ -2099,6 +2095,7 @@ test('guarda la fecha de finalización y permite seleccionar vínculos al crear 
     await expect(card).toContainText('2/5');
     await expect(card.locator('time[datetime="2024-03-12"]')).toBeVisible();
     await card.getByRole('button', {name: 'Ver detalle completo', exact: true}).click();
+    await card.locator('.directory-actions-trigger').click();
     const main = page.getByRole('main');
     await main.focus();
     // Simulate opening the editor while the page itself is the focus target.
@@ -2416,7 +2413,7 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
                         footerBottom: foot?.height ? foot.bottom : undefined};
                 }), footer);
                 const firstRow = items.filter(item => item.top === items[0]!.top);
-                const tracks = view === 'operaciones' ? 1 : Math.max(1, Math.floor((available + gap) / (368 + gap)));
+                const tracks = Math.max(1, Math.floor((available + gap) / (368 + gap)));
                 const expectedColumns = Math.min(tracks, count);
                 const trackWidth = (available - gap * (tracks - 1)) / tracks;
                 expect(firstRow).toHaveLength(expectedColumns);

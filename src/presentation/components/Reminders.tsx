@@ -320,36 +320,38 @@ export function Reminders({
 
   return (
     <section id="reminders" className="reminders" aria-labelledby="reminders-title">
-      <div className="appointments-group-head">
-        <h3 id="reminders-title" tabIndex={-1}>
-          Por agendar
-        </h3>
-        {ordered.length > 0 && <span className="count-badge">{ordered.length}</span>}
-        {compact && expanded && (
-          <button
-            className="button ghost button-sm"
-            type="button"
-            onClick={() => setExpanded(false)}
-          >
-            Cerrar recordatorios
-          </button>
-        )}
+      <div className="reminders-head">
+        <div className="appointments-group-head">
+          <h3 id="reminders-title" tabIndex={-1}>
+            Por agendar
+          </h3>
+          {ordered.length > 0 && <span className="count-badge">{ordered.length}</span>}
+          {compact && expanded && (
+            <button
+              className="button ghost button-sm"
+              type="button"
+              onClick={() => setExpanded(false)}
+            >
+              Cerrar recordatorios
+            </button>
+          )}
+        </div>
+        <button
+          id="new-booking-reminder"
+          className="button secondary button-sm"
+          type="button"
+          onClick={() =>
+            openReminderEditor({
+              source: { kind: 'booking' },
+              title: 'Pedir turno',
+              professional: '',
+              specialty: '',
+            })
+          }
+        >
+          Recordarme pedir un turno
+        </button>
       </div>
-      <button
-        id="new-booking-reminder"
-        className="button secondary button-sm reminder-new"
-        type="button"
-        onClick={() =>
-          openReminderEditor({
-            source: { kind: 'booking' },
-            title: 'Pedir turno',
-            professional: '',
-            specialty: '',
-          })
-        }
-      >
-        Recordarme pedir un turno
-      </button>
       <DirectoryRecovery
         resources={['reminders']}
         onRetry={onRetryDirectories}
