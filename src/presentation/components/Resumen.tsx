@@ -197,7 +197,12 @@ export function Resumen({
               aria-pressed={isFavorite('study', item.id)}
               onClick={() => toggleFavorite('study', item.id)}
             >
-              <span aria-hidden="true">{isFavorite('study', item.id) ? '★' : '☆'}</span>
+              <svg
+                className={`icon${isFavorite('study', item.id) ? ' is-filled' : ''}`}
+                aria-hidden="true"
+              >
+                <use href="#i-star" />
+              </svg>
             </button>
           </li>
         ))}
@@ -492,7 +497,9 @@ export function Resumen({
                       aria-label="Quitar indicador de favoritos"
                       onClick={() => toggleFavorite('lab', item.key)}
                     >
-                      ★
+                      <svg className="icon is-filled" aria-hidden="true">
+                        <use href="#i-star" />
+                      </svg>
                     </button>
                   </li>
                 ))}

@@ -138,6 +138,11 @@
   display: flex;
   align-items: center;
   border-top: 1px solid var(--color-border);
+  transition: background-color var(--transition-fast);
+}
+
+.lab-table-row:hover {
+  background: var(--color-surface-hover);
 }
 
 .lab-row-open,
@@ -158,17 +163,21 @@
   text-align: left;
 }
 
-.lab-row-open:hover,
-.lab-favorite:hover {
-  background: var(--color-surface-hover);
-}
-
 .lab-favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 2.75rem;
   min-height: 2.75rem;
-  font-size: var(--text-lg);
+  color: var(--color-text-tertiary);
 }
 
+.lab-favorite .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.lab-favorite:hover,
 .lab-favorite[aria-pressed='true'] {
   color: var(--color-brand);
 }

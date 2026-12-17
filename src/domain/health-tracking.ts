@@ -148,9 +148,10 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
       const indicator = canonicalLabIndicator(result.indicator);
       const family =
         indicator.key.startsWith('glucemia') &&
-        (canonicalLabUnit(result.unit) === 'mmol/L' || labUnitFamily(result.unit) === 'mass/volume')
+        (canonicalLabUnit(result.unit, result.indicator) === 'mmol/L' ||
+          labUnitFamily(result.unit, result.indicator) === 'mass/volume')
           ? 'glucose-concentration'
-          : labUnitFamily(result.unit);
+          : labUnitFamily(result.unit, result.indicator);
       const key = JSON.stringify([indicator.key, family]);
       const group = groups.get(key) ?? [];
       group.push({
@@ -168,7 +169,7 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
       );
       const validated = entries.filter(entry => !entry.result.source?.pendingReview);
       const target = (validated.at(-1) ?? entries.at(-1))!;
-      const unit = canonicalLabUnit(target.result.unit);
+      const unit = canonicalLabUnit(target.result.unit, target.result.indicator);
       const points = entries.map(({ result, study }): BiomarkerPoint => {
         const provisional = result.source?.pendingReview === true;
         const warnings: string[] = [];
@@ -234,7 +235,7 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
         provisional: validated.length === 0,
         alternativeUnits: [
           ...new Set([
-            ...entries.map(entry => canonicalLabUnit(entry.result.unit)),
+            ...entries.map(entry => canonicalLabUnit(entry.result.unit, entry.result.indicator)),
             ...alternativeLabUnits(unit, target.result.indicator),
           ]),
         ].filter(

@@ -48,12 +48,18 @@ const INDICATOR_GROUPS: ReadonlyArray<{ label: string; match: RegExp }> = [
   { label: 'Glucemia', match: /^(?:glucemia|glucosa)(?:\s+serica)?$/ },
   { label: 'Hemoglobina', match: /^(?:hemoglobina|hb|hgb)$/ },
   { label: 'Hematocrito', match: /^(?:hematocrito|hto|hct)$/ },
-  { label: 'Leucocitos', match: /^(?:recuento\s+de\s+)?(?:leucocitos|globulos\s+blancos|wbc)$/ },
+  {
+    label: 'Leucocitos',
+    match: /^(?:(?:recuento|rcto|rec)\s+(?:de\s+)?)?(?:leucocitos|globulos\s+blancos|wbc)$/,
+  },
   {
     label: 'Eritrocitos',
-    match: /^(?:recuento\s+de\s+)?(?:eritrocitos|hematies|globulos\s+rojos|rbc)$/,
+    match: /^(?:(?:recuento|rcto|rec)\s+(?:de\s+)?)?(?:eritrocitos|hematies|globulos\s+rojos|rbc)$/,
   },
-  { label: 'Plaquetas', match: /^(?:recuento\s+de\s+)?(?:plaquetas|plt)$/ },
+  {
+    label: 'Plaquetas',
+    match: /^(?:(?:recuento|rcto|rec)\s+(?:de\s+)?)?(?:plaquetas|plt)(?:\s*\(edta\))?$/,
+  },
   {
     label: 'RDW',
     match: /^(?:rdw(?:\s*-?\s*cv)?|ade|(?:ancho|indice)\s+(?:de\s+)?distrib.*(?:rdw|eritroc).*)$/,
@@ -123,9 +129,14 @@ const INDICATOR_GROUPS: ReadonlyArray<{ label: string; match: RegExp }> = [
   { label: 'PCR', match: /^(?:pcr|proteina\s+c\s+reactiva)$/ },
 ];
 
-export function canonicalLabUnit(unit: string): string {
+const MIL_PER_VOLUME = /^mil\s*\/\s*(?:mm[3³]|[uµμ][li1])$/i;
+
+export function canonicalLabUnit(unit: string, indicator = ''): string {
   const cleaned = unit.trim().replace(/\.+$/, '').replace(/\s+/g, ' ');
   if (!cleaned) return '';
+  if (MIL_PER_VOLUME.test(cleaned)) {
+    return canonicalLabIndicator(indicator).key === 'eritrocitos' ? '10^6/µL' : '10^3/µL';
+  }
   for (const [pattern, canonical] of UNIT_ALIASES) {
     if (pattern.test(cleaned)) return canonical;
   }
@@ -301,8 +312,8 @@ const UNIT_SCALES: Readonly<Record<string, readonly [string, number]>> = {
   '10^6/µL': ['count/volume', 1_000_000],
 };
 
-export function labUnitFamily(unit: string): string {
-  const canonical = canonicalLabUnit(unit);
+export function labUnitFamily(unit: string, indicator = ''): string {
+  const canonical = canonicalLabUnit(unit, indicator);
   return UNIT_SCALES[canonical]?.[0] ?? JSON.stringify(['unit', canonical]);
 }
 
@@ -313,8 +324,8 @@ export function convertLabValue(
   to: string
 ): number | undefined {
   if (!Number.isFinite(value)) return undefined;
-  const source = canonicalLabUnit(from);
-  const target = canonicalLabUnit(to);
+  const source = canonicalLabUnit(from, indicator);
+  const target = canonicalLabUnit(to, indicator);
   if (source === target) return value;
   const glucose = canonicalLabIndicator(indicator).key.startsWith('glucemia');
   if (glucose && target === 'mmol/L' && UNIT_SCALES[source]?.[0] === 'mass/volume') {
@@ -545,7 +556,7 @@ export function convertLabReference(
 }
 
 export function alternativeLabUnits(unit: string, indicator = ''): string[] {
-  const canonical = canonicalLabUnit(unit);
+  const canonical = canonicalLabUnit(unit, indicator);
   const conventional = canonicalLabIndicator(indicator).key.startsWith('glucemia')
     ? ['mg/dL', 'mmol/L']
     : [];

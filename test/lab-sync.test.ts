@@ -375,7 +375,7 @@ describe('lab-sync batch orchestration', () => {
           {
             indicator: 'Eritrocitos',
             value: 3.99,
-            unit: 'mil/mm3',
+            unit: '10^6/µL',
             reference: '4 - 5.2',
             source: { indicator: 'Eritrocitos', unit: 'mil/mm3' },
           },

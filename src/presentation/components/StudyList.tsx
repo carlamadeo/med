@@ -214,7 +214,9 @@ export function StudyList({
         aria-pressed={favoritesOnly}
         onClick={() => setFavoritesOnly(!favoritesOnly)}
       >
-        <span aria-hidden="true">{favoritesOnly ? '★' : '☆'}</span>
+        <svg className={`icon${favoritesOnly ? ' is-filled' : ''}`} aria-hidden="true">
+          <use href="#i-star" />
+        </svg>
         Favoritos
       </button>
     </div>
@@ -448,7 +450,12 @@ export function StudyList({
                               aria-pressed={isFavorite('study', study.id)}
                               onClick={() => toggleFavorite('study', study.id)}
                             >
-                              {isFavorite('study', study.id) ? '★' : '☆'}
+                              <svg
+                                className={`icon${isFavorite('study', study.id) ? ' is-filled' : ''}`}
+                                aria-hidden="true"
+                              >
+                                <use href="#i-star" />
+                              </svg>
                             </button>
                             <StudySource
                               icon="file"

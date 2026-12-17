@@ -364,7 +364,7 @@ export async function normalizeLaboratoryBiomarkers(
       if (!row) continue;
       const mapping = byPair.get(pairKey(row.indicator, row.unit));
       const targetIndicator = formatLabIndicatorName(mapping?.toIndicator ?? row.indicator);
-      const targetUnit = mapping?.toUnit ?? canonicalLabUnit(row.unit);
+      const targetUnit = mapping?.toUnit ?? canonicalLabUnit(row.unit, row.indicator);
       const targetReference = cleanLabReference(rawRow.reference);
       if (
         targetIndicator !== rawRow.indicator ||

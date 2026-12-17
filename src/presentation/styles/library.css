@@ -979,10 +979,6 @@
   min-height: 2rem;
 }
 
-.library-table .favorite-study {
-  font-size: 1.125rem;
-}
-
 .library-active-filters {
   display: flex;
   flex-wrap: wrap;

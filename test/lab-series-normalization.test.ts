@@ -232,12 +232,14 @@ describe('series de laboratorio', () => {
     expect(canonicalLabUnit('K/uL')).toBe('10^3/µL');
     expect(canonicalLabUnit('mill/mm3')).toBe('10^6/µL');
     expect(canonicalLabUnit('10^6/uL')).toBe('10^6/µL');
-    expect(canonicalLabUnit('mil/mm3')).toBe('mil/mm3');
+    expect(canonicalLabUnit('mil/mm3')).toBe('10^3/µL');
+    expect(canonicalLabUnit('mil/mm3', 'Eritrocitos')).toBe('10^6/µL');
 
     expect(canonicalLabIndicator('Hemoglob.Corpuscular Media(MCH)-HCM').label).toBe('HCM');
     expect(canonicalLabIndicator('Cc.Hemoglob.Corpusc.Media(MCHC)-CHCM').label).toBe('CHCM');
     expect(canonicalLabIndicator('Indice Distrib.Eritroc.(RDW)').label).toBe('RDW');
     expect(canonicalLabIndicator('Vol.Corpuscular Medio(MCV)-VCM').label).toBe('VCM');
+    expect(canonicalLabIndicator('Rcto.de Plaquetas (Edta)').label).toBe('Plaquetas');
 
     const hcmSeries = biomarkerSeries([
       study('2026-10-29', [
@@ -298,6 +300,62 @@ describe('series de laboratorio', () => {
     expect(rbcSeries).toHaveLength(1);
     expect(rbcSeries[0]).toMatchObject({ indicator: 'Eritrocitos', unit: '10^6/µL' });
     expect(rbcSeries[0]?.points.map(point => point.value)).toEqual([4.13, 3.99]);
+
+    const rbcMilSeries = biomarkerSeries([
+      study('2018-01-17', [
+        {
+          indicator: 'Eritrocitos',
+          value: 5.35,
+          unit: 'mil/mm3',
+          reference: '4.00 - 5.20 mil/mm3',
+        },
+      ]),
+      study('2026-11-27', [
+        {
+          indicator: 'Eritrocitos',
+          value: 5033000,
+          unit: '/mm3',
+          reference: '4.200.000 a 5.400.000 /mm3',
+        },
+      ]),
+    ]);
+    expect(rbcMilSeries).toHaveLength(1);
+    expect(rbcMilSeries[0]).toMatchObject({ indicator: 'Eritrocitos', unit: '/mm³' });
+    expect(rbcMilSeries[0]?.points.map(point => [point.value, point.referenceStatus])).toEqual([
+      [5350000, 'high'],
+      [5033000, 'within'],
+    ]);
+
+    const plateletsSeries = biomarkerSeries([
+      study('2021-12-06', [
+        {
+          indicator: 'Rcto.de Plaquetas (Edta)',
+          value: 201,
+          unit: 'mil/mm3',
+          reference: '150 - 440 mil/mm3',
+        },
+      ]),
+      study('2026-11-27', [
+        {
+          indicator: 'Rcto.de Plaquetas (Edta)',
+          value: 187800,
+          unit: '/mm3',
+          reference: '142.000 a 429.000 /mm3',
+        },
+      ]),
+    ]);
+    expect(plateletsSeries).toHaveLength(1);
+    expect(plateletsSeries[0]).toMatchObject({ indicator: 'Plaquetas', unit: '/mm³' });
+    expect(
+      plateletsSeries[0]?.points.map(point => [
+        point.value,
+        point.referenceStatus,
+        point.scaleSuspect,
+      ])
+    ).toEqual([
+      [201000, 'within', false],
+      [187800, 'within', false],
+    ]);
   });
 
   it('distingue separadores de miles de decimales al evaluar referencias', () => {

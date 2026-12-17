@@ -241,8 +241,8 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                             )}
                             {latest.original.reference &&
                               Number.isFinite(latest.value) &&
-                              canonicalLabUnit(latest.original.unit) !==
-                                canonicalLabUnit(s.unit) && (
+                              canonicalLabUnit(latest.original.unit, s.indicator) !==
+                                canonicalLabUnit(s.unit, s.indicator) && (
                                 <small>Unidad original del informe</small>
                               )}
                           </span>
@@ -253,7 +253,12 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                           aria-pressed={isFavorite('lab', s.key)}
                           onClick={() => toggleFavorite('lab', s.key)}
                         >
-                          {isFavorite('lab', s.key) ? '★' : '☆'}
+                          <svg
+                            className={`icon${isFavorite('lab', s.key) ? ' is-filled' : ''}`}
+                            aria-hidden="true"
+                          >
+                            <use href="#i-star" />
+                          </svg>
                         </button>
                       </div>
                     );

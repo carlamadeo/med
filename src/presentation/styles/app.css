@@ -119,6 +119,10 @@ h2 {
   stroke-linejoin: round;
 }
 
+.icon.is-filled {
+  fill: currentcolor;
+}
+
 .brand {
   display: flex;
   align-items: center;
