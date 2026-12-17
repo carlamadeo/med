@@ -5,11 +5,12 @@ import { formatStudyDate, hasStudyAttachment } from '@domain/library';
 import type { Study } from '@domain/models';
 import { matchesWordPrefix, normalize } from '@domain/utils';
 import { labCategory } from '../utils/labCategory';
-import { labStatusDisplay } from '../utils/labStatus';
+import { describeLabEvolution, labStatusDisplay } from '../utils/labStatus';
 import { isFavorite, toggleFavorite } from '../state/favorites';
 import { offline, view, visibleStudies } from '../state/store';
 import { LabBatchDialog } from './LabBatchDialog';
 import { LabSeriesDetail, labNumber } from './LabSeriesDetail';
+import { LabSparkline } from './LabSparkline';
 import { StudyDetailDialog } from './StudyDetailDialog';
 import './laboratory.css';
 
@@ -184,12 +185,23 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                 </svg>
               </summary>
               <div className="lab-table">
+                <div className="lab-table-head" aria-hidden="true">
+                  <span>Indicador</span>
+                  <span>Último resultado</span>
+                  <span>Evolución</span>
+                  <span>Referencia</span>
+                </div>
                 {filtered
                   .filter(s => labCategory(s.indicator) === name)
                   .map(s => {
                     const latest = s.points.at(-1)!;
                     const assessment = latest.referenceAssessment;
                     const badge = labStatusDisplay(assessment.state);
+                    const plotted = s.points.filter(
+                      p => !p.scaleSuspect && Number.isFinite(p.value)
+                    );
+                    const hasSparkline = plotted.length >= 2;
+                    const evolutionLabel = describeLabEvolution(hasSparkline ? plotted : s.points);
                     return (
                       <div className="lab-table-row" key={s.key}>
                         <button
@@ -202,7 +214,7 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                           }}
                         >
                           <strong>{s.indicator}</strong>
-                          <span>
+                          <span className="lab-cell-value">
                             <span className="lab-value-line">
                               <span>
                                 {Number.isFinite(latest.value)
@@ -216,16 +228,39 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                                 </span>
                               )}
                             </span>
-                            <small>{formatStudyDate(latest.date)}</small>
+                            <small className="lab-value-meta">
+                              {formatStudyDate(latest.date)}
+                              {hasSparkline && (
+                                <span className="lab-mobile-evolution"> · {evolutionLabel}</span>
+                              )}
+                            </small>
                             {latest.scaleSuspect && (
                               <small>Escala inusual. Cotejá el informe.</small>
                             )}
                           </span>
-                          <span>
-                            <small>Referencia del informe</small>
-                            {latest.original.reference
-                              ? originalReference(latest.original.reference, latest.original.unit)
-                              : 'Sin referencia'}
+                          <span
+                            className={
+                              hasSparkline ? 'lab-cell-evolution' : 'lab-cell-evolution is-single'
+                            }
+                          >
+                            {hasSparkline && <LabSparkline series={s} points={plotted} />}
+                            <small className="lab-evolution-caption">{evolutionLabel}</small>
+                          </span>
+                          <span
+                            className={
+                              hasSparkline
+                                ? 'lab-cell-reference has-sparkline'
+                                : 'lab-cell-reference'
+                            }
+                          >
+                            {latest.original.reference ? (
+                              <span>
+                                <span className="lab-ref-prefix">Ref. </span>
+                                {originalReference(latest.original.reference, latest.original.unit)}
+                              </span>
+                            ) : (
+                              <span className="lab-ref-empty">Sin referencia</span>
+                            )}
                             {assessment.position !== undefined && badge && (
                               <span
                                 className="lab-range-bar"

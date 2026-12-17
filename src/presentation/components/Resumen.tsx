@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
-import { appointmentStatus } from '@domain/appointments';
+import { appointmentStatus, formatAttachmentDisplayName } from '@domain/appointments';
 import { biomarkerSeries } from '@domain/health-tracking';
-import { pendingMedicalOrders } from '@domain/medical-orders';
+import { pendingMedicalOrders, pendingMedicalPrescriptions } from '@domain/medical-orders';
 import { currentMedications } from '@domain/health-profile';
 import { computeEpisodesAggregate } from '@domain/episodes-aggregate';
 import { reminderLabel, type Reminder } from '@domain/reminders';
@@ -86,7 +86,7 @@ function computeHealthActivity(
 }
 
 export function groupSummaryReminders(
-  orders: ReturnType<typeof pendingMedicalOrders>,
+  orders: ReadonlyArray<{ appointment: { id: string }; attachment: { id: string } }>,
   reminders: readonly Reminder[]
 ) {
   const orderKeys = new Set(
@@ -98,7 +98,7 @@ export function groupSummaryReminders(
     if (item.completed) continue;
     const source = item.source;
     const key =
-      source.kind === 'order' && 'appointmentId' in source
+      (source.kind === 'order' || source.kind === 'prescription') && 'appointmentId' in source
         ? JSON.stringify([source.appointmentId, source.attachmentId])
         : '';
     if (key && orderKeys.has(key)) {
@@ -141,7 +141,11 @@ export function Resumen({
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
     .slice(0, 3);
   const orders = pendingMedicalOrders(appointments, studies);
-  const { linked, independent } = groupSummaryReminders(orders, reminders.value);
+  const prescriptions = pendingMedicalPrescriptions(appointments);
+  const pendingAttachments = [...orders, ...prescriptions].sort((a, b) =>
+    b.appointment.date.localeCompare(a.appointment.date)
+  );
+  const { linked, independent } = groupSummaryReminders(pendingAttachments, reminders.value);
   const alerts = independent.sort(
     (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)
   );
@@ -441,30 +445,67 @@ export function Resumen({
               Ver pendientes
             </button>
           </div>
-          {orders.length || alerts.length ? (
-            <ul className="summary-items">
-              {orders.slice(0, 4).map(order => (
-                <li key={`${order.appointment.id}:${order.attachment.id}`}>
-                  <strong>{order.attachment.name || 'Orden de estudio pendiente'}</strong>
-                  <span>
-                    Orden · Consulta del {formatStudyDate(order.appointment.date)} · {order.ageDays}{' '}
-                    {order.ageDays === 1 ? 'día' : 'días'}
-                  </span>
-                  {linked
-                    .get(JSON.stringify([order.appointment.id, order.attachment.id]))
-                    ?.map(alert => (
-                      <span key={alert.id}>
-                        Aviso programado · {formatStudyDate(alert.date)} · {alert.time}
+          {pendingAttachments.length || alerts.length ? (
+            <ul className="summary-items summary-pending-list">
+              {pendingAttachments.slice(0, 4).map(item => {
+                const isPrescription = item.attachment.category === 'prescription';
+                const typeLabel = isPrescription ? 'Receta' : 'Orden';
+                const fallback = isPrescription ? 'Receta pendiente' : 'Orden de estudio pendiente';
+                const tone =
+                  item.urgency === '60-days'
+                    ? 'danger'
+                    : item.urgency === '30-days'
+                      ? 'warning'
+                      : 'primary';
+                return (
+                  <li
+                    key={`${item.appointment.id}:${item.attachment.id}`}
+                    className="summary-pending-item"
+                  >
+                    <div className="summary-pending-head">
+                      <span className="summary-pending-main">
+                        <span className="summary-pending-type">{typeLabel}</span>
+                        <strong className="summary-pending-title" title={item.attachment.name}>
+                          {formatAttachmentDisplayName(item.attachment.name, fallback)}
+                        </strong>
                       </span>
-                    ))}
-                </li>
-              ))}
+                      <span className="status-pill summary-pending-age" data-tone={tone}>
+                        {item.ageDays} {item.ageDays === 1 ? 'día' : 'días'}
+                      </span>
+                    </div>
+                    <div className="summary-pending-meta">
+                      <span>Consulta del {formatStudyDate(item.appointment.date)}</span>
+                      {linked
+                        .get(JSON.stringify([item.appointment.id, item.attachment.id]))
+                        ?.map(alert => (
+                          <span key={alert.id} className="summary-pending-reminder">
+                            <svg className="icon" aria-hidden="true">
+                              <use href="#i-clock" />
+                            </svg>
+                            <span>
+                              Aviso programado · {formatStudyDate(alert.date)} · {alert.time}
+                            </span>
+                          </span>
+                        ))}
+                    </div>
+                  </li>
+                );
+              })}
               {alerts.slice(0, 4).map(item => (
-                <li key={item.id}>
-                  <strong>{reminderLabel(item.source)}</strong>
-                  <span>
-                    {formatStudyDate(item.date)} · {item.time}
-                  </span>
+                <li key={item.id} className="summary-pending-item">
+                  <div className="summary-pending-head">
+                    <span className="summary-pending-main">
+                      <span className="summary-pending-type">Aviso</span>
+                      <strong className="summary-pending-title">
+                        {reminderLabel(item.source)}
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="summary-pending-meta">
+                    <span>
+                      {formatStudyDate(item.date)} · {item.time}
+                    </span>
+                  </div>
                 </li>
               ))}
             </ul>

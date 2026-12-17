@@ -5767,9 +5767,95 @@ label.linked-row {
   overflow-wrap: anywhere;
 }
 
+.summary-items li:last-child {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+
 .summary-items li span {
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
+}
+
+.summary-items .summary-pending-item {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.55rem;
+}
+
+.summary-items .summary-pending-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.summary-items .summary-pending-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+}
+
+.summary-items .summary-pending-type {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0.125rem 0.4375rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.summary-items .summary-pending-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary-items .summary-pending-age {
+  flex: none;
+  font-size: var(--text-xs);
+}
+
+.summary-items .summary-pending-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.summary-items .summary-pending-meta span {
+  font-size: var(--text-xs);
+}
+
+.summary-items .summary-pending-reminder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-brand);
+  font-weight: var(--font-weight-medium);
+}
+
+.summary-items .summary-pending-reminder span {
+  color: inherit;
+}
+
+.summary-items .summary-pending-reminder .icon {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
 }
 
 .summary-study-row {

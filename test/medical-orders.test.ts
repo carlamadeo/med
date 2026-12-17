@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applyAttachmentUpdates, cleanAttachmentSummary } from '@domain/appointments';
+import {
+  applyAttachmentUpdates,
+  cleanAttachmentSummary,
+  formatAttachmentDisplayName,
+} from '@domain/appointments';
 import {
   findOrderStudy,
   listMedicalOrders,
@@ -207,5 +211,14 @@ describe('medical orders', () => {
     ]);
     expect(cleared[0]).not.toHaveProperty('purchased');
     expect(cleared[0]).not.toHaveProperty('summary');
+  });
+
+  it('formats attachment display names by stripping leading ISO date and file extension', () => {
+    expect(formatAttachmentDisplayName('2026-12-11 Morales Orden 1.pdf')).toBe('Morales Orden 1');
+    expect(formatAttachmentDisplayName('2026-11-13 Navarro Receta 1.jpg')).toBe('Navarro Receta 1');
+    expect(formatAttachmentDisplayName('Orden cardiológica.png')).toBe('Orden cardiológica');
+    expect(formatAttachmentDisplayName('2026-12-11.pdf')).toBe('2026-12-11');
+    expect(formatAttachmentDisplayName('.pdf')).toBe('.pdf');
+    expect(formatAttachmentDisplayName('   ', 'Orden pendiente')).toBe('Orden pendiente');
   });
 });

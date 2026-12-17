@@ -109,6 +109,14 @@ export function appointmentAttachments(appointment?: Appointment | null): Appoin
     : [];
 }
 
+export function formatAttachmentDisplayName(name: string, fallback = ''): string {
+  const trimmed = name.trim();
+  if (!trimmed) return fallback;
+  const withoutExt = trimmed.replace(/\.(?:pdf|jpe?g|png|webp)$/i, '').trim() || trimmed;
+  const withoutDate = withoutExt.replace(/^\d{4}-\d{2}-\d{2}[\s_-]+/, '').trim();
+  return withoutDate || withoutExt || trimmed;
+}
+
 const ATTACHMENT_SUMMARY_ARTIFACT =
   /(?:_[A-Za-z0-9]{2,}(?:_[A-Za-z0-9-]+)*|(?:\s|\n)*(?:```[\s\S]*))$/;
 

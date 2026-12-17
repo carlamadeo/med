@@ -2,6 +2,9 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { driveAuth, driveStudyRepo } from '@data';
+import type { BiomarkerPoint } from '@domain/health-tracking';
+import type { LabReferenceAssessmentState } from '@domain/lab-normalization';
+import { describeLabEvolution } from '@presentation/utils/labStatus';
 import { mountPage, reloadLibrary, $ } from './page';
 
 afterEach(async () => {
@@ -162,7 +165,8 @@ describe('laboratory and biomarkers flow', () => {
     await act(async () => $('#nav-laboratorio').click());
     const row = $('.lab-table-row');
     expect(row.textContent).toContain('Sin referencia');
-    expect(row.textContent).not.toContain('En rango');
+    expect(row.querySelector('.lab-cell-value')?.textContent).not.toContain('En rango');
+    expect(row.querySelector('.lab-status')).toBeNull();
     expect(row.textContent).toContain('90');
   });
 
@@ -425,5 +429,93 @@ describe('laboratory and biomarkers flow', () => {
     const detail = document.querySelector<HTMLDialogElement>('dialog.lab-detail[open]')!;
     expect(detail.querySelector('.lab-dot')?.getAttribute('data-tone')).toBe('danger');
     expect(detail.querySelector('.lab-history .lab-status')?.textContent).toBe('↓ Bajo');
+  });
+
+  it('muestra sparkline de evolución en series múltiples y omite la etiqueta repetida de referencia', async () => {
+    const pt = (
+      date: string,
+      value: number,
+      state: LabReferenceAssessmentState
+    ): BiomarkerPoint => ({
+      studyId: date,
+      studyTitle: 'Control',
+      date,
+      indicator: 'Glucemia',
+      value,
+      unit: 'mg/dL',
+      original: { indicator: 'Glucemia', value, unit: 'mg/dL' },
+      status: 'validated',
+      warnings: [],
+      scaleSuspect: false,
+      referenceStatus:
+        state === 'low' || state === 'high' ? state : state === 'unknown' ? 'unknown' : 'within',
+      referenceAssessment: { state },
+    });
+
+    expect(describeLabEvolution([pt('2026-01-01', 90, 'within')])).toBe('1 medición');
+    expect(describeLabEvolution([pt('2025-01-01', 18, 'low'), pt('2026-01-01', 21, 'low')])).toBe(
+      'Siempre bajo'
+    );
+    expect(
+      describeLabEvolution([pt('2025-01-01', 110, 'within'), pt('2026-01-01', 148, 'high')])
+    ).toBe('Antes en rango · ahora alto');
+    expect(
+      describeLabEvolution([pt('2025-01-01', 6.2, 'high'), pt('2026-01-01', 2.4, 'within')])
+    ).toBe('Mejoró · volvió a rango');
+    expect(
+      describeLabEvolution([pt('2025-01-01', 84, 'within'), pt('2026-01-01', 98, 'near-high')])
+    ).toBe('En subida · al límite');
+    expect(
+      describeLabEvolution([pt('2025-01-01', 13.4, 'within'), pt('2026-01-01', 13.6, 'within')])
+    ).toBe('Siempre en rango');
+
+    await mountPage();
+    const token = await driveAuth.getAccessToken();
+    for (const [date, value] of [
+      ['2025-01-10', 95],
+      ['2026-05-15', 148],
+    ] as const) {
+      await driveStudyRepo.save(
+        {
+          title: `Control LDL ${date}`,
+          date,
+          types: ['Análisis'],
+          doctor: 'Dra. Gómez',
+          specialty: 'Clínica',
+          portal: 'Lab',
+          viewer: '',
+          reportName: '',
+          operationId: '',
+          biomarkers: [
+            {
+              indicator: 'Colesterol LDL',
+              value,
+              unit: 'mg/dL',
+              reference: '< 130',
+            },
+          ],
+        },
+        token
+      );
+    }
+    await reloadLibrary();
+    await act(async () => $('#nav-laboratorio').click());
+
+    const lab = $('.laboratory');
+    expect(lab.querySelector('.lab-table-head')?.textContent).toContain('Evolución');
+    expect(lab.textContent).not.toContain('Referencia del informe');
+
+    const ldlRow = [...lab.querySelectorAll('.lab-table-row')].find(r =>
+      r.textContent?.includes('Colesterol LDL')
+    )!;
+    const sparkline = ldlRow.querySelector('svg.lab-sparkline');
+    expect(sparkline).not.toBeNull();
+    const dots = [...ldlRow.querySelectorAll('.lab-spark-dot')];
+    expect(dots).toHaveLength(2);
+    expect(dots[0]?.getAttribute('data-tone')).toBe('success');
+    expect(dots[1]?.getAttribute('data-tone')).toBe('danger');
+    expect(ldlRow.querySelector('.lab-evolution-caption')?.textContent).toBe(
+      'Antes en rango · ahora alto'
+    );
   });
 });
