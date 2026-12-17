@@ -120,3 +120,32 @@ puede descartar el cambio pendiente después de revisarlo. Cerrar sesión no eli
 conectar la misma cuenta para verla y sincronizarla. Borrar los datos del sitio en el navegador también elimina los
 cambios pendientes. Para encolar o sincronizar cambios se necesita un navegador con Web Locks. Una operación nueva
 creada sin conexión debe sincronizarse antes de poder asociarle un estudio.
+
+## Reprocesar laboratorios desde la terminal
+
+Con Drive configurado y `GEMINI_API_KEY` en `.env.labs`, podés generar un plan para revisar. El comando compila la herramienta automáticamente. La simulación enumera estudios sin llamar a Gemini.
+
+```sh
+npm run labs:sync -- --reprocess --dry-run
+npm run labs:sync -- --reprocess --study ID --dry-run
+```
+
+El reprocesamiento real envía los adjuntos a Gemini y guarda un plan local. Omití `--study ID` para seleccionar los laboratorios elegibles. `--reset` es un alias seguro de `--reprocess` y genera un plan.
+
+```sh
+npm run labs:sync -- --reprocess
+npm run labs:sync -- --preview ARCHIVO
+npm run labs:sync -- --apply ARCHIVO --only 1,3 --dry-run
+```
+
+Los números de `--only` corresponden a las entradas del plan mostrado con `--preview`, cuyos números pueden diferir del listado de simulación. Aplicar no llama a Gemini. Se conservan los biomarcadores validados y los ausentes en la lectura. Los provisionales inequívocos pueden actualizarse y los nuevos quedan pendientes de revisión. Se rechaza cada estudio cuya revisión, archivo o biomarcadores hayan cambiado desde el plan.
+
+Para guardar los cambios seleccionados:
+
+```sh
+npm run labs:sync -- --apply ARCHIVO --only 1,3
+```
+
+Los planes contienen datos médicos sensibles en `.data/labs-review`, fuera de Git y sin cifrado. No los sincronices ni compartas.
+
+El borrado es una operación separada y global que elimina los biomarcadores de todos los estudios que los tengan. Requiere `--clear-only --confirm-clear` para ejecutarse.
