@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { biomarkerSeries } from '@domain/health-tracking';
 import {
   alternativeLabUnits,
+  canonicalLabIndicator,
   canonicalLabUnit,
   cleanLabReference,
   convertLabValue,
@@ -216,6 +217,117 @@ describe('series de laboratorio', () => {
       reference: '4.00 - 5.20',
       referenceStatus: 'high',
       referenceBounds: { lower: 4, upper: 5.2 },
+    });
+  });
+
+  it('unifica unidades y abreviaturas argentinas (pg/picogr, fL, conteo por volumen, HCM/CHCM/RDW)', () => {
+    expect(canonicalLabUnit('picogr')).toBe('pg');
+    expect(canonicalLabUnit('picogramos')).toBe('pg');
+    expect(canonicalLabUnit('femtolitros')).toBe('fL');
+    expect(canonicalLabUnit('u3')).toBe('fL');
+    expect(canonicalLabUnit('/mm3')).toBe('/mm³');
+    expect(canonicalLabUnit('por mm3')).toBe('/mm³');
+    expect(canonicalLabUnit('células/µL')).toBe('/mm³');
+    expect(canonicalLabUnit('10^3/uL')).toBe('10^3/µL');
+    expect(canonicalLabUnit('K/uL')).toBe('10^3/µL');
+    expect(canonicalLabUnit('mill/mm3')).toBe('10^6/µL');
+    expect(canonicalLabUnit('10^6/uL')).toBe('10^6/µL');
+    expect(canonicalLabUnit('mil/mm3')).toBe('mil/mm3');
+
+    expect(canonicalLabIndicator('Hemoglob.Corpuscular Media(MCH)-HCM').label).toBe('HCM');
+    expect(canonicalLabIndicator('Cc.Hemoglob.Corpusc.Media(MCHC)-CHCM').label).toBe('CHCM');
+    expect(canonicalLabIndicator('Indice Distrib.Eritroc.(RDW)').label).toBe('RDW');
+    expect(canonicalLabIndicator('Vol.Corpuscular Medio(MCV)-VCM').label).toBe('VCM');
+
+    const hcmSeries = biomarkerSeries([
+      study('2026-10-29', [
+        {
+          indicator: 'Hemoglob.Corpuscular Media(MCH)-HCM',
+          value: 27.1,
+          unit: 'pg',
+          reference: '27 - 32 pg',
+        },
+      ]),
+      study('2026-11-27', [
+        {
+          indicator: 'Hemoglob.Corpuscular Media(MCH)-HCM',
+          value: 26.9,
+          unit: 'picogr',
+          reference: '28,0 a 32,0 picogr',
+        },
+      ]),
+    ]);
+    expect(hcmSeries).toHaveLength(1);
+    expect(hcmSeries[0]).toMatchObject({ indicator: 'HCM', unit: 'pg' });
+    expect(hcmSeries[0]?.points.map(point => [point.value, point.referenceStatus])).toEqual([
+      [27.1, 'within'],
+      [26.9, 'low'],
+    ]);
+
+    const wbcSeries = biomarkerSeries([
+      study('2018-01-11', [
+        {
+          indicator: 'Leucocitos',
+          value: 8.8,
+          unit: '10^3/uL',
+          reference: '4.5-11.0 10^3/uL',
+        },
+      ]),
+      study('2026-11-27', [
+        {
+          indicator: 'Leucocitos',
+          value: 7024,
+          unit: '/mm3',
+          reference: '4.000 a 11.000 /mm3',
+        },
+      ]),
+    ]);
+    expect(wbcSeries).toHaveLength(1);
+    expect(wbcSeries[0]).toMatchObject({ indicator: 'Leucocitos', unit: '/mm³' });
+    expect(wbcSeries[0]?.points.map(point => [point.value, point.referenceStatus])).toEqual([
+      [8800, 'within'],
+      [7024, 'within'],
+    ]);
+
+    const rbcSeries = biomarkerSeries([
+      study('2016-01-01', [{ indicator: 'Eritrocitos', value: 4130000, unit: 'por mm3' }]),
+      study('2021-12-06', [
+        { indicator: 'Eritrocitos', value: 3.99, unit: 'mill/mm3', reference: '4 - 5.2' },
+      ]),
+    ]);
+    expect(rbcSeries).toHaveLength(1);
+    expect(rbcSeries[0]).toMatchObject({ indicator: 'Eritrocitos', unit: '10^6/µL' });
+    expect(rbcSeries[0]?.points.map(point => point.value)).toEqual([4.13, 3.99]);
+  });
+
+  it('distingue separadores de miles de decimales al evaluar referencias', () => {
+    expect(evaluateLabReference(7024, '4.000 a 11.000 /mm3', '/mm3')).toMatchObject({
+      state: 'within',
+      bounds: { lower: 4000, upper: 11000 },
+    });
+    expect(evaluateLabReference(250000, '150.000 - 450.000', '/mm3')).toMatchObject({
+      state: 'within',
+      bounds: { lower: 150000, upper: 450000 },
+    });
+    expect(evaluateLabReference(4130000, '4.000.000 - 5.200.000', 'por mm3')).toMatchObject({
+      state: 'within',
+      bounds: { lower: 4000000, upper: 5200000 },
+    });
+    expect(evaluateLabReference(1.02, '1.005 - 1.030')).toMatchObject({
+      state: 'within',
+      bounds: { lower: 1.005, upper: 1.03 },
+    });
+    expect(evaluateLabReference(1020, '1.005 - 1.030')).toMatchObject({
+      state: 'within',
+      bounds: { lower: 1005, upper: 1030 },
+    });
+    expect(evaluateLabReference(2.1, '0.400 - 4.000', 'µUI/mL')).toMatchObject({
+      state: 'within',
+      bounds: { lower: 0.4, upper: 4 },
+    });
+    expect(evaluateLabReference(4.5, '4.000 - 5.200', 'mill/mm3')).toMatchObject({
+      state: 'within',
+      bounds: { lower: 4, upper: 5.2 },
     });
   });
 });

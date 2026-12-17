@@ -62,7 +62,13 @@ export function LabSeriesDetail({ series, onClose, onReport }: Props) {
       .map(p => ({
         ...p,
         converted: convertLabValue(p.indicator, p.value, series.unit, unit),
-        bounds: convertLabReference(p.indicator, p.original.reference, p.original.unit, unit),
+        bounds: convertLabReference(
+          p.indicator,
+          p.original.reference,
+          p.original.unit,
+          unit,
+          p.original.value
+        ),
       }));
   }, [series, period, unit]);
   const plotted = points.filter(

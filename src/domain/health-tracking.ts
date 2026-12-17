@@ -176,7 +176,7 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
         if (!result.unit) warnings.push('Unidad ausente');
         if (result.value < 0) warnings.push('Valor negativo: revisar');
         if (!result.reference) warnings.push('Referencia ausente');
-        else if (!parseLabReference(result.reference, result.unit))
+        else if (!parseLabReference(result.reference, result.unit, result.value))
           warnings.push('Referencia no interpretable');
         const converted = convertLabValue(result.indicator, result.value, result.unit, unit);
         if (converted === undefined) warnings.push('No se pudo convertir la unidad');
@@ -201,7 +201,8 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
             result.indicator,
             result.reference,
             result.unit,
-            unit
+            unit,
+            result.value
           ),
           warnings,
           scaleSuspect: false,

@@ -18,8 +18,17 @@ const UNIT_ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^[uµμ]ui\s*\/\s*m[li1]$/i, 'µUI/mL'],
   [/^mui\s*\/\s*[li1]$/i, 'mUI/L'],
   [/^[uµμ]ui\s*\/\s*[li1]$/i, 'µUI/L'],
-  [/^fl$/i, 'fL'],
-  [/^pg$/i, 'pg'],
+  [/^(?:fl|femtolitros?|[uµμ]m?[3³])$/i, 'fL'],
+  [/^(?:pg|pgr|picogr?(?:amos?)?)$/i, 'pg'],
+  [/^(?:(?:c[eé]l(?:ulas?)?\s*)?(?:\/|por\s+|x\s*)(?:mm[3³]|[uµμ][li1]))$/i, '/mm³'],
+  [
+    /^(?:(?:x\s*)?10\s*(?:\^|\*|\s)?\s*[3³]\s*\/\s*(?:[uµμ][li1]|mm[3³])|k\s*\/\s*(?:[uµμ][li1]|mm[3³])|miles?\s*\/\s*(?:[uµμ][li1]|mm[3³]))$/i,
+    '10^3/µL',
+  ],
+  [
+    /^(?:(?:x\s*)?10\s*(?:\^|\*|\s)?\s*[6⁶]\s*\/\s*(?:[uµμ][li1]|mm[3³])|m\s*\/\s*(?:[uµμ][li1]|mm[3³])|mill(?:ones?)?\s*\/\s*(?:[uµμ][li1]|mm[3³]))$/i,
+    '10^6/µL',
+  ],
   [/^%$/, '%'],
 ];
 
@@ -45,13 +54,24 @@ const INDICATOR_GROUPS: ReadonlyArray<{ label: string; match: RegExp }> = [
     match: /^(?:recuento\s+de\s+)?(?:eritrocitos|hematies|globulos\s+rojos|rbc)$/,
   },
   { label: 'Plaquetas', match: /^(?:recuento\s+de\s+)?(?:plaquetas|plt)$/ },
-  { label: 'RDW', match: /^(?:rdw(?:\s*-?\s*cv)?|ade|ancho\s+de\s+distrib.*(?:rdw|eritroc).*)$/ },
-  { label: 'VCM', match: /^(?:vcm|mcv|volumen\s+corpuscular\s+medio)(?:\s*\((?:vcm|mcv)\))?$/ },
-  { label: 'HCM', match: /^(?:hcm|mch|hemoglobina\s+corpuscular\s+media)(?:\s*\((?:hcm|mch)\))?$/ },
+  {
+    label: 'RDW',
+    match: /^(?:rdw(?:\s*-?\s*cv)?|ade|(?:ancho|indice)\s+(?:de\s+)?distrib.*(?:rdw|eritroc).*)$/,
+  },
+  {
+    label: 'VCM',
+    match:
+      /^(?:vcm|mcv|vol(?:umen)?\s+corpusc(?:ular)?\s+medio)(?:\s*\((?:vcm|mcv)\))?(?:\s*-?\s*(?:vcm|mcv))?$/,
+  },
+  {
+    label: 'HCM',
+    match:
+      /^(?:hcm|mch|hemoglob(?:ina)?\s+corpusc(?:ular)?\s+media)(?:\s*\((?:hcm|mch)\))?(?:\s*-?\s*(?:hcm|mch))?$/,
+  },
   {
     label: 'CHCM',
     match:
-      /^(?:chcm|mchc|concentracion\s+de\s+hemoglobina\s+corpuscular\s+media)(?:\s*\((?:chcm|mchc)\))?$/,
+      /^(?:chcm|mchc|(?:cc|conc(?:entracion)?)\s+(?:de\s+)?hemoglob(?:ina)?\s+corpusc(?:ular)?\s+media)(?:\s*\((?:chcm|mchc)\))?(?:\s*-?\s*(?:chcm|mchc))?$/,
   },
   { label: 'Colesterol Total', match: /^colesterol(?:\s+total)?$/ },
   {
@@ -276,6 +296,9 @@ const UNIT_SCALES: Readonly<Record<string, readonly [string, number]>> = {
   'pg/mL': ['mass/volume', 0.000000001],
   'U/L': ['activity/volume', 1],
   'U/mL': ['activity/volume', 1000],
+  '/mm³': ['count/volume', 1],
+  '10^3/µL': ['count/volume', 1000],
+  '10^6/µL': ['count/volume', 1_000_000],
 };
 
 export function labUnitFamily(unit: string): string {
@@ -315,44 +338,106 @@ export interface LabReferenceBounds {
   upperInclusive?: boolean;
 }
 
+const RAW_NUMBER = '(-?\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|-?\\d+(?:[.,]\\d+)?)';
+const AMBIGUOUS_THOUSANDS = /^-?[1-9]\d{0,2}\.\d{3}$/;
+const EXPLICIT_DOT_DECIMAL = /^(?:-?0\.\d+|-?[1-9]\d*\.\d{1,2}|-?[1-9]\d*\.\d{4,})$/;
+
 function stripReferenceUnit(text: string, unit?: string): string {
   if (!unit) return text;
-  const candidates = [...new Set([unit.trim(), canonicalLabUnit(unit)].filter(Boolean))];
+  const targetCanonical = canonicalLabUnit(unit);
+  const candidates = [...new Set([unit.trim(), targetCanonical].filter(Boolean))];
   for (const candidate of candidates) {
     const escaped = candidate
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       .replace(/[µμ]/g, '[µμ]')
+      .replace(/[3³]/g, '[3³]')
       .replace(/\s+/g, '\\s*');
     const stripped = text.replace(new RegExp(`\\s*${escaped}$`, 'i'), '').trim();
     if (stripped !== text && /\d$/.test(stripped)) return stripped;
   }
+  const trailingUnit = text.match(
+    /^(.*?\d)\s+((?:(?:x\s*)?10\s*[\^*]?\s*[3³6⁶]\s*\/|[^\d\s]).+)$/i
+  );
+  if (trailingUnit && canonicalLabUnit(trailingUnit[2]!) === targetCanonical) {
+    return trailingUnit[1]!.trim();
+  }
   return text;
+}
+
+function parseTokenWithDotMode(token: string, dotAsThousands: boolean): number | undefined {
+  if (/^-?\d{1,3}(?:\.\d{3})+,\d+$/.test(token)) {
+    const value = Number(token.replaceAll('.', '').replace(',', '.'));
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (/^-?\d{1,3}(?:\.\d{3}){2,}$/.test(token)) {
+    const value = Number(token.replaceAll('.', ''));
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (AMBIGUOUS_THOUSANDS.test(token)) {
+    const value = Number(dotAsThousands ? token.replaceAll('.', '') : token);
+    return Number.isFinite(value) ? value : undefined;
+  }
+  const value = Number(token.replace(',', '.'));
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function parseReferenceTokens(
+  rawTokens: readonly string[],
+  unit?: string,
+  referenceValue?: number
+): number[] | undefined {
+  const ambiguous = rawTokens.filter(token => AMBIGUOUS_THOUSANDS.test(token));
+  let dotAsThousands = false;
+  if (ambiguous.length > 0 && !rawTokens.some(token => EXPLICIT_DOT_DECIMAL.test(token))) {
+    const asDecimal = rawTokens.map(token => parseTokenWithDotMode(token, false));
+    if (asDecimal.some(n => n === undefined)) return undefined;
+    const decimalNums = asDecimal as number[];
+    if (referenceValue !== undefined && Number.isFinite(referenceValue)) {
+      if (Math.abs(referenceValue) >= 50 && Math.max(...decimalNums.map(Math.abs)) < 50) {
+        dotAsThousands = true;
+      } else if (Math.abs(referenceValue) < 50) {
+        dotAsThousands = false;
+      } else {
+        dotAsThousands = ambiguous.every(token => /\.\d00$/.test(token));
+      }
+    } else if (unit && canonicalLabUnit(unit) === '/mm³') {
+      dotAsThousands = true;
+    } else {
+      dotAsThousands = ambiguous.every(token => /\.\d00$/.test(token));
+    }
+  }
+  const parsed = rawTokens.map(token => parseTokenWithDotMode(token, dotAsThousands));
+  return parsed.some(n => n === undefined) ? undefined : (parsed as number[]);
 }
 
 export function parseLabReference(
   reference?: string,
-  unit?: string
+  unit?: string,
+  referenceValue?: number
 ): LabReferenceBounds | undefined {
   if (!reference) return undefined;
-  const text = stripReferenceUnit(reference.trim().replace(/,/g, '.').replace(/−/g, '-'), unit);
-  const number = '(-?\\d+(?:\\.\\d+)?)';
+  const text = stripReferenceUnit(reference.trim().replace(/−/g, '-'), unit);
   const range = text.match(
-    new RegExp('^' + number + '\\s*(?:-|–|a|hasta)\\s*' + number + '$', 'i')
+    new RegExp('^' + RAW_NUMBER + '\\s*(?:-|–|a|hasta)\\s*' + RAW_NUMBER + '$', 'i')
   );
   if (range) {
-    const lower = Number(range[1]);
-    const upper = Number(range[2]);
+    const parsed = parseReferenceTokens([range[1]!, range[2]!], unit, referenceValue);
+    if (!parsed) return undefined;
+    const [lower, upper] = parsed as [number, number];
     return lower <= upper
       ? { lower, upper, lowerInclusive: true, upperInclusive: true }
       : undefined;
   }
-  const upperText = text.match(new RegExp('^hasta\\s+' + number + '$', 'i'));
+  const upperText = text.match(new RegExp('^hasta\\s+' + RAW_NUMBER + '$', 'i'));
   if (upperText) {
-    return { upper: Number(upperText[1]), upperInclusive: true };
+    const parsed = parseReferenceTokens([upperText[1]!], unit, referenceValue);
+    return parsed ? { upper: parsed[0], upperInclusive: true } : undefined;
   }
-  const limit = text.match(new RegExp('^(<=|>=|<|>|≤|≥)\\s*' + number + '$'));
+  const limit = text.match(new RegExp('^(<=|>=|<|>|≤|≥)\\s*' + RAW_NUMBER + '$'));
   if (!limit) return undefined;
-  const value = Number(limit[2]);
+  const parsed = parseReferenceTokens([limit[2]!], unit, referenceValue);
+  if (!parsed) return undefined;
+  const value = parsed[0]!;
   const op = limit[1];
   return op === '<' || op === '<=' || op === '≤'
     ? { upper: value, upperInclusive: op !== '<' }
@@ -376,7 +461,7 @@ export function evaluateLabReference(
   reference?: string,
   unit?: string
 ): LabReferenceAssessment {
-  const bounds = parseLabReference(reference, unit);
+  const bounds = parseLabReference(reference, unit, value);
   if (!bounds || !Number.isFinite(value)) return { state: 'unknown' };
 
   const isLow =
@@ -425,7 +510,7 @@ export function labReferenceStatus(
   reference?: string,
   unit?: string
 ): LabReferenceStatus {
-  const bounds = parseLabReference(reference, unit);
+  const bounds = parseLabReference(reference, unit, value);
   if (!bounds || !Number.isFinite(value)) return 'unknown';
   if (
     bounds.lower !== undefined &&
@@ -444,9 +529,10 @@ export function convertLabReference(
   indicator: string,
   reference: string | undefined,
   from: string,
-  to: string
+  to: string,
+  referenceValue?: number
 ): LabReferenceBounds | undefined {
-  const bounds = parseLabReference(reference, from);
+  const bounds = parseLabReference(reference, from, referenceValue);
   if (!bounds) return undefined;
   const result = { ...bounds };
   for (const key of ['lower', 'upper'] as const) {
