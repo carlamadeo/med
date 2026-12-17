@@ -55,6 +55,14 @@ describe('Gemini lab extraction', () => {
                         page: 1,
                       },
                       { indicator: 'TSH', value: 2.1, unit: 'µUI/mL', page: 2 },
+                      {
+                        indicator: 'Eritrocitos',
+                        value: 5.35,
+                        unit: 'mil/mm3',
+                        reference:
+                          '4.00 - 5.20_MODIFIED_CHECK_VALUE_OR_OMIT_IF_UNSURE_FORMAT_AS_STRINGS_PER_SCHEMA_WAIT_THE_PROMPT_SAYS_REFERENCE_IS_A_STRING_EXACT_OCR',
+                        page: 1,
+                      },
                     ]),
                   },
                 ],
@@ -90,6 +98,13 @@ describe('Gemini lab extraction', () => {
         unit: 'µUI/mL',
         reference: undefined,
         source: { indicator: 'TSH', unit: 'µUI/mL', page: 2, pendingReview: true },
+      },
+      {
+        indicator: 'Eritrocitos',
+        value: 5.35,
+        unit: 'mil/mm3',
+        reference: '4.00 - 5.20',
+        source: { indicator: 'Eritrocitos', unit: 'mil/mm3', page: 1, pendingReview: true },
       },
     ]);
   });
@@ -324,6 +339,47 @@ describe('lab-sync batch orchestration', () => {
         unit: 'g/dL',
         reference: '3.5 a 5.2',
         source: { indicator: 'ALBUMINA', unit: 'gr/dL.' },
+      },
+    ]);
+  });
+
+  it('persists cleanup for studies flagged with dirty raw references during normalization', async () => {
+    const saved: Array<{ id: string; biomarkers: Study['biomarkers'] }> = [];
+    const summary = await normalizeLaboratoryBiomarkers(
+      {
+        listStudies: async () => [
+          makeStudy({
+            id: 's-dirty',
+            title: 'Lab 2021',
+            date: '2021-12-06',
+            biomarkers: [
+              { indicator: 'Eritrocitos', value: 3.99, unit: 'mil/mm3', reference: '4 - 5.2' },
+            ],
+          }),
+        ],
+        proposeNormalization: async () => [],
+        saveStudy: async (study, biomarkers) => {
+          saved.push({ id: study.id, biomarkers });
+          return { ...study, biomarkers };
+        },
+        log: () => {},
+      },
+      { dryRun: false, dirtyStudyIds: new Set(['s-dirty']) }
+    );
+
+    expect(summary).toEqual({ mappings: 0, updated: 1, failed: 0 });
+    expect(saved).toEqual([
+      {
+        id: 's-dirty',
+        biomarkers: [
+          {
+            indicator: 'Eritrocitos',
+            value: 3.99,
+            unit: 'mil/mm3',
+            reference: '4 - 5.2',
+            source: { indicator: 'Eritrocitos', unit: 'mil/mm3' },
+          },
+        ],
       },
     ]);
   });

@@ -3,6 +3,7 @@ import { biomarkerSeries } from '@domain/health-tracking';
 import {
   alternativeLabUnits,
   canonicalLabUnit,
+  cleanLabReference,
   convertLabValue,
   labReferenceStatus,
   parseLabReference,
@@ -119,5 +120,55 @@ describe('series de laboratorio', () => {
     expect(labReferenceStatus(100, '≤100')).toBe('within');
     expect(labReferenceStatus(5, 'según edad')).toBe('unknown');
     expect(parseLabReference('100 - 70')).toBeUndefined();
+  });
+
+  it('limpia restos de razonamiento del modelo en referencias sin alterar rangos válidos', () => {
+    expect(
+      cleanLabReference(
+        '4.00 - 5.20_suprio_typo_correction_or_exact_ocr_value_5.35_from_img_5.35_mil/mm3_ref_4.00_-_5.20_wait_let_us_check_origi'
+      )
+    ).toBe('4.00 - 5.20');
+    expect(
+      cleanLabReference(
+        '4 - 5.2_MODIFIED_CHECK_VALUE_OR_OMIT_IF_UNSURE_FORMAT_AS_STRINGS_PER_SCHEMA_WAIT_THE_PROMPT_SAYS_REFERENCE_IS_A_STRING_E'
+      )
+    ).toBe('4 - 5.2');
+    expect(cleanLabReference('70 - 100 mg/dL_wait_let_us_check')).toBe('70 - 100 mg/dL');
+    expect(cleanLabReference('10 a 49._page 3')).toBe('10 a 49');
+    expect(cleanLabReference('3.5 a 5.2_page 1')).toBe('3.5 a 5.2');
+    expect(cleanLabReference('70 - 100 page 2')).toBe('70 - 100');
+    expect(cleanLabReference('4 - 5.2 wait let us check original image')).toBe('4 - 5.2');
+    expect(cleanLabReference('MODIFIED_CHECK_VALUE_OR_OMIT')).toBeUndefined();
+    expect(cleanLabReference('_WAIT_CHECK')).toBeUndefined();
+    expect(cleanLabReference('4.00 - _WAIT_CHECK')).toBeUndefined();
+
+    for (const valid of [
+      '70 - 100',
+      '< 200',
+      '≤ 100',
+      'según edad',
+      'H: 13 - 17 / M: 12 - 16',
+      'Negativo (< 0,5)',
+      '4.00 - 5.20 mil/mm3',
+    ]) {
+      expect(cleanLabReference(valid)).toBe(valid);
+    }
+
+    const [series] = biomarkerSeries([
+      study('2018-01-17', [
+        {
+          indicator: 'Eritrocitos',
+          value: 5.35,
+          unit: 'mil/mm3',
+          reference:
+            '4.00 - 5.20_suprio_typo_correction_or_exact_ocr_value_5.35_from_img_5.35_mil/mm3_ref_4.00_-_5.20_wait_let_us_check_origi',
+        },
+      ]),
+    ]);
+    expect(series?.points[0]).toMatchObject({
+      reference: '4.00 - 5.20',
+      referenceStatus: 'high',
+      referenceBounds: { lower: 4, upper: 5.2 },
+    });
   });
 });

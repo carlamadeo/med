@@ -127,13 +127,22 @@ export function canonicalLabIndicator(indicator: string): { key: string; label?:
   return { key: collapsed };
 }
 
+const LLM_REFERENCE_CHATTER =
+  /(?:^|[\s.;,-]+)\b(?:wait\b[\s\S]*\b(?:check|prompt|schema|origi|img|image|value|ref)|let\s+us\s+check|let's\s+check|omit\s+if\s+unsure|per\s+schema|the\s+prompt\s+says|typo\s+correction|exact\s+ocr|modified\s+check)\b[\s\S]*$/i;
+
 export function cleanLabReference(reference?: string): string | undefined {
   if (!reference) return undefined;
-  const cleaned = reference
+  let cleaned = reference.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return undefined;
+  cleaned = cleaned
+    .replace(/(?:^|\s)[A-Za-z]*_[A-Za-z][\s\S]*$/, '')
+    .replace(/_(?:[A-Za-z]|[-_])[\s\S]*$/, '')
+    .replace(LLM_REFERENCE_CHATTER, '')
     .replace(/[\s._-]*page\s*\d+\s*$/i, '')
-    .replace(/\.+$/, '')
+    .replace(/[\s._]+$/, '')
     .trim();
-  return cleaned || undefined;
+  if (!cleaned || /(?:^|[\s\d])(?:-|–|—)\s*$/.test(cleaned)) return undefined;
+  return cleaned;
 }
 
 const PRESERVED_ACRONYMS: Record<string, string> = {

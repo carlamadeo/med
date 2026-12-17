@@ -28,7 +28,10 @@ export function cleanBiomarkers(value: unknown): Biomarker[] {
         indicator,
         value: raw.value,
         unit: shortText(raw.unit),
-        reference: cleanLabReference(shortText(raw.reference)),
+        reference:
+          typeof raw.reference === 'string'
+            ? cleanLabReference(raw.reference)?.slice(0, 120)
+            : undefined,
         ...(sourceIndicator
           ? {
               source: {

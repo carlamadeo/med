@@ -317,7 +317,7 @@ function pairKey(indicator: string, unit: string): string {
 
 export async function normalizeLaboratoryBiomarkers(
   deps: LabNormalizeDeps,
-  options: { dryRun: boolean }
+  options: { dryRun: boolean; dirtyStudyIds?: ReadonlySet<string> }
 ): Promise<LabNormalizeSummary> {
   const log = deps.log ?? console.log;
   const studies = await deps.listStudies();
@@ -356,7 +356,7 @@ export async function normalizeLaboratoryBiomarkers(
   let failed = 0;
   for (const study of studies.sort((a, b) => b.date.localeCompare(a.date))) {
     if (!study.driveFileId || !study.revision || !study.biomarkers?.length) continue;
-    let changed = false;
+    let changed = options.dirtyStudyIds?.has(study.id) ?? false;
     const next: Biomarker[] = [];
     const seenInStudy = new Set<string>();
     for (const rawRow of study.biomarkers) {
@@ -467,6 +467,7 @@ async function main() {
     session ??= createDriveSession(directory);
     return (await session).drive();
   };
+  const dirtyStudyIds = new Set<string>();
   const listStudies = async (): Promise<Study[]> => {
     const client = await drive();
     const token = await client.getAccessToken();
@@ -474,7 +475,27 @@ async function main() {
     const list: Study[] = [];
     for (const file of files) {
       try {
-        list.push(client.parseRecord(file));
+        const parsed = client.parseRecord(file);
+        if (file.description) {
+          try {
+            const raw = JSON.parse(file.description) as {
+              biomarkers?: Array<{ reference?: unknown }>;
+            };
+            if (
+              Array.isArray(raw?.biomarkers) &&
+              raw.biomarkers.some(
+                row =>
+                  typeof row?.reference === 'string' &&
+                  cleanLabReference(row.reference) !== row.reference
+              )
+            ) {
+              dirtyStudyIds.add(parsed.id);
+            }
+          } catch {
+            // parseRecord already validated description; ignore secondary raw inspection errors.
+          }
+        }
+        list.push(parsed);
       } catch {
         // Ignore malformed records so one broken entry does not block the batch.
       }
@@ -523,7 +544,7 @@ async function main() {
           proposeLabNormalizationWithGemini(entries, { apiKey, model }),
         saveStudy,
       },
-      { dryRun: options.dryRun }
+      { dryRun: options.dryRun, dirtyStudyIds }
     );
     console.log('');
     console.log(
