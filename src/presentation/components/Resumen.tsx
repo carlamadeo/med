@@ -123,7 +123,6 @@ export function Resumen({
   const [preparing, setPreparing] = useState(false);
   const [labKey, setLabKey] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [showStats, setShowStats] = useState(false);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const studies = visibleStudies.value;
@@ -146,11 +145,6 @@ export function Resumen({
   const alerts = independent.sort(
     (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)
   );
-  const recent = sortStudies(studies, 'date-desc').slice(0, 4);
-  const updated = studies
-    .filter(item => item.driveModifiedTime)
-    .sort((a, b) => b.driveModifiedTime.localeCompare(a.driveModifiedTime))
-    .slice(0, 4);
   const favorites = studies.filter(item => isFavorite('study', item.id));
   const labFavorites = biomarkerSeries(studies).filter(item => isFavorite('lab', item.key));
   const detail = studies.find(item => item.id === detailId);
@@ -369,7 +363,7 @@ export function Resumen({
             {
               label: 'Días enfermo (año)',
               value: aggregate.totalDaysIll,
-              note: `${aggregate.totalEpisodes} {aggregate.totalEpisodes === 1 ? 'episodio' : 'episodios'} este año`,
+              note: `${aggregate.totalEpisodes} ${aggregate.totalEpisodes === 1 ? 'episodio' : 'episodios'} este año`,
               target: 'episodios',
             },
             {
@@ -404,15 +398,6 @@ export function Resumen({
         </div>
       )}
       <div className="summary-home-grid">
-        <section className="card summary-panel" aria-labelledby="recent-studies-title">
-          <div className="side-head">
-            <h2 id="recent-studies-title">Estudios recientes</h2>
-            <button className="button ghost" type="button" onClick={() => navigate('cronologia')}>
-              Ver todos
-            </button>
-          </div>
-          {studyList(recent)}
-        </section>
         <section className="card summary-panel" aria-labelledby="next-appointment-title">
           <div className="side-head">
             <h2 id="next-appointment-title">Próximo turno</h2>
@@ -482,12 +467,6 @@ export function Resumen({
             <p className="side-empty">No hay órdenes ni avisos pendientes.</p>
           )}
         </section>
-        {updated.length > 0 && (
-          <section className="card summary-panel" aria-labelledby="updated-studies-title">
-            <h2 id="updated-studies-title">Agregados o actualizados recientemente</h2>
-            {studyList(updated)}
-          </section>
-        )}
         {(favorites.length > 0 || labFavorites.length > 0) && (
           <section className="card summary-panel" aria-labelledby="favorite-summary-title">
             <h2 id="favorite-summary-title">Tus favoritos</h2>
@@ -523,44 +502,34 @@ export function Resumen({
         )}
       </div>
       <section className="card summary-panel chart-card" aria-label="Actividad de salud">
-        <button
-          className="button secondary"
-          type="button"
-          aria-expanded={showStats}
-          onClick={() => setShowStats(!showStats)}
-        >
-          {showStats ? 'Ocultar estadísticas' : 'Ver estadísticas'}
-        </button>
-        {showStats && (
-          <div className="summary-statistics">
-            <div className="chart-head">
-              <div>
-                <h2>Actividad de salud</h2>
-                <p className="card-desc">Estudios, turnos, episodios y operaciones por mes</p>
-                <span className="chart-total">{total}</span>
-              </div>
-              <div className="resumen-period-tabs" role="group" aria-label="Período de actividad">
-                {ACTIVITY_PERIODS.map(item => (
-                  <button
-                    key={item.value}
-                    className="button ghost button-sm"
-                    type="button"
-                    aria-pressed={period === item.value}
-                    onClick={() => setPeriod(item.value)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+        <div className="summary-statistics">
+          <div className="chart-head">
+            <div>
+              <h2>Actividad de salud</h2>
+              <p className="card-desc">Estudios, turnos, episodios y operaciones por mes</p>
+              <span className="chart-total">{total}</span>
             </div>
-            <div className="chart-wrap">
-              <SummaryChart data={activity} />
+            <div className="resumen-period-tabs" role="group" aria-label="Período de actividad">
+              {ACTIVITY_PERIODS.map(item => (
+                <button
+                  key={item.value}
+                  className="button ghost button-sm"
+                  type="button"
+                  aria-pressed={period === item.value}
+                  onClick={() => setPeriod(item.value)}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
-            {total === 0 && (
-              <p className="chart-empty">Todavía no hay actividad de salud en este período.</p>
-            )}
           </div>
-        )}
+          <div className="chart-wrap">
+            <SummaryChart data={activity} />
+          </div>
+          {total === 0 && (
+            <p className="chart-empty">Todavía no hay actividad de salud en este período.</p>
+          )}
+        </div>
       </section>
       {lab && (
         <LabSeriesDetail

@@ -405,7 +405,8 @@ it('opens doctor studies from the title and moves rename/unify inside the edit d
     const card = [...document.querySelectorAll('#doctors-list .portal-card')].find((li) =>
         li.textContent?.includes('Dra. Ana Pérez'),
     )!;
-    const cardActionLabels = [...card.querySelectorAll('.portal-card-actions button')].map((b) =>
+    await act(() => card.querySelector<HTMLButtonElement>('.directory-actions-trigger')!.click());
+    const cardActionLabels = [...card.querySelectorAll('.directory-actions-panel button')].map((b) =>
         b.getAttribute('aria-label'),
     );
     expect(cardActionLabels).toEqual(['Editar Dra. Ana Pérez', 'Eliminar ficha de Dra. Ana Pérez']);
@@ -422,6 +423,7 @@ it('opens doctor studies from the title and moves rename/unify inside the edit d
     const cardAgain = [...document.querySelectorAll('#doctors-list .portal-card')].find((li) =>
         li.textContent?.includes('Dra. Ana Pérez'),
     )!;
+    await act(() => $<HTMLButtonElement>('.directory-actions-trigger', cardAgain).click());
     await act(() => $<HTMLButtonElement>('button[aria-label="Editar Dra. Ana Pérez"]', cardAgain).click());
     expect($<HTMLDialogElement>('#doctor-dialog').open).toBe(true);
 

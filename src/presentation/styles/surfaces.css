@@ -959,51 +959,54 @@ input[type='checkbox'], input[type='radio'] {
 .directory-actions-menu {
   position: relative;
   flex: none;
+  z-index: 2;
 }
 
-.directory-actions-menu summary {
+.directory-actions-trigger {
   display: grid;
   place-items: center;
   width: 2.25rem;
   height: 2.25rem;
+  padding: 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-secondary);
   cursor: pointer;
-  list-style: none;
   font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.directory-actions-menu summary::-webkit-details-marker {
-  display: none;
+  line-height: 1;
 }
 
 .directory-actions-panel {
-  position: absolute;
-  inset-inline-end: 0;
+  position: fixed;
+  inset: auto;
   z-index: var(--z-dropdown);
   display: grid;
   gap: var(--space-1);
-  min-width: 9rem;
-  padding: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  color: var(--color-text);
   box-shadow: var(--shadow-md);
 }
 
-.directory-actions-panel .button {
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 2.25rem;
-  padding-inline: var(--space-2);
+.directory-actions-panel:not([data-open='true']) {
+  display: none;
 }
 
-.directory-actions-panel .button::after {
-  content: attr(title);
-  font-size: var(--text-sm);
+.directory-actions-panel .button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: var(--space-2);
+  text-align: start;
+  white-space: nowrap;
 }
 
 .directory-actions-panel .icon {
@@ -1012,24 +1015,14 @@ input[type='checkbox'], input[type='radio'] {
 }
 
 @media (max-width: 720px), (pointer: coarse) {
-  .directory-actions-menu summary, .directory-actions-panel .button {
-    min-height: var(--control-touch-size);
-  }
-
-   .directory-actions-panel .button.icon-button {
+  .directory-actions-trigger {
+    width: var(--control-touch-size);
     height: var(--control-touch-size);
   }
 
-  .directory-actions-menu summary {
-    width: var(--control-touch-size);
+  .directory-actions-panel .button {
+    min-height: var(--control-touch-size);
   }
-}
-
-.directory-actions-panel .button.icon-button {
-  width: 100%;
-  display: flex;
-  height: 2.25rem;
-  padding-block: 0;
 }
 
 #operations-list .operation-card {

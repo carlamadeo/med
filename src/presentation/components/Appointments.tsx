@@ -44,36 +44,23 @@ import '../styles/appointments-view.css';
 import { AppointmentAttachmentReminder } from './AttachmentReminder';
 
 function AppointmentLinkedStudies({ ids }: { ids: readonly string[] }) {
-  const [expanded, setExpanded] = useState(false);
   return (
-    <div>
-      <button
-        type="button"
-        className="button quiet button-sm"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-      >
-        Estudios vinculados ({ids.length})
-      </button>
-      {expanded && (
-        <div className="appointment-linked-studies">
-          {ids.map(id => {
-            const study = visibleStudies.value.find(record => record.id === id);
-            return study ? (
-              <button
-                type="button"
-                key={id}
-                className="button quiet button-sm"
-                onClick={() => showStudyInLibrary(study)}
-              >
-                Ver estudio · {study.title}
-              </button>
-            ) : (
-              <span key={id}>Estudio no disponible</span>
-            );
-          })}
-        </div>
-      )}
+    <div className="appointment-linked-studies">
+      {ids.map(id => {
+        const study = visibleStudies.value.find(record => record.id === id);
+        return study ? (
+          <button
+            type="button"
+            key={id}
+            className="button quiet button-sm"
+            onClick={() => showStudyInLibrary(study)}
+          >
+            Ver estudio · {study.title}
+          </button>
+        ) : (
+          <span key={id}>Estudio no disponible</span>
+        );
+      })}
     </div>
   );
 }
@@ -107,6 +94,7 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
   const [query, setQuery] = useState('');
   const [pendingDelete, setPendingDelete] = useState<Appointment | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
+  const [expandedStudies, setExpandedStudies] = useState<Set<string>>(() => new Set());
   const registeringId = useRef<string | null>(null);
   const [expenseYear, setExpenseYear] = useState(() => String(new Date().getFullYear()));
   const selectedAppointment = detail && visibleAppointments.value.find(item => item.id === detail);
@@ -360,9 +348,28 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
               Editar consulta
             </button>
           )}
+          {Boolean(item.studyIds?.length) && (
+            <button
+              type="button"
+              className="button quiet button-sm"
+              aria-expanded={expandedStudies.has(item.id)}
+              onClick={() =>
+                setExpandedStudies(previous => {
+                  const next = new Set(previous);
+                  if (next.has(item.id)) next.delete(item.id);
+                  else next.add(item.id);
+                  return next;
+                })
+              }
+            >
+              Estudios vinculados ({item.studyIds?.length})
+            </button>
+          )}
           <PrepareAppointment appointment={item} studyIds={item.studyIds} />
         </div>
-        {Boolean(item.studyIds?.length) && <AppointmentLinkedStudies ids={item.studyIds ?? []} />}
+        {expandedStudies.has(item.id) && Boolean(item.studyIds?.length) && (
+          <AppointmentLinkedStudies ids={item.studyIds ?? []} />
+        )}
       </li>
     );
   }
@@ -450,7 +457,7 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
           </button>
         </div>
       )}
-      <Reminders onRetryDirectories={onRetryDirectories} compact={tab !== 'upcoming'} />
+      {tab !== 'history' && <Reminders onRetryDirectories={onRetryDirectories} compact={tab !== 'upcoming'} />}
 
       {message && !selectedAppointment && (
         <p className="appointment-message" role="status">

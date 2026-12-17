@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { biomarkerSeries } from '@domain/health-tracking';
+import { canonicalLabUnit } from '@domain/lab-normalization';
 import { formatStudyDate, hasStudyAttachment } from '@domain/library';
 import type { Study } from '@domain/models';
 import { matchesWordPrefix, normalize } from '@domain/utils';
@@ -17,27 +18,18 @@ interface LaboratoryViewProps {
   onPrintStudy?: (study: Study) => void;
 }
 
-function referenceRange(
-  point: ReturnType<typeof biomarkerSeries>[number]['points'][number],
-  unit: string
-) {
-  const b = point.referenceBounds;
-  if (!b) return 'Sin referencia';
-  const lower = b.lower === undefined ? '' : labNumber(b.lower);
-  const upper = b.upper === undefined ? '' : labNumber(b.upper);
-  const range =
-    lower && upper
-      ? `${lower} – ${upper}`
-      : lower
-        ? `${b.lowerInclusive ? '≥' : '>'} ${lower}`
-        : `${b.upperInclusive ? '≤' : '<'} ${upper}`;
-  return `${range} ${unit}`.trim();
+function originalReference(reference: string, unit: string) {
+  const comparable = (text: string) => text.toLowerCase().replace(/μ/g, 'µ').replace(/\s+/g, '');
+  return unit && !comparable(reference).endsWith(comparable(unit))
+    ? `${reference} ${unit}`
+    : reference;
 }
 
 export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: LaboratoryViewProps) {
   const [query, setQuery] = useState('');
   const [batchOpen, setBatchOpen] = useState(false);
   const [tab, setTab] = useState<'all' | 'favorites'>('all');
+  const [category, setCategory] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -65,6 +57,7 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
   const categories = [...new Set(filtered.map(s => labCategory(s.indicator)))].sort((a, b) =>
     a === 'Otros indicadores' ? 1 : b === 'Otros indicadores' ? -1 : a.localeCompare(b, 'es-AR')
   );
+  const activeCategory = category && categories.includes(category) ? category : null;
   const current = series.find(s => s.key === selected);
   const detailStudy = records.find(s => s.id === detailId);
   function restoreTrigger() {
@@ -131,59 +124,100 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
             type="search"
             value={query}
             placeholder="Ej. Glucemia, TSH"
-            onInput={e => setQuery(e.currentTarget.value)}
+            onInput={e => {
+              setQuery(e.currentTarget.value);
+              setCategory(null);
+            }}
           />
         </label>
-        {categories.map(name => (
-          <details className="lab-category" key={name} open>
-            <summary>{name}</summary>
-            <div className="lab-table">
-              {filtered
-                .filter(s => labCategory(s.indicator) === name)
-                .map(s => {
-                  const latest = s.points.at(-1)!;
-                  const reference = latest.status === 'validated' ? latest : undefined;
-                  return (
-                    <div className="lab-table-row" key={s.key}>
-                      <button
-                        className="lab-row-open"
-                        aria-haspopup="dialog"
-                        aria-label={`Evolución de ${s.indicator} · ${s.unit}`}
-                        onClick={e => {
-                          trigger.current = e.currentTarget;
-                          setSelected(s.key);
-                        }}
-                      >
-                        <strong>{s.indicator}</strong>
-                        <span>
-                          {Number.isFinite(latest.value)
-                            ? labNumber(latest.value)
-                            : labNumber(latest.original.value)}{' '}
-                          {Number.isFinite(latest.value) ? s.unit : latest.original.unit}
-                          <small>{formatStudyDate(latest.date)}</small>
-                          {latest.scaleSuspect && <small>Escala inusual. Cotejá el informe.</small>}
-                        </span>
-                        <span>
-                          <small>Referencia</small>
-                          {reference
-                            ? referenceRange(reference, s.unit)
-                            : 'Sin referencia validada'}
-                        </span>
-                      </button>
-                      <button
-                        className="lab-favorite"
-                        aria-label={`Favorito: ${s.indicator}`}
-                        aria-pressed={isFavorite('lab', s.key)}
-                        onClick={() => toggleFavorite('lab', s.key)}
-                      >
-                        {isFavorite('lab', s.key) ? '★' : '☆'}
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-          </details>
-        ))}
+        {categories.length > 0 && (
+          <div className="lab-category-filters" aria-label="Filtrar por categoría">
+            <button
+              className="lab-chip"
+              aria-pressed={!activeCategory}
+              onClick={() => setCategory(null)}
+            >
+              Todas las categorías · {filtered.length}
+            </button>
+            {categories.map(name => (
+              <button
+                className="lab-chip"
+                key={name}
+                aria-pressed={activeCategory === name}
+                onClick={() => setCategory(name)}
+              >
+                {name} · {filtered.filter(s => labCategory(s.indicator) === name).length}
+              </button>
+            ))}
+          </div>
+        )}
+        {categories
+          .filter(name => !activeCategory || name === activeCategory)
+          .map(name => (
+            <details className="lab-category" key={`${name}-${Boolean(query.trim())}`} open>
+              <summary>
+                {name}{' '}
+                <small>
+                  {filtered.filter(s => labCategory(s.indicator) === name).length}{' '}
+                  {filtered.filter(s => labCategory(s.indicator) === name).length === 1
+                    ? 'indicador'
+                    : 'indicadores'}
+                </small>
+              </summary>
+              <div className="lab-table">
+                {filtered
+                  .filter(s => labCategory(s.indicator) === name)
+                  .map(s => {
+                    const latest = s.points.at(-1)!;
+                    return (
+                      <div className="lab-table-row" key={s.key}>
+                        <button
+                          className="lab-row-open"
+                          aria-haspopup="dialog"
+                          aria-label={`Evolución de ${s.indicator} · ${s.unit}`}
+                          onClick={e => {
+                            trigger.current = e.currentTarget;
+                            setSelected(s.key);
+                          }}
+                        >
+                          <strong>{s.indicator}</strong>
+                          <span>
+                            {Number.isFinite(latest.value)
+                              ? labNumber(latest.value)
+                              : labNumber(latest.original.value)}{' '}
+                            {Number.isFinite(latest.value) ? s.unit : latest.original.unit}
+                            <small>{formatStudyDate(latest.date)}</small>
+                            {latest.scaleSuspect && (
+                              <small>Escala inusual. Cotejá el informe.</small>
+                            )}
+                          </span>
+                          <span>
+                            <small>Referencia del informe</small>
+                            {latest.original.reference
+                              ? originalReference(latest.original.reference, latest.original.unit)
+                              : 'Sin referencia'}
+                            {latest.original.reference &&
+                              Number.isFinite(latest.value) &&
+                              canonicalLabUnit(latest.original.unit) !==
+                                canonicalLabUnit(s.unit) && (
+                                <small>Unidad original del informe</small>
+                              )}
+                          </span>
+                        </button>
+                        <button
+                          className="lab-favorite"
+                          aria-label={`Favorito: ${s.indicator}`}
+                          aria-pressed={isFavorite('lab', s.key)}
+                          onClick={() => toggleFavorite('lab', s.key)}
+                        >
+                          {isFavorite('lab', s.key) ? '★' : '☆'}
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            </details>
+          ))}
         {!filtered.length && (
           <p>
             {query

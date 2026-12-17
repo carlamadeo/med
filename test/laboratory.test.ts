@@ -185,7 +185,7 @@ describe('laboratory and biomarkers flow', () => {
             indicator: 'Glucemia',
             value: 100,
             unit: 'mg/dL',
-            reference: '70-100',
+            reference: '70-100 mg/dL',
             source: { indicator: 'Glucemia', unit: 'mg/dL', pendingReview: true },
           },
         ],
@@ -197,7 +197,64 @@ describe('laboratory and biomarkers flow', () => {
     const lab = $('.laboratory');
     expect(lab.textContent).toContain('Cotejalos con el informe original');
     expect(lab.textContent).not.toContain('Revisión (');
-    expect(lab.querySelector('.lab-table-row')?.textContent).toContain('100');
+    const row = lab.querySelector('.lab-table-row')!;
+    expect(row.textContent).toContain('100');
+    expect(row.textContent).toContain('70-100 mg/dL');
+    expect(row.textContent).not.toContain('Provisional');
+    expect(row.textContent).not.toContain('mg/dL mg/dL');
+  });
+
+  it('filtra categorías y favoritos con recuentos', async () => {
+    await mountPage();
+    const token = await driveAuth.getAccessToken();
+    await driveStudyRepo.save(
+      {
+        title: 'Panel sintético',
+        date: '2026-04-12',
+        types: ['Análisis'],
+        doctor: 'Dra. Gómez',
+        specialty: 'Clínica',
+        portal: 'Lab',
+        viewer: '',
+        reportName: '',
+        operationId: '',
+        biomarkers: [
+          { indicator: 'Glucemia', value: 90, unit: 'mg/dL', reference: '70-100' },
+          { indicator: 'TSH', value: 2, unit: 'µUI/mL' },
+        ],
+      },
+      token
+    );
+    await reloadLibrary();
+    await act(async () => $('#nav-laboratorio').click());
+    const lab = $('.laboratory');
+    const button = (label: string) =>
+      [...lab.querySelectorAll<HTMLButtonElement>('button')].find(b =>
+        b.textContent?.includes(label)
+      )!;
+    const group = lab.querySelector<HTMLDetailsElement>('.lab-category')!;
+    await act(async () => group.querySelector<HTMLElement>('summary')!.click());
+    expect(group.open).toBe(false);
+    const search = lab.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      search.value = 'Glucemia';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(lab.querySelector<HTMLDetailsElement>('.lab-category')?.open).toBe(true);
+    await act(async () => {
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(lab.textContent).toContain('1 indicador');
+    await act(async () => button('Tiroides · 1').click());
+    expect(lab.querySelectorAll('.lab-table-row')).toHaveLength(1);
+    expect(lab.querySelector('.lab-table-row')?.textContent).toContain('Sin referencia');
+    await act(async () => lab.querySelector<HTMLButtonElement>('.lab-favorite')!.click());
+    await act(async () => button('Favoritos').click());
+    expect(lab.querySelectorAll('.lab-table-row')).toHaveLength(1);
+    await act(async () => button('Todas las categorías').click());
+    await act(async () => button('Todos').click());
+    expect(lab.querySelectorAll('.lab-table-row')).toHaveLength(2);
   });
 
   it('imports biomarkers from Gemini JSON in EditorDialog and saves them', async () => {

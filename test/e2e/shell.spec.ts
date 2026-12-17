@@ -112,7 +112,6 @@ test('abre en Resumen y navega por las secciones', async ({page}) => {
     await page.goto('/');
     await expect(page.locator('#resumen')).toBeVisible();
     await expect(page.locator('.kpi-card')).toHaveCount(4);
-    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     await expect(page.getByRole('heading', {name: 'Actividad de salud'})).toBeVisible();
 
     await navigateTo(page, 'portales');
@@ -190,12 +189,12 @@ test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesib
         await navigateTo(page, scenario.view);
         const card = page.locator(scenario.selector).filter({has: page.getByRole('heading', {name: scenario.name})});
 
-        const menu = card.locator('.directory-actions-menu summary');
+        const menu = card.locator('.directory-actions-trigger');
         await menu.click();
         const editButton = card.getByRole('button', {name: /^Editar/});
         if (scenario.view !== 'operaciones') {
             const narrow = await page.evaluate(() => innerWidth <= 720);
-            await expect(editButton).toHaveCSS('height', hasTouch || narrow ? '44px' : '36px');
+            await expect(editButton).toHaveCSS('min-height', hasTouch || narrow ? '44px' : '36px');
             const footer = card.locator('.portal-card-actions');
             await expect(footer).toBeVisible();
         }
@@ -284,20 +283,38 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
         expect(second.width).toBeCloseTo(first.width);
         expect(second.height).not.toBeCloseTo(first.height);
         if (view === 'operaciones') {
-            await cards.first().locator('.directory-actions-menu summary').click();
-            const compactActions = cards.first().locator('button, summary');
+            await cards.first().locator('.directory-actions-trigger').click();
+            const compactActions = cards.first().locator('button:visible');
             await expect(compactActions).toHaveCount(5);
             for (const action of await compactActions.all()) {
                 expect((await action.boundingBox())!.height).toBeLessThan(44);
             }
         }
         if (view === 'operaciones') {
-            if (!(await cards.first().locator('details').evaluate((el: HTMLDetailsElement) => el.open)))
-                await cards.first().locator('.directory-actions-menu summary').click();
-            await cards.last().locator('.directory-actions-menu summary').click();
+            const firstTrigger = cards.first().locator('.directory-actions-trigger');
+            const lastTrigger = cards.last().locator('.directory-actions-trigger');
+            await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+            await page.keyboard.press('Escape');
+            await expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+            await expect(firstTrigger).toBeFocused();
+            await firstTrigger.click();
+            await lastTrigger.click();
+            await expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+            await expect(lastTrigger).toHaveAttribute('aria-expanded', 'true');
+            const panel = cards.last().locator('.directory-actions-panel');
+            const edit = panel.getByRole('button', {name: 'Editar'});
+            const box = (await edit.boundingBox())!;
+            expect(await page.evaluate(({x, y, width, height}) =>
+                !!document.elementFromPoint(x + width / 2, y + height / 2)?.closest('.directory-actions-panel'), box
+            )).toBe(true);
+            await page.locator('#operations-title').click();
+            await expect(lastTrigger).toHaveAttribute('aria-expanded', 'false');
+            await lastTrigger.click();
+            await page.keyboard.press('Escape');
+            await expect(lastTrigger).toHaveAttribute('aria-expanded', 'false');
         }
         const actions = view === 'operaciones'
-            ? cards.locator('.directory-actions-menu summary')
+            ? cards.locator('.directory-actions-trigger')
             : cards.getByRole('button', {name: /^Ver turno de /});
         await expect(actions).toHaveCount(2);
         for (const [index, card] of [first, second].entries()) {
@@ -387,12 +404,12 @@ test('abre el menú móvil y navega a Resumen', async ({page}) => {
     await expect(page.locator('.kpi-card')).toHaveCount(4);
 });
 
-test('permite usar acciones rápidas, estudios recientes y búsqueda global desde Resumen', async ({page}) => {
+test('permite usar acciones rápidas y búsqueda global desde Resumen', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto('/');
-    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     await expect(page.getByRole('heading', {name: 'Actividad de salud'})).toBeVisible();
-    await expect(page.getByRole('heading', {name: 'Estudios recientes'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Estudios recientes'})).toHaveCount(0);
+    await expect(page.getByRole('heading', {name: 'Agregados o actualizados recientemente'})).toHaveCount(0);
     await expect(page.getByText('No hay turnos próximos.')).toBeVisible();
     await expect(page.getByRole('button', {name: 'Buscar en el archivo'})).toBeVisible();
 
@@ -420,23 +437,17 @@ test('permite usar acciones rápidas, estudios recientes y búsqueda global desd
     await expect(page.locator('.library-table .study-title')).toHaveCount(3);
 });
 
-test('prioriza el próximo turno y los estudios recientes en el resumen móvil', async ({page}) => {
+test('prioriza el próximo turno y mantiene actividad visible en el resumen móvil', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto('/');
     const appointment = page.getByRole('region', {name: 'Próximo turno'});
-    const recent = page.getByRole('region', {name: 'Estudios recientes'});
     const counters = page.locator('.kpi-grid');
-    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     const chart = page.getByRole('region', {name: 'Actividad de salud'});
     const top = async (locator: typeof appointment) => (await locator.boundingBox())!.y;
     await expect(appointment).toBeVisible();
-    await expect(recent).toBeVisible();
-    expect(await top(recent)).toBeLessThan(await top(appointment));
-    expect(await top(recent)).toBeLessThan(await top(counters));
+    await expect(chart).toBeVisible();
+    expect(await top(appointment)).toBeLessThan(await top(counters));
     expect(await top(counters)).toBeLessThan(await top(chart));
-    await recent.getByRole('button', {name: /Mamografía bilateral/}).click();
-    await expect(page.getByRole('dialog', {name: 'Mamografía bilateral'})).toBeVisible();
-    await page.keyboard.press('Escape');
     await page.setViewportSize({width: 1440, height: 900});
     expect(await top(counters)).toBeLessThan(await top(appointment));
 });
@@ -487,11 +498,10 @@ test('unifica los controles comparables en móvil', async ({page}) => {
     await appointment.getByRole('button', {name: 'Cancelar', exact: true}).click();
 
     await navigateTo(page, 'operaciones');
-    await page.locator('.operation-actions').first().locator('.directory-actions-menu summary').click();
+    await page.locator('.operation-actions').first().locator('.directory-actions-trigger').click();
     const edit = page.locator('.operation-actions').first().getByRole('button', {name: 'Editar'});
-    await expect(edit).toHaveCSS('height', '44px');
     await expect(edit).toHaveCSS('min-height', '44px');
-    await expect(page.locator('.operation-actions').first().locator('summary')).toHaveCSS('width', '44px');
+    await expect(page.locator('.operation-actions').first().locator('.directory-actions-trigger')).toHaveCSS('width', '44px');
 
     await navigateTo(page, 'portales');
     await page.getByRole('button', {name: 'Agregar portal'}).click();
@@ -1108,7 +1118,6 @@ test('marca y desmarca una copia física desde el detalle y elimina el estudio',
 test('muestra el inicio de Biblioteca al navegar desde Resumen desplazado', async ({page}) => {
     await page.setViewportSize({width: 390, height: 600});
     await page.goto('/');
-    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     await expect(page.getByRole('heading', {name: 'Actividad de salud'})).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 350));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(250);
@@ -1713,7 +1722,8 @@ test('permite conservar y descartar el borrador con teclado', async ({page, brow
 test('permite buscar y abrir estudios con teclado en móvil', async ({page, browserName}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto('/');
-    const recent = page.getByRole('region', {name: 'Estudios recientes'}).getByRole('button', {name: /Mamografía bilateral/});
+    await navigateTo(page, 'cronologia');
+    const recent = page.getByRole('button', {name: 'Ver detalle de Mamografía bilateral', exact: true});
     await recent.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog', {name: 'Mamografía bilateral'})).toBeVisible();
@@ -2449,7 +2459,7 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
                 await page.keyboard.press('Escape');
             }
             if (count === 7 && view === 'operaciones') {
-                await cards.first().locator('.directory-actions-menu summary').click();
+                await cards.first().locator('.directory-actions-trigger').click();
                 await cards.first().getByRole('button', {name: 'Editar'}).click();
                 await expect(page.getByRole('dialog', {name: 'Editar operación'})).toBeVisible();
                 await page.keyboard.press('Escape');
@@ -2480,8 +2490,7 @@ for (const populated of [true, false]) {
         });
         await page.setViewportSize({width: 390, height: 844});
         await page.goto('/');
-        await page.getByRole('button', {name: 'Ver estadísticas'}).click();
-        const activity = page.getByRole('heading', {name: 'Actividad de salud'});
+            const activity = page.getByRole('heading', {name: 'Actividad de salud'});
         const kpis = page.locator('.kpi-card');
         await expect(kpis).toHaveCount(populated ? 4 : 0);
         if (populated) {
@@ -2511,7 +2520,7 @@ for (const populated of [true, false]) {
 
         await page.setViewportSize({width: 1440, height: 900});
         const chart = (await page.locator('.chart-card').boundingBox())!;
-        const recent = (await page.getByRole('heading', {name: 'Estudios recientes'}).boundingBox())!;
+        const recent = (await page.getByRole('heading', {name: 'Próximo turno'}).boundingBox())!;
         expect(chart.y).toBeGreaterThan(recent.y);
         if (populated) expect(chart.y).toBeGreaterThan((await kpis.last().boundingBox())!.y);
     });

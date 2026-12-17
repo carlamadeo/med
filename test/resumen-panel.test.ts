@@ -3,7 +3,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, expect, it } from 'vitest';
 import type { Study } from '@domain/models';
 import { Resumen } from '../src/presentation/components/Resumen';
-import { studies } from '../src/presentation/state/store';
+import { episodes, studies } from '../src/presentation/state/store';
 
 const base: Study = {
   id: 'a',
@@ -26,6 +26,7 @@ afterEach(() => {
     root.remove();
   }
   studies.value = [];
+  episodes.value = [];
 });
 
 it('permite buscar, filtrar y seleccionar estudios al preparar una consulta', () => {
@@ -55,7 +56,10 @@ it('permite buscar, filtrar y seleccionar estudios al preparar una consulta', ()
   expect(root.querySelector('#prepare-summary [role=status]')?.textContent).toBe(
     '1 estudio seleccionado'
   );
-  expect(root.querySelector('.summary-statistics')).toBeNull();
+  expect(root.querySelector('.summary-statistics')).not.toBeNull();
+  expect(root.textContent).not.toContain('Ver estadísticas');
+  expect(root.textContent).not.toContain('Estudios recientes');
+  expect(root.textContent).not.toContain('Agregados o actualizados recientemente');
 });
 
 it('agrupa el aviso de una orden por consulta y adjunto y conserva los independientes', async () => {
@@ -102,4 +106,23 @@ it('agrupa el aviso de una orden por consulta y adjunto y conserva los independi
   const grouped = groupSummaryReminders(pendingMedicalOrders([appointment], []), [reminder, other]);
   expect([...grouped.linked.values()].flat()).toEqual([reminder]);
   expect(grouped.independent).toEqual([other]);
+});
+
+it('muestra el singular y plural de episodios del año', () => {
+  const episode = {
+    id: 'a',
+    illness: 'Gripe',
+    revision: '1',
+    medications: [],
+    observations: [{ date: `${new Date().getFullYear()}-01-02`, text: '', symptoms: [] }],
+  };
+  episodes.value = [episode];
+  root = document.createElement('div');
+  document.body.append(root);
+  act(() => render(h(Resumen, { typesReady: true }), root));
+  expect(root.querySelectorAll('.kpi-note')[1]?.textContent).toBe('1 episodio este año');
+  act(() => {
+    episodes.value = [episode, { ...episode, id: 'b' }];
+  });
+  expect(root.querySelectorAll('.kpi-note')[1]?.textContent).toBe('2 episodios este año');
 });

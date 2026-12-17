@@ -47,7 +47,8 @@ it('opens the selected portal studies and allows clearing the filter', async () 
     });
     const portalCard = $('.portal-card');
     expect(portalCard.textContent).not.toContain('Sin notas');
-    expect([...portalCard.querySelectorAll('.portal-card-actions button')].map(b => b.getAttribute('aria-label'))).toEqual([
+    await act(() => portalCard.querySelector<HTMLButtonElement>('.directory-actions-trigger')!.click());
+    expect([...portalCard.querySelectorAll('.directory-actions-panel button')].map(b => b.getAttribute('aria-label'))).toEqual([
         'Editar Portal Norte',
         'Eliminar Portal Norte',
     ]);
