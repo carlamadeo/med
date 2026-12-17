@@ -248,7 +248,19 @@ export function AppointmentDetailDialog({
                           : undefined;
                       return (
                         <li key={file.id} className="appointment-attachment-row">
-                          <span className="appointment-attachment-name">{file.name}</span>
+                          <div className="appointment-attachment-info">
+                            <span className="appointment-attachment-name">
+                              {file.name}
+                              {category === 'prescription' && file.purchased && (
+                                <span className="status-pill" data-tone="success">
+                                  Comprada
+                                </span>
+                              )}
+                            </span>
+                            {file.summary && (
+                              <span className="appointment-attachment-summary">{file.summary}</span>
+                            )}
+                          </div>
                           <div className="appointment-attachment-controls">
                             <AppointmentAttachmentDownload
                               appointment={appointment}

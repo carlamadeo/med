@@ -4,6 +4,7 @@ import type {
   Appointment,
   AppointmentAttachment,
   AppointmentAttachmentCategory,
+  AppointmentAttachmentUpdate,
   AppointmentDraft,
   Study,
 } from './models';
@@ -106,6 +107,56 @@ export function appointmentAttachments(appointment?: Appointment | null): Appoin
   return prescription
     ? [{ ...prescription, id: LEGACY_APPOINTMENT_PRESCRIPTION_ID, category: 'prescription' }]
     : [];
+}
+
+const ATTACHMENT_SUMMARY_ARTIFACT =
+  /(?:_[A-Za-z0-9]{2,}(?:_[A-Za-z0-9-]+)*|(?:\s|\n)*(?:```[\s\S]*))$/;
+
+export function cleanAttachmentSummary(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  let cleaned = value
+    .replace(/\r\n?/g, '\n')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(ATTACHMENT_SUMMARY_ARTIFACT, '')
+    .replace(/^[-*•"“”'‘’`\s]+/, '')
+    .replace(/["“”'‘’`\s]+$/, '')
+    .trim();
+  if (!cleaned) return undefined;
+  if (cleaned.length > 180) {
+    cleaned = cleaned
+      .slice(0, 180)
+      .replace(/[,\s;:.-]+$/, '')
+      .trim();
+  }
+  return cleaned || undefined;
+}
+
+export function applyAttachmentUpdates(
+  attachments: readonly AppointmentAttachment[],
+  updates?: readonly AppointmentAttachmentUpdate[]
+): AppointmentAttachment[] {
+  if (!updates?.length) return [...attachments];
+  const byId = new Map<string, AppointmentAttachmentUpdate>();
+  for (const update of updates) {
+    if (update.id) byId.set(update.id, update);
+  }
+  if (!byId.size) return [...attachments];
+  return attachments.map(attachment => {
+    const update = byId.get(attachment.id);
+    if (!update) return attachment;
+    const next: AppointmentAttachment = { ...attachment };
+    if (update.purchased !== undefined && attachment.category === 'prescription') {
+      if (update.purchased) next.purchased = true;
+      else delete next.purchased;
+    }
+    if (update.summary !== undefined) {
+      const cleaned = cleanAttachmentSummary(update.summary);
+      if (cleaned) next.summary = cleaned;
+      else delete next.summary;
+    }
+    return next;
+  });
 }
 
 export function consultationStudyIdsForAppointment(

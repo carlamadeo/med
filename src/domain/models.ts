@@ -290,6 +290,7 @@ export interface AppointmentDraft {
   removePrescription?: boolean;
   newAttachments?: AppointmentAttachmentInput[];
   removeAttachmentIds?: string[];
+  attachmentUpdates?: AppointmentAttachmentUpdate[];
   id?: string;
   createId?: string;
   revision?: string;
@@ -298,6 +299,8 @@ export interface AppointmentDraft {
 export interface AppointmentPrescription {
   name: string;
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  purchased?: boolean;
+  summary?: string;
 }
 
 export type AppointmentAttachmentCategory = 'prescription' | 'order';
@@ -305,6 +308,12 @@ export type AppointmentAttachmentCategory = 'prescription' | 'order';
 export interface AppointmentAttachment extends AppointmentPrescription {
   id: string;
   category: AppointmentAttachmentCategory;
+}
+
+export interface AppointmentAttachmentUpdate {
+  id: string;
+  purchased?: boolean;
+  summary?: string;
 }
 
 export interface AppointmentAttachmentInput {

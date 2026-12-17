@@ -9,15 +9,23 @@ import { prepareAppointmentAttachments } from '@data/appointment-attachments';
 import { Outbox } from '@data/outbox';
 import { validateDocument } from '@data/pdf-analysis';
 import {
+  applyAttachmentUpdates,
   appointmentAttachments,
   appointmentDetails,
   appointmentInstant,
+  cleanAttachmentSummary,
   LEGACY_APPOINTMENT_PRESCRIPTION_ID,
   validateAppointment,
 } from '@domain/appointments';
 import { cleanDoctorName, findDoctorByName, type DoctorDirectoryEntry } from '@domain/doctors';
 import { cleanSpecialty, doctorNames, normalizeDoctorName } from '@domain/library';
-import type { Appointment, AppointmentDraft, MedicalEvent, Operation } from '@domain/models';
+import type {
+  Appointment,
+  AppointmentAttachmentUpdate,
+  AppointmentDraft,
+  MedicalEvent,
+  Operation,
+} from '@domain/models';
 import type { AutocompleteOption } from '../components/AutocompleteTextField';
 import { appointments, doctors, isLocalDemo, visibleDoctors } from '../state/store';
 import type { ReminderDraft } from '@domain/reminders';
@@ -135,17 +143,33 @@ export async function saveAppointment(
   bookingReminder?: ReminderDraft,
   attachmentReminders: ReminderDraft[] = []
 ): Promise<AppointmentSaveResult> {
-  if (
+  const hasAttachmentUpdates = Boolean(draft.attachmentUpdates?.length);
+  const detailsUnchanged = Boolean(
     editing &&
-    !draft.prescriptionFile &&
-    !draft.removePrescription &&
-    !draft.newAttachments?.length &&
-    !draft.removeAttachmentIds?.length &&
     comparableAppointmentDetails({
       ...draft,
       calendarReminders:
         draft.calendarReminders === undefined ? editing.calendarReminders : draft.calendarReminders,
     }) === comparableAppointmentDetails(editing)
+  );
+  const attachmentMetadataOnly = Boolean(
+    editing &&
+    hasAttachmentUpdates &&
+    detailsUnchanged &&
+    !draft.prescriptionFile &&
+    !draft.removePrescription &&
+    !draft.newAttachments?.length &&
+    !draft.removeAttachmentIds?.length &&
+    !bookingReminder &&
+    !attachmentReminders.length
+  );
+  if (
+    detailsUnchanged &&
+    !hasAttachmentUpdates &&
+    !draft.prescriptionFile &&
+    !draft.removePrescription &&
+    !draft.newAttachments?.length &&
+    !draft.removeAttachmentIds?.length
   ) {
     return {};
   }
@@ -158,6 +182,7 @@ export async function saveAppointment(
   const doctorName = cleanDoctorName(draft.professional);
   const doctorKey = normalizeDoctorName(doctorName);
   const needsDoctor = () =>
+    !attachmentMetadataOnly &&
     Boolean(doctorKey) &&
     !visibleDoctors.value.some(doctor => normalizeDoctorName(doctor.name) === doctorKey);
   const doctorDraft = {
@@ -167,21 +192,56 @@ export async function saveAppointment(
   };
 
   if (isLocalDemo.value) {
-    const { prescriptionFile, removePrescription, newAttachments, removeAttachmentIds, ...fields } =
-      draft;
+    const {
+      prescriptionFile,
+      removePrescription,
+      newAttachments,
+      removeAttachmentIds,
+      attachmentUpdates,
+      ...fields
+    } = draft;
     const existing = appointments.value.find(item => item.id === draft.id);
-    const previous = appointmentAttachments(existing);
-    const removed = new Set(removeAttachmentIds);
-    if (removePrescription || prescriptionFile) removed.add(LEGACY_APPOINTMENT_PRESCRIPTION_ID);
-    const retained = previous.filter(item => !removed.has(item.id));
-    const inputs = [...(newAttachments ?? [])];
-    if (prescriptionFile)
-      inputs.push({ id: crypto.randomUUID(), category: 'prescription', file: prescriptionFile });
-    const added = await prepareAppointmentAttachments(inputs);
     const files = new Map(existing ? demoAttachments.get(existing) : undefined);
-    for (const id of removed) files.delete(id);
-    for (const [index, item] of added.entries()) {
-      files.set(item.id, new File([inputs[index]!.file], item.name, { type: item.mimeType }));
+    const shouldRebuildAttachments = Boolean(
+      existing?.attachments ||
+      newAttachments?.length ||
+      removeAttachmentIds?.length ||
+      (existing?.prescription && (prescriptionFile || removePrescription))
+    );
+    let savedAttachments = existing?.attachments;
+    let savedPrescription = existing?.prescription;
+    if (shouldRebuildAttachments) {
+      const previous = appointmentAttachments(existing);
+      const removed = new Set(removeAttachmentIds);
+      if (removePrescription || prescriptionFile) removed.add(LEGACY_APPOINTMENT_PRESCRIPTION_ID);
+      const retained = previous.filter(item => !removed.has(item.id));
+      const inputs = [...(newAttachments ?? [])];
+      if (prescriptionFile)
+        inputs.push({ id: crypto.randomUUID(), category: 'prescription', file: prescriptionFile });
+      const added = await prepareAppointmentAttachments(inputs);
+      for (const id of removed) files.delete(id);
+      for (const [index, item] of added.entries()) {
+        files.set(item.id, new File([inputs[index]!.file], item.name, { type: item.mimeType }));
+      }
+      const nextList = applyAttachmentUpdates([...retained, ...added], attachmentUpdates);
+      savedAttachments = nextList.length ? nextList : undefined;
+      savedPrescription = undefined;
+    } else if (existing?.prescription && attachmentUpdates?.length) {
+      const legacyUpdate = attachmentUpdates.find(
+        item => item.id === LEGACY_APPOINTMENT_PRESCRIPTION_ID
+      );
+      if (legacyUpdate) {
+        savedPrescription = { ...existing.prescription };
+        if (legacyUpdate.purchased !== undefined) {
+          if (legacyUpdate.purchased) savedPrescription.purchased = true;
+          else delete savedPrescription.purchased;
+        }
+        if (legacyUpdate.summary !== undefined) {
+          const cleaned = cleanAttachmentSummary(legacyUpdate.summary);
+          if (cleaned) savedPrescription.summary = cleaned;
+          else delete savedPrescription.summary;
+        }
+      }
     }
     if (!isLocalDemo.value || (existing && !appointments.value.includes(existing))) return {};
     const saved: Appointment = {
@@ -189,7 +249,8 @@ export async function saveAppointment(
       specialty: cleanSpecialty(draft.specialty),
       id: draft.id ?? `demo-appointment-${Date.now()}`,
       revision: '1',
-      attachments: [...retained, ...added],
+      ...(savedPrescription ? { prescription: savedPrescription } : {}),
+      ...(savedAttachments ? { attachments: savedAttachments } : {}),
     };
     if (files.size) demoAttachments.set(saved, files);
     appointments.value = [...appointments.value.filter(item => item.id !== saved.id), saved];
@@ -281,7 +342,7 @@ export async function saveAppointment(
         'El turno se guardó, pero no se pudo crear la ficha del médico. Agregala desde Médicos.';
     }
   }
-  if (driveAuth.hasCalendarAccess()) {
+  if (!attachmentMetadataOnly && driveAuth.hasCalendarAccess()) {
     try {
       await googleCalendarRepo.syncAppointment(saved, token, { preferUpdate: Boolean(editing) });
     } catch (error) {
@@ -302,6 +363,19 @@ export async function saveAppointment(
     appointment: saved,
     message: [doctorWarning, reminderWarning].filter(Boolean).join(' ') || undefined,
   };
+}
+
+export async function updateAppointmentAttachments(
+  appointment: Appointment,
+  updates: AppointmentAttachmentUpdate[]
+): Promise<AppointmentSaveResult> {
+  const {
+    prescription: _prescription,
+    attachments: _attachments,
+    syncStatus: _syncStatus,
+    ...draft
+  } = appointment;
+  return saveAppointment({ ...draft, attachmentUpdates: updates }, appointment);
 }
 
 export async function deleteAppointment(

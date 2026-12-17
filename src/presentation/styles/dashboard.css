@@ -3789,8 +3789,24 @@ label.linked-row {
   font-weight: var(--font-weight-normal);
 }
 
+.appointment-attachment-info {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
 .appointment-attachment-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.appointment-attachment-summary {
+  color: var(--color-text);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }

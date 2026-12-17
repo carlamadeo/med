@@ -5,8 +5,6 @@ import {
   appointmentStatus,
 } from '@domain/appointments';
 import { annualExpenses, reimbursementLabels } from '@domain/health-tracking';
-import { pendingMedicalOrders } from '@domain/medical-orders';
-import { formatStudyDate } from '@domain/library';
 import { matchesWordPrefix, normalize } from '@domain/utils';
 import type { Appointment } from '@domain/models';
 import {
@@ -17,7 +15,6 @@ import {
   setEditingAppointment,
   setEditingConsultation,
   visibleAppointments,
-  visibleStudies,
 } from '../state/store';
 import { preferences } from '../state/preferencesStore';
 import { deleteAppointment as removeAppointment } from '../utils/appointmentEditor';
@@ -39,8 +36,8 @@ import {
   type AppointmentTab,
 } from './appointmentViewState';
 import { AppointmentCalendar } from './AppointmentCalendar';
+import { OrdersAndPrescriptions } from './OrdersAndPrescriptions';
 import '../styles/appointments-view.css';
-import { AppointmentAttachmentReminder } from './AttachmentReminder';
 
 interface AppointmentsProps {
   onLoadOrderResult?: (order: OrderResultRequest) => void;
@@ -155,7 +152,11 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
       appointment.specialty,
       appointment.location,
       ...(consultationMode ? [] : [appointment.reason, appointment.notes]),
-      ...files.flatMap(item => [item.name, APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]]),
+      ...files.flatMap(item => [
+        item.name,
+        item.summary ?? '',
+        APPOINTMENT_ATTACHMENT_CATEGORIES[item.category],
+      ]),
       appointment.status === 'completed' ? 'consulta' : 'turno',
     ].some(value => matchesWordPrefix(normalize(value ?? ''), normalizedQuery));
   });
@@ -173,20 +174,6 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
       return st !== 'upcoming' && st !== 'overdue';
     })
     .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
-
-  const pendingOrders = pendingMedicalOrders(
-    visibleAppointments.value,
-    visibleStudies.value,
-    now
-  ).filter(order => {
-    if (!normalizedQuery) return true;
-    return [
-      order.attachment.name,
-      order.appointment.professional,
-      order.appointment.specialty,
-      order.appointment.date,
-    ].some(val => matchesWordPrefix(normalize(val ?? ''), normalizedQuery));
-  });
 
   const expenseYears = [
     ...new Set(
@@ -470,74 +457,8 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
       )}
 
       {tab === 'expenses' && !expenses && <p role="status">Todavía no hay gastos registrados.</p>}
-      {tab === 'orders' && pendingOrders.length > 0 && (
-        <section className="pending-orders" aria-labelledby="pending-orders-title">
-          <div className="appointments-group-head">
-            <h3 id="pending-orders-title">Órdenes de estudio pendientes</h3>
-            <span className="count-badge">{pendingOrders.length}</span>
-          </div>
-          <ul className="pending-orders-list">
-            {pendingOrders.map(order => {
-              const tone =
-                order.urgency === '60-days'
-                  ? 'danger'
-                  : order.urgency === '30-days'
-                    ? 'warning'
-                    : 'primary';
-              const urgencyLabel =
-                order.urgency === '60-days'
-                  ? `60 días o más (${order.ageDays} d)`
-                  : order.urgency === '30-days'
-                    ? `30 a 59 días (${order.ageDays} d)`
-                    : `Pendiente · ${order.ageDays} ${order.ageDays === 1 ? 'día' : 'días'}`;
-              return (
-                <li
-                  key={`${order.appointment.id}-${order.attachment.id}`}
-                  className="pending-order-item"
-                >
-                  <div className="pending-order-body">
-                    <strong>{order.attachment.name}</strong>
-                    <p className="pending-order-meta">
-                      {order.appointment.professional || 'Profesional sin registrar'}
-                      {order.appointment.specialty && ' · ' + order.appointment.specialty}
-                      {' · Emisión: '}
-                      <time dateTime={order.appointment.date}>
-                        {formatStudyDate(order.appointment.date)}
-                      </time>
-                    </p>
-                  </div>
-                  <div className="pending-order-actions">
-                    <span className="status-pill" data-tone={tone}>
-                      {urgencyLabel}
-                    </span>
-                    {onLoadOrderResult && !order.appointment.syncStatus && (
-                      <button
-                        type="button"
-                        className="button secondary button-sm"
-                        aria-label={`Cargar resultado de ${order.attachment.name}`}
-                        onClick={() =>
-                          onLoadOrderResult({
-                            sourceAppointmentId: order.appointment.id,
-                            sourceOrderId: order.attachment.id,
-                            doctor: order.appointment.professional,
-                            specialty: order.appointment.specialty,
-                            orderName: order.attachment.name,
-                          })
-                        }
-                      >
-                        Cargar resultado
-                      </button>
-                    )}
-                    <AppointmentAttachmentReminder
-                      appointment={order.appointment}
-                      attachment={order.attachment}
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+      {tab === 'orders' && (
+        <OrdersAndPrescriptions query={normalizedQuery} onLoadOrderResult={onLoadOrderResult} />
       )}
 
       <DirectoryRecovery
@@ -615,15 +536,6 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
         )
       )}
 
-      {tab === 'orders' &&
-        !pendingOrders.length &&
-        !directoryFailures.value.includes('appointments') && (
-          <p className="appointment-inline-empty" role="status">
-            {normalizedQuery
-              ? 'No hay órdenes pendientes que coincidan con la búsqueda.'
-              : 'No hay órdenes de estudio pendientes.'}
-          </p>
-        )}
       {tab === 'orders' && (
         <MedicalEvents query={normalizedQuery} onRetryDirectories={onRetryDirectories} />
       )}

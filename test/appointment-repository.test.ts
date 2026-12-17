@@ -191,3 +191,98 @@ it('persists and clears appointment location in Drive', async () => {
   expect(cleared.location).toBeUndefined();
   expect((await driveAppointmentRepo.get(created.id)).location).toBeUndefined();
 });
+
+it('persists attachment purchased state and AI summaries via metadata-only updates on ZIP and legacy appointments', async () => {
+  const rx = new File(['%PDF-1.7\nreceta'], 'receta.pdf', { type: 'application/pdf' });
+  const order = new File(['%PDF-1.7\norden'], 'orden.pdf', { type: 'application/pdf' });
+  const created = await driveAppointmentRepo.save({
+    ...draft,
+    newAttachments: [
+      { id: 'rx-1', category: 'prescription', file: rx },
+      { id: 'ord-1', category: 'order', file: order },
+    ],
+  });
+
+  const marked = await driveAppointmentRepo.save({
+    ...created,
+    attachmentUpdates: [
+      { id: 'rx-1', purchased: true, summary: 'Amoxicilina 500 mg' },
+      { id: 'ord-1', summary: 'Hemograma completo' },
+    ],
+  });
+  expect(marked.attachments).toEqual([
+    {
+      id: 'rx-1',
+      category: 'prescription',
+      name: 'receta.pdf',
+      mimeType: 'application/pdf',
+      purchased: true,
+      summary: 'Amoxicilina 500 mg',
+    },
+    {
+      id: 'ord-1',
+      category: 'order',
+      name: 'orden.pdf',
+      mimeType: 'application/pdf',
+      summary: 'Hemograma completo',
+    },
+  ]);
+
+  const reloaded = await driveAppointmentRepo.get(marked.id);
+  expect(reloaded.attachments).toEqual(marked.attachments);
+  await expect(
+    (await driveAppointmentRepo.getAttachment(reloaded, 'rx-1')).text()
+  ).resolves.toContain('receta');
+
+  await expect(
+    driveAppointmentRepo.save({
+      ...created,
+      attachmentUpdates: [{ id: 'rx-1', purchased: false }],
+    })
+  ).rejects.toBeInstanceOf(DriveConflictError);
+
+  const unmarked = await driveAppointmentRepo.save({
+    ...reloaded,
+    attachmentUpdates: [{ id: 'rx-1', purchased: false, summary: '' }],
+  });
+  expect(unmarked.attachments?.[0]).toEqual({
+    id: 'rx-1',
+    category: 'prescription',
+    name: 'receta.pdf',
+    mimeType: 'application/pdf',
+  });
+
+  const legacy = await driveAppointmentRepo.save({
+    ...draft,
+    prescriptionFile: new File(['%PDF-1.7\nlegacy'], 'receta-legacy.pdf', {
+      type: 'application/pdf',
+    }),
+  });
+  const legacyUpdated = await driveAppointmentRepo.save({
+    ...legacy,
+    attachmentUpdates: [{ id: '0', purchased: true, summary: 'Omeprazol 20 mg' }],
+  });
+  expect(legacyUpdated.prescription).toEqual({
+    name: 'receta-legacy.pdf',
+    mimeType: 'application/pdf',
+    purchased: true,
+    summary: 'Omeprazol 20 mg',
+  });
+  expect((await driveAppointmentRepo.get(legacyUpdated.id)).prescription).toEqual(
+    legacyUpdated.prescription
+  );
+  await expect(
+    (await driveAppointmentRepo.getPrescription(legacyUpdated)).text()
+  ).resolves.toContain('legacy');
+
+  const migrated = await driveAppointmentRepo.save({
+    ...legacyUpdated,
+    newAttachments: [{ id: 'ord-2', category: 'order', file: order }],
+  });
+  expect(migrated.attachments?.[0]).toMatchObject({
+    id: '0',
+    category: 'prescription',
+    purchased: true,
+    summary: 'Omeprazol 20 mg',
+  });
+});

@@ -4,10 +4,12 @@ import { appointmentStatus } from '@domain/appointments';
 import type { ViewMode } from '@domain/models';
 import {
   isLocalDemo,
+  isPreferencesOpen,
   pendingChanges,
   portals,
   setExporting,
   setBackupRestoreOpen,
+  setPreferencesOpen,
   setRecoveringStudyId,
   doctorDirectory,
   view,
@@ -66,7 +68,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [open, setOpen] = useState(false);
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const preferencesOpen = isPreferencesOpen.value;
   const [collapsed, setCollapsed] = useState(false);
   const privateScreen = privacyScreen.value;
   const setPrivateScreen = (value: boolean) => {
