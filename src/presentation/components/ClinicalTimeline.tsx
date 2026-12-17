@@ -103,10 +103,27 @@ export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy, onRe
     const filtered = filterClinicalTimeline(all, {query, kind, year, specialty});
     const shown = filtered.slice(0, limit);
     const hasFilters = Boolean(query || kind !== 'all' || year || specialty);
+    // Only explicit record links establish a consultation group.
+    const parents = shown.filter(item => item.kind === 'appointment' || item.event?.kind === 'consultation');
+    const children = new Map<string, ClinicalTimelineItem[]>();
+    const grouped = new Set<string>();
+    for (const item of shown) {
+        const parent = item.kind === 'study'
+            ? parents.find(candidate => Boolean(item.study?.sourceAppointmentId && candidate.appointment?.id === item.study.sourceAppointmentId) ||
+                candidate.event?.studyIds.includes(item.id))
+            : item.kind === 'prescription' && !item.event
+                ? parents.find(candidate => candidate.appointment?.id === item.id)
+                : undefined;
+        if (!parent || parent.key === item.key) continue;
+        children.set(parent.key, [...(children.get(parent.key) ?? []), item]);
+        grouped.add(item.key);
+    }
+
     const detailStudy = detailId ? visibleStudies.value.find(item => item.id === detailId) : undefined;
 
     const groups: { year: string; items: ClinicalTimelineItem[] }[] = [];
     for (const item of shown) {
+        if (grouped.has(item.key)) continue;
         const itemYear = item.date.slice(0, 4);
         const last = groups[groups.length - 1];
         if (last?.year === itemYear) last.items.push(item);
@@ -186,9 +203,10 @@ export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy, onRe
                                  aria-label={`Registros de ${group.year}`}>
                             <h3>{group.year}</h3>
                             <ol className="clinical-timeline-list">
-                                {group.items.map(item => (
+                                {group.items.map((item, index) => (
                                     <li key={item.key} className="clinical-timeline-item" data-kind={item.kind}>
-                                        <time dateTime={item.date}>{formatStudyDate(item.date)}</time>
+                                        {(index === 0 || group.items[index - 1]?.date !== item.date) &&
+                                            <time dateTime={item.date}>{formatStudyDate(item.date)}</time>}
                                         <button type="button" className="clinical-timeline-card"
                                                 aria-haspopup={item.kind === 'study' ? 'dialog' : undefined}
                                                 onClick={event => open(item, event.currentTarget)}>
@@ -210,6 +228,16 @@ export function ClinicalTimeline({onEditStudy, onDeleteStudy, onPrintStudy, onRe
                                                 </span>
                                             </span>
                                         </button>
+                                        {children.has(item.key) && <ul className="timeline-linked-documents" aria-label="Documentos vinculados">
+                                            {children.get(item.key)?.map(child => <li key={child.key}>
+                                                {child.date !== item.date && <time dateTime={child.date}>{formatStudyDate(child.date)}</time>}
+                                                <button className="resumen-link-button" type="button"
+                                                        aria-haspopup={child.kind === 'study' ? 'dialog' : undefined}
+                                                        onClick={event => open(child, event.currentTarget)}>
+                                                    {KIND_LABELS[child.kind]} · {child.title}
+                                                </button>
+                                            </li>)}
+                                        </ul>}
                                     </li>
                                 ))}
                             </ol>

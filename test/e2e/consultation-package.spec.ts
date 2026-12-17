@@ -79,6 +79,7 @@ test('mantiene visibles el título y las acciones de Órdenes al recorrer el di�
     await mockArchive(page);
     await page.setViewportSize({width: 667, height: 375});
     await page.goto('/#/turnos');
+    await page.getByRole('button', {name: 'Consultas anteriores'}).click();
     const trigger = page.locator('.appointment-card').filter({hasText: 'Profesional ficticio'})
         .getByRole('button', {name: 'Documentos'});
     const dialog = page.getByRole('dialog', {name: 'Documentos'});
@@ -151,6 +152,7 @@ test('prepara y descarga una orden ficticia después de reintentar', async ({pag
     });
     await page.setViewportSize({width: 667, height: 375});
     await page.goto('/#/turnos');
+    await page.getByRole('button', {name: 'Consultas anteriores'}).click();
     await page.locator('.appointment-card').filter({hasText: 'Profesional ficticio'})
         .getByRole('button', {name: 'Documentos'}).click();
     const dialog = page.getByRole('dialog', {name: 'Documentos'});

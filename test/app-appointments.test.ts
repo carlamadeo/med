@@ -1,3 +1,4 @@
+import {selectAppointmentTab} from './appointment-view-helpers';
 import {http, HttpResponse} from 'msw';
 import {render} from 'preact';
 import {act} from 'preact/test-utils';
@@ -149,6 +150,7 @@ it.each(['details', 'attachment'] as const)('ignores Drive version-only changes 
         appointments.value = [stored];
         $('#nav-turnos').click();
     });
+    await act(() => selectAppointmentTab('Consultas anteriores'));
     await act(() => $('.appointment-card-detail').click());
     const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
     const edit = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar consulta')!;
@@ -205,6 +207,7 @@ it('hides costs and private text in consultation mode and preserves their values
     });
     const list = $('.appointments');
     expect(list.textContent).not.toMatch(/2\.500|Detalle privado|Motivo privado/);
+    await act(() => selectAppointmentTab('Consultas anteriores'));
     await act(() => $('.appointment-card-detail').click());
     const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
     expect(detail.textContent).not.toMatch(/2\.500|Detalle privado|Motivo privado/);
@@ -371,10 +374,11 @@ it('separates upcoming/overdue appointments above descending consultation histor
     });
 
     const activeSection = $('[aria-labelledby="appointments-active-title"]');
-    const historySection = $('[aria-labelledby="appointments-history-title"]');
     expect(activeSection.textContent).toContain('Dr. Vencido');
     expect(activeSection.querySelector('.appointment-register-btn')?.textContent).toBe('Registrar consulta');
 
+    await act(() => selectAppointmentTab('Consultas anteriores'));
+    const historySection = $('[aria-labelledby="appointments-history-title"]');
     const historyCards = [...historySection.querySelectorAll('.appointment-card')];
     expect(historyCards).toHaveLength(2);
     expect(historyCards[0]?.textContent).toContain('Dra. Reciente');
@@ -417,6 +421,7 @@ it('saves reimbursement tracking, shows annual expenses, and preserves it in con
         consultationForm.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
 
+    await act(() => selectAppointmentTab('Gastos'));
     await vi.waitFor(() => {
         expect($('.appointments').textContent).toContain('Resumen anual de gastos médicos');
     });
@@ -425,6 +430,7 @@ it('saves reimbursement tracking, shows annual expenses, and preserves it in con
     expect($('.annual-expenses').textContent).toContain('3.500');
 
     await act(() => setPreferences({...preferences.value, consultationMode: true}));
+    await act(() => selectAppointmentTab('Consultas anteriores'));
     act(() => $<HTMLButtonElement>('.appointment-card-detail').click());
     const editBtn = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(b => b.textContent === 'Editar datos del turno')!;
     act(() => editBtn.click());
@@ -500,6 +506,7 @@ it('auto-renames uploaded consultation orders and prescriptions with date, docto
     ]);
 
     // Re-open consultation editor and add a second order: should become Orden 2.
+    await act(() => selectAppointmentTab('Consultas anteriores'));
     await act(() => $('.appointment-card-detail').click());
     const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
     const editBtn = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar consulta')!;

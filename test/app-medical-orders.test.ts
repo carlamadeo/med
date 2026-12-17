@@ -1,3 +1,5 @@
+import {selectAppointmentTab} from './appointment-view-helpers';
+import {openAppointmentTab} from '@presentation/components/appointmentViewState';
 import {render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
@@ -28,8 +30,10 @@ it('turns a pending study order into a linked result and clears the pending list
     });
     await reloadLibrary();
 
+    openAppointmentTab('orders');
     act(() => $('#nav-turnos').click());
     await vi.waitFor(() => expect($('.pending-orders').textContent).toContain('orden-hemograma.pdf'));
+    expect(document.querySelector('.appointment-tabs button[aria-pressed="true"]')?.textContent).toBe('Órdenes y recetas');
     expect($('.pending-orders').textContent).toContain('Pendiente');
     expect(document.querySelector('#nav-historia')).not.toBeNull();
     expect(document.querySelector('#nav-perfil')).not.toBeNull();
@@ -65,6 +69,7 @@ it('turns a pending study order into a linked result and clears the pending list
     });
     await reloadLibrary();
     await act(() => $('#nav-turnos').click());
+    await act(() => selectAppointmentTab('Consultas anteriores'));
     await vi.waitFor(() => expect(document.querySelector('.appointment-card-detail')).toBeTruthy());
     await act(() => $('.appointment-card-detail').click());
     const resultLink = [...document.querySelectorAll<HTMLButtonElement>('.appointment-detail-dialog button')]
@@ -78,6 +83,7 @@ it('turns a pending study order into a linked result and clears the pending list
     expect(document.querySelectorAll('.library-table .study-row')).toHaveLength(1);
     window.history.back();
     await vi.waitFor(() => expect(location.hash).toBe('#/turnos'));
+    await vi.waitFor(() => expect(document.querySelector('.appointment-tabs button[aria-pressed="true"]')?.textContent).toBe('Consultas anteriores'));
     window.history.forward();
     await vi.waitFor(() => expect(location.hash).toBe('#/cronologia'));
     expect(filteredStudies.value.map(study => study.id)).toEqual([savedResult.id]);

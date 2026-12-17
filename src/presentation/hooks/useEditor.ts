@@ -37,7 +37,7 @@ import {portalNames} from '@domain/library';
 import type {ExtractedFields} from '@domain/extract';
 import {isValidDate, normalize} from '@domain/utils';
 import type {Biomarker, Operation, Study, StudyDraft} from '@domain/models';
-import {isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy, studies, portals} from '../state/store';
+import {isSignedIn, isLocalDemo, operations, isEditorOpen, setEditorOpen, editingStudy, studies, portals} from '../state/store';
 import {preferences} from '../state/preferencesStore';
 
 type SuggestionField = keyof ExtractedFields;
@@ -98,6 +98,29 @@ export function useEditor({
         biomarkers: study?.biomarkers ?? [],
         printed: study?.printed ?? {report: false, image: false},
     });
+    type Fields = typeof draft.value;
+    type Snapshot = {fields: Fields; candidates: ExtractedFields; suggested: Map<SuggestionField, string>};
+    const history = useRef<Snapshot[]>([]);
+    const candidatesRef = useRef<ExtractedFields>({});
+    const transaction = useRef(false);
+    const scopeRef = useRef('');
+    const [, refreshHistory] = useState(0);
+    const scope = () => JSON.stringify([isSignedIn.value, isLocalDemo.value,
+        isLocalDemo.value ? 'demo' : driveAuth.cachedAccountId(), editorGeneration.current,
+        editingStudy.peek()?.id, editingStudy.peek()?.driveFileId]);
+    const clearHistory = () => {
+        history.current = [];
+        scopeRef.current = scope();
+        refreshHistory(n => n + 1);
+    };
+    const remember = () => {
+        if (!isEditorOpen.value || transaction.current) return;
+        if (scopeRef.current !== scope()) clearHistory();
+        history.current.push({fields: structuredClone(draft.value),
+            candidates: structuredClone(candidatesRef.current), suggested: new Map(suggested.current)});
+        if (history.current.length > 50) history.current.shift();
+        refreshHistory(n => n + 1);
+    };
     const {
         title,
         date,
@@ -112,9 +135,11 @@ export function useEditor({
         printed
     } = draft.value;
     const setField = <K extends keyof typeof draft.value>(key: K) => (value: (typeof draft.value)[K]) => {
+        remember();
         draft.value = {...draft.value, [key]: value};
     };
     const setPrinted = (kind: keyof typeof printed, checked: boolean) => {
+        remember();
         draft.value = {...draft.value, printed: {...draft.value.printed, [kind]: checked}};
     };
     const setTitle = setField('title');
@@ -126,6 +151,7 @@ export function useEditor({
     const setTypes = setField('types');
     const setOperationId = setField('operationId');
     const setBiomarkers = (value: Biomarker[] | ((current: Biomarker[]) => Biomarker[])) => {
+        remember();
         draft.value = {
             ...draft.value,
             biomarkers: typeof value === 'function' ? value(draft.value.biomarkers) : value
@@ -136,7 +162,11 @@ export function useEditor({
     const [selectedReport, setSelectedReport] = useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [checkingReport, setCheckingReport] = useState(false);
-    const [candidates, setCandidates] = useState<ExtractedFields>({});
+    const [candidates, updateCandidates] = useState<ExtractedFields>({});
+    const setCandidates = (value: ExtractedFields) => {
+        candidatesRef.current = value;
+        updateCandidates(value);
+    };
     const [labRead, setLabRead] = useState<LabRead>({status: 'idle'});
     const [selectedLabSuggestions, setSelectedLabSuggestions] = useState<LabSuggestion[]>([]);
     const [creatingOperation, setCreatingOperation] = useState(false);
@@ -151,7 +181,8 @@ export function useEditor({
     };
     const setRemoveReport = (remove: boolean) => {
         clearLabRead();
-        setField('removeReport')(remove);
+        draft.value = {...draft.value, removeReport: remove};
+        clearHistory();
     };
 
     const extractLab = async () => {
@@ -195,7 +226,10 @@ export function useEditor({
                 if (active() && !usingGemini) setLabRead({status: 'reading', message: `Leyendo página ${page} de ${total}…`});
             }, false, geminiKey, knownIndicators);
             if (token !== undefined && await driveAuth.getAccessToken() !== token) throw new DriveSessionError();
-            if (active()) setLabRead({status: 'review', file, suggestions});
+            if (active()) {
+                clearHistory();
+                setLabRead({status: 'review', file, suggestions});
+            }
         } catch (err) {
             if (!active()) return;
             if (err instanceof DriveSessionError) onSessionLost?.();
@@ -298,6 +332,7 @@ export function useEditor({
                 setStatus('Buscamos fecha, tipos, profesional e institución en el informe.');
                 setStatusState('');
                 suggested.current = new Map();
+                clearHistory();
                 const firstField = !current ? 'input[name=report]'
                     : current.types.length ? '[name=title]' : '#study-types [role="combobox"]';
                 formRef.current?.querySelector<HTMLElement>(firstField)?.focus();
@@ -315,6 +350,7 @@ export function useEditor({
 
         const closed = () => {
             editorGeneration.current += 1;
+            clearHistory();
             clearLabRead();
             analysisCtrl.current?.abort();
             if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
@@ -368,6 +404,7 @@ export function useEditor({
      * 4. Extrae candidatos (fecha, tipos y doctor) y expone en `candidates`.
      */
     const processFile = useCallback(async (file: File) => {
+        clearHistory();
         clearLabRead();
         analysisCtrl.current?.abort();
         if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
@@ -380,6 +417,7 @@ export function useEditor({
         }
         suggested.current = new Map();
         setCandidates({});
+        clearHistory();
 
         if (file.size > 20 * 1024 * 1024) {
             reportFileRef.current = null;
@@ -452,6 +490,7 @@ export function useEditor({
                 // The report may name its signatory instead of the professional who ordered it.
                 delete suggestions.doctor;
             }
+            clearHistory();
             setCandidates(suggestions);
             setStatus(Object.keys(suggestions).length ? 'Revisá las sugerencias y aceptá las que correspondan.' : 'No encontramos sugerencias. Podés completar los datos manualmente.');
             setStatusState('review');
@@ -480,6 +519,7 @@ export function useEditor({
     }, [processFile]);
 
     const handlePhotoPages = async (photos: readonly PhotoPage[]): Promise<boolean> => {
+        clearHistory();
         clearLabRead();
         analysisCtrl.current?.abort();
         if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
@@ -553,6 +593,7 @@ export function useEditor({
                 revision: '1',
             };
             operations.value = [...operations.value, saved];
+            clearHistory();
             setOperationId(saved.id);
             setCreatingOperation(false);
             return;
@@ -578,6 +619,7 @@ export function useEditor({
             });
             if (await driveAuth.getAccessToken() === token && editorGeneration.current === generation && isEditorOpen.value) {
                 operations.value = [...operations.value, saved];
+                clearHistory();
                 setOperationId(saved.id);
                 setCreatingOperation(false);
             }
@@ -616,13 +658,13 @@ export function useEditor({
      * Remueve la sugerencia de la UI (`candidates`).
      */
     const applySuggestion = useCallback((name: SuggestionField, value: string | string[]) => {
-        setFieldValue(name, value);
+        remember();
+        transaction.current = true;
+        try { setFieldValue(name, value); } finally { transaction.current = false; }
         suggested.current.set(name, JSON.stringify(value));
-        setCandidates((current) => {
-            const next = {...current};
-            delete next[name];
-            return next;
-        });
+        const next = {...candidatesRef.current};
+        delete next[name];
+        setCandidates(next);
     }, [setFieldValue]);
 
     /**
@@ -630,11 +672,10 @@ export function useEditor({
      * No modifica el valor del campo en el borrador.
      */
     const discardSuggestion = useCallback((name: SuggestionField) => {
-        setCandidates((current) => {
-            const next = {...current};
-            delete next[name];
-            return next;
-        });
+        remember();
+        const next = {...candidatesRef.current};
+        delete next[name];
+        setCandidates(next);
     }, []);
 
     /**
@@ -642,6 +683,7 @@ export function useEditor({
      * Aborta el análisis y quita el archivo recién seleccionado.
      */
     const resetForm = useCallback(() => {
+        clearHistory();
         clearLabRead();
         analysisCtrl.current?.abort();
         if (analysisTimeout.current) clearTimeout(analysisTimeout.current);
@@ -652,6 +694,7 @@ export function useEditor({
         }
         suggested.current = new Map();
         setCandidates({});
+        clearHistory();
         reportFileRef.current = null;
         if (reportInputRef.current) reportInputRef.current.value = '';
         setSelectedReport(null);
@@ -673,6 +716,7 @@ export function useEditor({
         const selectedReport = reportFileRef.current ?? undefined;
         const currentStudy = editingStudy.value;
         const fields = draft.value;
+        clearHistory();
         await onSave({
             title: fields.title.trim() || titleFromTypes(fields.types),
             date: fields.date.trim(),
@@ -696,7 +740,21 @@ export function useEditor({
         });
     }, [checkingReport, draft, onSave, selectedLabSuggestions]);
 
+    const undo = () => {
+        if (!isEditorOpen.value || scopeRef.current !== scope() || reading || checkingReport ||
+            labRead.status === 'reading' || operationBusy) return;
+        const previous = history.current.pop();
+        if (!previous) return;
+        draft.value = previous.fields;
+        setCandidates(previous.candidates);
+        suggested.current = previous.suggested;
+        setSelectedLabSuggestions([]);
+        refreshHistory(n => n + 1);
+    };
+
     return {
+        undo,
+        canUndo: history.current.length > 0 && scopeRef.current === scope() && !reading && !checkingReport && labRead.status !== 'reading' && !operationBusy,
         dialogRef,
         formRef,
         reportInputRef,

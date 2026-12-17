@@ -1,3 +1,4 @@
+import {selectAppointmentTab} from './appointment-view-helpers';
 import {render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
@@ -302,6 +303,7 @@ it('allows new professionals, preloads study-inferred specialties in Turnos, and
     expect($('.appointments').textContent).toContain('Dr. Nuevo Turno');
 
     // In "Consultas y recetas sin turno", preloaded doctors appear and auto-fill specialty, while allowing new ones
+    await act(() => selectAppointmentTab('Órdenes y recetas'));
     const eventBtn = [...document.querySelectorAll<HTMLButtonElement>('.events-head button')].find((b) =>
         b.textContent?.includes('Registrar sin turno'),
     )!;

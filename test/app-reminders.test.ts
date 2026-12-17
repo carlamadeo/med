@@ -1,3 +1,4 @@
+import {selectAppointmentTab} from './appointment-view-helpers';
 import {render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, expect, it, vi} from 'vitest';
@@ -71,6 +72,7 @@ it('keeps a prescription reminder in Drive when Calendar fails and retries its n
         medicalEvents.value = [event];
         $('#nav-turnos').click();
     });
+    await act(() => selectAppointmentTab('Órdenes y recetas'));
     await act(() => $('.event-card button[aria-label^="Configurar aviso"]').click());
     await saveReminder('2090-05-11', '11:30');
     expect((await driveReminderRepo.list())[0]).toMatchObject({
@@ -112,6 +114,7 @@ it('queues an order reminder offline and restores the link when it synchronizes'
             window.dispatchEvent(new Event('offline'));
             $('#nav-turnos').click();
         });
+        await act(() => selectAppointmentTab('Órdenes y recetas'));
         await act(() => $('.pending-orders button[aria-label="Configurar aviso para orden.pdf"]').click());
         await saveReminder('2090-02-20', '18:05');
         await vi.waitFor(() => expect($('.pending-orders').textContent).toContain('Guardado en este dispositivo'));
@@ -126,6 +129,7 @@ it('queues an order reminder offline and restores the link when it synchronizes'
             });
         });
         expect($('.pending-orders time[datetime="2090-02-20T21:05:00.000Z"]')).toBeTruthy();
+        await act(() => selectAppointmentTab('Consultas anteriores'));
         await act(() => $('.appointment-card-detail').click());
         expect($('.appointment-detail-dialog button[aria-label="Editar aviso para orden.pdf"]')).toBeTruthy();
     } finally {

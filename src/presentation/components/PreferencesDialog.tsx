@@ -91,6 +91,7 @@ export function PreferencesDialog({open, onClose}: PreferencesDialogProps) {
                     </button>
                 </div>
                 <div className="preferences-fields">
+                    <h3 className="preferences-section-title">Apariencia y navegación</h3>
                     <label className="field">
                         <span>Tema</span>
                         <span className="select-control">
@@ -120,6 +121,7 @@ export function PreferencesDialog({open, onClose}: PreferencesDialogProps) {
                             <svg className="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
                         </span>
                     </label>
+                    <h3 className="preferences-section-title">Turnos e integraciones</h3>
                     <label className="field">
                         <span>Zona horaria de los nuevos turnos</span>
                         <input type="text" name="timeZone" list="preferences-time-zones" required
@@ -137,6 +139,7 @@ export function PreferencesDialog({open, onClose}: PreferencesDialogProps) {
                             resultados de laboratorio; si no, se usa la lectura local sin conexión.
                         </small>
                     </label>
+                    <h3 className="preferences-section-title">Privacidad</h3>
                     <label className="checkbox preferences-private-toggle">
                         <input type="checkbox" name="consultationMode" defaultChecked={settings.consultationMode}/>
                         <span>Modo consultorio <small>Oculta importes y notas privadas en pantalla.</small></span>
