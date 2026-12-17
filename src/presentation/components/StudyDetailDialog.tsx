@@ -1,16 +1,12 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { driveAuth, DriveConflictError, DriveError, DriveSessionError } from '@data';
 import {
   readVerifiedStudyAttachment,
   StudyAttachmentFormatError,
 } from '@data/verified-study-attachment';
-import {
-  formatStudyDate,
-  hasStudyAttachment,
-  reportUrl,
-  studyAttachmentName,
-} from '@domain/library';
+import { formatStudyDate, hasStudyAttachment, studyAttachmentName } from '@domain/library';
 import type { Study } from '@domain/models';
+import { biomarkerSeries } from '@domain/health-tracking';
 import {
   isLocalDemo,
   isSourceUnavailable,
@@ -18,10 +14,14 @@ import {
   offline,
   operations,
   visibleAppointments,
+  visibleStudies,
 } from '../state/store';
 import { useBackdropDismiss } from '../utils/dialogBackdrop';
 import { useFocusTrap } from '../utils/focusTrap';
+import { labCategory } from '../utils/labCategory';
 import { DocumentViewerDialog } from './DocumentViewerDialog';
+import { LabSeriesDetail, labNumber } from './LabSeriesDetail';
+import './study-detail.css';
 
 interface StudyDetailDialogProps {
   study: Study;
@@ -33,13 +33,41 @@ interface StudyDetailDialogProps {
 }
 
 export function StudyDetailDialog({
-  study,
+  study: initialStudy,
   returnFocus,
   onClose,
   onEdit,
   onDelete,
   onPrint,
 }: StudyDetailDialogProps) {
+  const [reportId, setReportId] = useState<string | null>(null);
+  const records = visibleStudies.value;
+  const study = records.find(item => item.id === reportId) ?? initialStudy;
+  const [page, setPage] = useState<'detail' | 'results'>('detail');
+  const [seriesKey, setSeriesKey] = useState<string | null>(null);
+  const [focusResults, setFocusResults] = useState(false);
+  const resultsTrigger = useRef<HTMLButtonElement>(null);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const allSeries = useMemo(
+    () =>
+      seriesKey
+        ? biomarkerSeries(
+            records.some(item => item.id === study.id) ? records : [...records, study]
+          )
+        : [],
+    [records, study, seriesKey]
+  );
+  const localSeries = useMemo(
+    () => (page === 'results' ? biomarkerSeries([study]) : []),
+    [page, study]
+  );
+  const selectedSeries = allSeries.find(item => item.key === seriesKey);
+  const groups = new Map<string, typeof localSeries>();
+  for (const item of localSeries) {
+    const group = groups.get(labCategory(item.indicator)) ?? [];
+    group.push(item);
+    groups.set(labCategory(item.indicator), group);
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const activeRef = useRef(true);
   const [downloading, setDownloading] = useState(false);
@@ -138,6 +166,13 @@ export function StudyDetailDialog({
       }
     };
   }, [returnFocus]);
+  useEffect(() => {
+    if (page === 'results') resultsHeading.current?.focus();
+    else if (focusResults) {
+      resultsTrigger.current?.focus();
+      setFocusResults(false);
+    }
+  }, [page, focusResults]);
   useFocusTrap(dialog);
   const backdropDismiss = useBackdropDismiss(close);
 
@@ -153,201 +188,273 @@ export function StudyDetailDialog({
           close();
         }}
       >
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">Biblioteca</p>
-            <h2 id="study-detail-title">{study.title}</h2>
-            {study.syncStatus && <p>{syncMessage}</p>}
-          </div>
-          <button className="icon-button" type="button" aria-label="Cerrar" onClick={close}>
-            <svg className="icon" aria-hidden="true">
-              <use href="#i-close" />
-            </svg>
-          </button>
-        </div>
-        <dl className="study-detail-fields">
-          <div>
-            <dt>Fecha del estudio</dt>
-            <dd>
-              <time dateTime={study.date}>{formatStudyDate(study.date)}</time>
-            </dd>
-          </div>
-          <div>
-            <dt>Tipos de estudio</dt>
-            <dd>{study.types.join(', ') || 'Sin tipo'}</dd>
-          </div>
-          {study.specialty && (
-            <div>
-              <dt>Especialidad</dt>
-              <dd>{study.specialty}</dd>
-            </div>
-          )}
-          {study.doctor && (
-            <div>
-              <dt>Profesional</dt>
-              <dd>{study.doctor}</dd>
-            </div>
-          )}
-          {study.portal && (
-            <div>
-              <dt>Institución</dt>
-              <dd>{study.portal}</dd>
-            </div>
-          )}
-          {operation && (
-            <div>
-              <dt>Operación</dt>
-              <dd>{operation.name}</dd>
-            </div>
-          )}
-          {sourceAppointment && (
-            <div>
-              <dt>Orden de origen</dt>
-              <dd>
-                {sourceAppointment.professional || 'Consulta médica'} (
-                {formatStudyDate(sourceAppointment.date)})
-              </dd>
-            </div>
-          )}
-        </dl>
-        <section className="study-detail-section" aria-labelledby="study-detail-sources">
-          <h3 id="study-detail-sources">Archivos y enlaces</h3>
-          <ul>
-            <li>
-              {attachmentAvailable ? (
-                <a href={reportUrl(study.driveFileId)} target="_blank" rel="noopener noreferrer">
-                  {studyAttachmentName(study)}
-                </a>
-              ) : study.pendingAttachment ? (
-                'Adjunto pendiente de sincronización'
-              ) : hasAttachment ? (
-                'Archivo adjunto no disponible'
-              ) : (
-                'Sin archivo adjunto'
-              )}
-            </li>
-            <li>
-              {viewerAvailable ? (
-                <a href={study.viewer} target="_blank" rel="noopener noreferrer">
-                  Abrir visor
-                </a>
-              ) : study.viewer ? (
-                'Visor no disponible'
-              ) : (
-                'Sin enlace al visor'
-              )}
-            </li>
-          </ul>
-        </section>
-        {study.biomarkers && study.biomarkers.length > 0 && (
-          <section className="study-detail-section" aria-labelledby="study-detail-biomarkers">
-            <h3 id="study-detail-biomarkers">Resultados de laboratorio</h3>
-            <ul className="study-detail-biomarkers">
-              {study.biomarkers.map((item, index) => (
-                <li key={`${item.indicator}-${index}`}>
-                  <strong>{item.indicator}:</strong>{' '}
-                  {item.value.toLocaleString('es-AR', { maximumFractionDigits: 4 })}
-                  {item.unit ? ` ${item.unit}` : ''}
-                  {item.reference ? ` (Ref: ${item.reference})` : ''}
-                  {item.source?.page && ` · Página ${item.source.page} del informe original`}
-                  {item.source?.pendingReview && <> · Pendiente de revisión</>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {copies.length > 0 && (
-          <section className="study-detail-section" aria-labelledby="study-detail-copies">
-            <h3 id="study-detail-copies">Copias impresas</h3>
-            <ul className="study-detail-copy-list">
-              {copies.map(({ label, printed, status }) => (
-                <li key={label}>
-                  <span>{label}</span>
-                  <span className="status-pill" data-tone={printed ? 'success' : 'neutral'}>
-                    {printed && (
-                      <svg className="icon" aria-hidden="true">
-                        <use href="#i-check" />
-                      </svg>
-                    )}
-                    {printed ? status : 'Sin registro'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {downloadError && (
-          <p className="form-error" role="alert">
-            {downloadError}
-          </p>
-        )}
-        <div className="dialog-actions">
-          <button
-            className="button danger"
-            type="button"
-            disabled={Boolean(study.syncStatus) || downloading}
-            onClick={() => {
-              close();
-              onDelete(study);
-            }}
-          >
-            Eliminar
-          </button>
-          {canDownload && (
+        {page === 'results' ? (
+          <>
             <button
               className="button secondary"
               type="button"
-              disabled={downloading}
-              onClick={() => setViewerOpen(true)}
-            >
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-eye" />
-              </svg>
-              Ver documento
-            </button>
-          )}
-          {canDownload && (
-            <button
-              className="button secondary"
-              type="button"
-              disabled={downloading}
-              onClick={() => void handleDownload()}
-            >
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-download" />
-              </svg>
-              {downloading ? 'Descargando…' : 'Descargar copia'}
-            </button>
-          )}
-          {canPrint && (
-            <button
-              className="button secondary"
-              type="button"
-              disabled={downloading}
               onClick={() => {
-                close();
-                onPrint?.(study);
+                setPage('detail');
+                setFocusResults(true);
               }}
             >
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-print" />
-              </svg>
-              Imprimir
+              Volver a la ficha
             </button>
-          )}
-          <button
-            className="button primary"
-            type="button"
-            disabled={Boolean(study.syncStatus) || downloading}
-            onClick={() => {
-              close();
-              onEdit(study);
-            }}
-          >
-            Editar
-          </button>
-        </div>
+            <h2 id="study-detail-title" ref={resultsHeading} tabIndex={-1}>
+              Resultados de laboratorio
+            </h2>
+            <p>
+              {study.title} · {formatStudyDate(study.date)}
+            </p>
+            <p className="study-detail-note">
+              Los resultados se extraen automáticamente del informe. Consultá el original para
+              verificar los valores.
+            </p>
+            {attachmentAvailable && (
+              <button
+                className="button secondary"
+                type="button"
+                onClick={() => setViewerOpen(true)}
+              >
+                Abrir informe
+              </button>
+            )}
+            {[...groups].map(([category, items]) => (
+              <section className="study-results-group" key={category}>
+                <h3>{category}</h3>
+                <ul>
+                  {items.flatMap(item =>
+                    item.points.map((point, index) => (
+                      <li key={`${item.key}-${index}`}>
+                        <div>
+                          <strong>{point.original.indicator}</strong>
+                          <span>
+                            {labNumber(point.original.value)} {point.original.unit}
+                          </span>
+                          <small>Referencia · {point.original.reference || 'Sin referencia'}</small>
+                        </div>
+                        <button
+                          className="button secondary button-sm"
+                          type="button"
+                          onClick={() => setSeriesKey(item.key)}
+                        >
+                          Ver evolución
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </section>
+            ))}
+          </>
+        ) : (
+          <>
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">Biblioteca</p>
+                <h2 id="study-detail-title">{study.title}</h2>
+                {study.syncStatus && <p>{syncMessage}</p>}
+              </div>
+              <button className="icon-button" type="button" aria-label="Cerrar" onClick={close}>
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-close" />
+                </svg>
+              </button>
+            </div>
+            <dl className="study-detail-fields">
+              <div>
+                <dt>Fecha del estudio</dt>
+                <dd>
+                  <time dateTime={study.date}>{formatStudyDate(study.date)}</time>
+                </dd>
+              </div>
+              <div>
+                <dt>Tipos de estudio</dt>
+                <dd>{study.types.join(', ') || 'Sin tipo'}</dd>
+              </div>
+              {study.specialty && (
+                <div>
+                  <dt>Especialidad</dt>
+                  <dd>{study.specialty}</dd>
+                </div>
+              )}
+              {study.doctor && (
+                <div>
+                  <dt>Profesional</dt>
+                  <dd>{study.doctor}</dd>
+                </div>
+              )}
+              {study.portal && (
+                <div>
+                  <dt>Institución</dt>
+                  <dd>{study.portal}</dd>
+                </div>
+              )}
+              {operation && (
+                <div>
+                  <dt>Operación</dt>
+                  <dd>{operation.name}</dd>
+                </div>
+              )}
+              {sourceAppointment && (
+                <div>
+                  <dt>Orden de origen</dt>
+                  <dd>
+                    {sourceAppointment.professional || 'Consulta médica'} (
+                    {formatStudyDate(sourceAppointment.date)})
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {reportId && (
+              <button className="button secondary" type="button" onClick={() => setReportId(null)}>
+                Volver al estudio anterior
+              </button>
+            )}
+            <section
+              className="study-detail-section study-detail-links"
+              aria-label="Archivos y enlaces"
+            >
+              {attachmentAvailable ? (
+                <button
+                  className="button primary"
+                  type="button"
+                  onClick={() => setViewerOpen(true)}
+                >
+                  Abrir informe
+                </button>
+              ) : study.pendingAttachment ? (
+                <p>Adjunto pendiente de sincronización</p>
+              ) : hasAttachment ? (
+                <p>Archivo adjunto no disponible</p>
+              ) : (
+                <p>Sin archivo adjunto</p>
+              )}
+              {viewerAvailable ? (
+                <a
+                  className="button secondary"
+                  href={study.viewer}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Abrir imágenes
+                </a>
+              ) : study.viewer ? (
+                <p>Visor no disponible</p>
+              ) : null}
+              {!!study.biomarkers?.length && (
+                <button
+                  ref={resultsTrigger}
+                  className="button secondary"
+                  type="button"
+                  onClick={() => setPage('results')}
+                >
+                  Ver resultados de laboratorio
+                </button>
+              )}
+            </section>
+            {copies.length > 0 && (
+              <section className="study-detail-section" aria-labelledby="study-detail-copies">
+                <h3 id="study-detail-copies">Copias impresas</h3>
+                <ul className="study-detail-copy-list">
+                  {copies.map(({ label, printed, status }) => (
+                    <li key={label}>
+                      <span>{label}</span>
+                      <span className="status-pill" data-tone={printed ? 'success' : 'neutral'}>
+                        {printed && (
+                          <svg className="icon" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        )}
+                        {printed ? status : 'Sin registro'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {downloadError && (
+              <p className="form-error" role="alert">
+                {downloadError}
+              </p>
+            )}
+            <div className="dialog-actions">
+              <button
+                className="button danger"
+                type="button"
+                disabled={Boolean(study.syncStatus) || downloading}
+                onClick={() => {
+                  close();
+                  onDelete(study);
+                }}
+              >
+                Eliminar
+              </button>
+              {canDownload && (
+                <button
+                  className="button secondary"
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => void handleDownload()}
+                >
+                  <svg className="icon" aria-hidden="true">
+                    <use href="#i-download" />
+                  </svg>
+                  {downloading ? 'Descargando…' : 'Descargar copia'}
+                </button>
+              )}
+              {canPrint && (
+                <button
+                  className="button secondary"
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => {
+                    close();
+                    onPrint?.(study);
+                  }}
+                >
+                  <svg className="icon" aria-hidden="true">
+                    <use href="#i-print" />
+                  </svg>
+                  Imprimir
+                </button>
+              )}
+              <button
+                className="button primary"
+                type="button"
+                disabled={Boolean(study.syncStatus) || downloading}
+                onClick={() => {
+                  close();
+                  onEdit(study);
+                }}
+              >
+                Editar
+              </button>
+            </div>
+          </>
+        )}
       </dialog>
+      {selectedSeries && (
+        <LabSeriesDetail
+          series={selectedSeries}
+          onClose={() => setSeriesKey(null)}
+          onReport={id => {
+            setSeriesKey(null);
+            if (id !== initialStudy.id) setReportId(id);
+            else setReportId(null);
+            setPage('detail');
+          }}
+          onEdit={id => {
+            const target =
+              records.find(item => item.id === id) ??
+              (id === initialStudy.id ? initialStudy : undefined);
+            if (target) {
+              close();
+              onEdit(target);
+            }
+          }}
+        />
+      )}
       {viewerOpen && (
         <DocumentViewerDialog
           study={study}

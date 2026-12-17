@@ -1,3 +1,4 @@
+import {DirectoryActions} from './DirectoryActions';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, driveDoctorRepo} from '@data';
 import {Outbox} from '@data/outbox';
@@ -342,6 +343,7 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                     </span>
                 )}
                 <div className="portal-card-actions">
+                    <DirectoryActions name={docName}>
                     <button
                         className="button ghost icon-button"
                         type="button"
@@ -364,6 +366,7 @@ export function Doctors({onViewStudies, onRetryLoad}: DoctorsProps) {
                             <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                         </button>
                     )}
+                    </DirectoryActions>
                 </div>
             </li>
         );

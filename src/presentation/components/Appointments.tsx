@@ -450,7 +450,7 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
           </button>
         </div>
       )}
-      <Reminders onRetryDirectories={onRetryDirectories} />
+      <Reminders onRetryDirectories={onRetryDirectories} compact={tab !== 'upcoming'} />
 
       {message && !selectedAppointment && (
         <p className="appointment-message" role="status">
@@ -529,8 +529,9 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
                   <div className="pending-order-body">
                     <strong>{order.attachment.name}</strong>
                     <p className="pending-order-meta">
-                      {order.appointment.professional || 'Consulta médica'}
-                      {' · '}
+                      {order.appointment.professional || 'Profesional sin registrar'}
+                      {order.appointment.specialty && ' · ' + order.appointment.specialty}
+                      {' · Emisión: '}
                       <time dateTime={order.appointment.date}>
                         {formatStudyDate(order.appointment.date)}
                       </time>
@@ -591,7 +592,7 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
           {tab === 'upcoming' && activeAppointments.length > 0 && (
             <section className="appointments-group" aria-labelledby="appointments-active-title">
               <div className="appointments-group-head">
-                <h3 id="appointments-active-title">Próximos y pendientes de cierre</h3>
+                <h3 id="appointments-active-title">Próximos turnos y consultas por registrar</h3>
                 <span className="count-badge">{activeAppointments.length}</span>
               </div>
               <ul className="record-card-grid appointment-list">
@@ -645,6 +646,15 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
         )
       )}
 
+      {tab === 'orders' &&
+        !pendingOrders.length &&
+        !directoryFailures.value.includes('appointments') && (
+          <p className="appointment-inline-empty" role="status">
+            {normalizedQuery
+              ? 'No hay órdenes pendientes que coincidan con la búsqueda.'
+              : 'No hay órdenes de estudio pendientes.'}
+          </p>
+        )}
       {tab === 'orders' && (
         <MedicalEvents query={normalizedQuery} onRetryDirectories={onRetryDirectories} />
       )}

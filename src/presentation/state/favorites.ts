@@ -14,6 +14,11 @@ export const favoriteUndoAvailable = () => {
   return lastChange.value !== null;
 };
 
+export const favoriteUndoChange = () => {
+  synchronizeScope();
+  return lastChange.value;
+};
+
 function entry(kind: FavoriteKind, id: string): string {
   return JSON.stringify([kind, id]);
 }

@@ -4,7 +4,6 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { StudyDetailDialog } from './StudyDetailDialog';
 import { isFavorite, toggleFavorite } from '../state/favorites';
 import { StudyCardThumbnail } from './StudyCardThumbnail';
-import { StudyCompareDialog } from './StudyCompareDialog';
 import { StudyBatchDialog } from './StudyBatchDialog';
 import {
   formatStudyDate,
@@ -83,7 +82,11 @@ interface StudyListProps {
   onShareMultiple?: (studies: Study[]) => void;
   onPrint?: (study: Study) => void;
   sortOrder?: StudySortOrder;
-  renderControls?: (selectionButton: ComponentChildren) => ComponentChildren;
+  renderControls?: (
+    selectionButton: ComponentChildren,
+    count?: number,
+    views?: ComponentChildren
+  ) => ComponentChildren;
   studies: Study[];
   emptyState?: ComponentChildren;
   pageSize?: number;
@@ -103,8 +106,6 @@ export function StudyList({
 }: StudyListProps) {
   const [layout, setLayout] = useState<'table' | 'cards'>('table');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [comparing, setComparing] = useState(false);
   const studiesList = useMemo(
     () =>
       favoritesOnly
@@ -112,18 +113,6 @@ export function StudyList({
         : suppliedStudies,
     [suppliedStudies, favoritesOnly, ...suppliedStudies.map(study => isFavorite('study', study.id))]
   );
-  const compareStudies = compareIds
-    .map(id => suppliedStudies.find(study => study.id === id))
-    .filter((study): study is Study => Boolean(study));
-  const toggleCompare = (study: Study) => {
-    setCompareIds(previous =>
-      previous.includes(study.id)
-        ? previous.filter(id => id !== study.id)
-        : previous.length < 3
-          ? [...previous, study.id]
-          : previous
-    );
-  };
   const [detailId, setDetailId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selecting, setSelecting] = useState(false);
@@ -199,54 +188,47 @@ export function StudyList({
     </button>
   );
 
+  const views = (
+    <div className="library-view-tools">
+      <div className="library-view-switch" aria-label="Vista de biblioteca">
+        <button
+          type="button"
+          className="button secondary button-sm"
+          aria-pressed={layout === 'table'}
+          onClick={() => setLayout('table')}
+        >
+          Lista
+        </button>
+        <button
+          type="button"
+          className="button secondary button-sm"
+          aria-pressed={layout === 'cards'}
+          onClick={() => setLayout('cards')}
+        >
+          Tarjetas
+        </button>
+      </div>
+      <button
+        type="button"
+        className="button secondary button-sm"
+        aria-pressed={favoritesOnly}
+        onClick={() => setFavoritesOnly(!favoritesOnly)}
+      >
+        Favoritos
+      </button>
+    </div>
+  );
+
   return (
     <>
-      {renderControls ? renderControls(selectionButton) : selectionButton}
-      <div className="library-view-tools">
-        <div className="library-view-switch" aria-label="Vista de biblioteca">
-          <button
-            type="button"
-            className="button secondary button-sm"
-            aria-pressed={layout === 'table'}
-            onClick={() => setLayout('table')}
-          >
-            Lista
-          </button>
-          <button
-            type="button"
-            className="button secondary button-sm"
-            aria-pressed={layout === 'cards'}
-            onClick={() => setLayout('cards')}
-          >
-            Tarjetas
-          </button>
-        </div>
-        <button
-          type="button"
-          className="button secondary button-sm"
-          aria-pressed={favoritesOnly}
-          onClick={() => setFavoritesOnly(!favoritesOnly)}
-        >
-          Favoritos
-        </button>
-        <button
-          type="button"
-          className="button secondary button-sm"
-          disabled={compareStudies.length < 2}
-          onClick={() => setComparing(true)}
-        >
-          Comparar{compareIds.length > 0 && ` (${compareIds.length}/3)`}
-        </button>
-        {compareIds.length > 0 && (
-          <button
-            type="button"
-            className="button quiet button-sm"
-            onClick={() => setCompareIds([])}
-          >
-            Limpiar comparación
-          </button>
-        )}
-      </div>
+      {renderControls ? (
+        renderControls(selectionButton, studiesList.length, views)
+      ) : (
+        <>
+          {selectionButton}
+          {views}
+        </>
+      )}
       {batchMessage && (
         <p className="library-selection-count" role="status">
           {batchMessage}
@@ -465,27 +447,7 @@ export function StudyList({
                               aria-pressed={isFavorite('study', study.id)}
                               onClick={() => toggleFavorite('study', study.id)}
                             >
-                              ★
-                            </button>
-                            <button
-                              type="button"
-                              className="button quiet button-sm"
-                              aria-pressed={compareIds.includes(study.id)}
-                              disabled={
-                                Boolean(study.syncStatus) ||
-                                (compareIds.length >= 3 && !compareIds.includes(study.id))
-                              }
-                              onClick={() => toggleCompare(study)}
-                            >
-                              Comparar
-                            </button>
-                            <button
-                              type="button"
-                              className="button quiet button-sm"
-                              disabled={Boolean(study.syncStatus)}
-                              onClick={() => onEdit(study)}
-                            >
-                              Editar
+                              {isFavorite('study', study.id) ? '★' : '☆'}
                             </button>
                             <StudySource
                               icon="file"
@@ -553,9 +515,6 @@ export function StudyList({
             Siguiente
           </button>
         </nav>
-      )}
-      {comparing && compareStudies.length >= 2 && (
-        <StudyCompareDialog studies={compareStudies} onClose={() => setComparing(false)} />
       )}
       {batchOpen && (
         <StudyBatchDialog

@@ -1,3 +1,4 @@
+import {DirectoryActions} from './DirectoryActions';
 /**
  * Componente **Portals** – Vista de directorio de portales e instituciones médicas.
  *
@@ -292,6 +293,7 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                                     )}
                                 </div>
                                 <div className="portal-card-actions">
+                                    <DirectoryActions name={portal.displayName}>
                                     <button className="button ghost icon-button" type="button"
                                             aria-label={`Editar ${portal.displayName}`}
                                             title="Editar portal"
@@ -304,6 +306,7 @@ export function Portals({onViewStudies}: { onViewStudies: (portal: string) => vo
                                             disabled={busy} onClick={() => void remove(portal)}>
                                         <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                                     </button>
+                                    </DirectoryActions>
                                 </div>
                             </li>
                         );

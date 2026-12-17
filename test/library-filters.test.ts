@@ -41,6 +41,7 @@ it('shows study type filters directly and filters the library', async () => {
         offline: false, onRetryDirectories: async () => {}, pendingChangesCount: 0,
     }), root));
     expect(root.querySelector('.library-views')).toBeNull();
+    await act(() => root.querySelector<HTMLButtonElement>('.library-toggle-filters')!.click());
     const trigger = root.querySelector<HTMLElement>('#categories [role="combobox"]')!;
     expect(trigger).not.toBeNull();
     await act(() => trigger.click());
@@ -109,6 +110,7 @@ it('combines multiple selected types with dropdown filters and clears active fil
     expect(root.querySelector('select[aria-label="Filtrar por institución"]')).toBeNull();
     expect(root.querySelector('.library-list-toolbar')).toBeNull();
     expect(root.querySelector('.library-clear-filters')).toBeNull();
+    await act(() => root.querySelector<HTMLButtonElement>('.library-toggle-filters')!.click());
     const doctorSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]')!;
     const titles = () => [...root.querySelectorAll('.study-title')].map((title) => title.textContent);
 
@@ -211,6 +213,7 @@ it('filters the library by year, professional, and specialty dropdowns and reset
         offline: false, onRetryDirectories: async () => {}, pendingChangesCount: 0,
     }), root));
 
+    await act(() => root.querySelector<HTMLButtonElement>('.library-toggle-filters')!.click());
     const yearSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por año"]')!;
     const doctorSelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por profesional"]')!;
     const specialtySelect = root.querySelector<HTMLSelectElement>('select[aria-label="Filtrar por especialidad"]')!;

@@ -7,6 +7,10 @@ import {
   error,
   view,
   libraryQuery,
+  libraryYear,
+  librarySpecialty,
+  categoryTypes,
+  visibleStudies,
   libraryPortal,
   libraryDoctor,
   libraryOperation,
@@ -32,6 +36,22 @@ import { ClinicalTimeline } from './ClinicalTimeline';
 import { LaboratoryView } from './LaboratoryView';
 import type { OrderResultRequest } from './AppointmentDetailDialog';
 import type { Study, StudyDraft, ViewMode } from '@domain/models';
+
+function FilterPill({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <span className="active-filter-pill">
+      {label}
+      <button
+        type="button"
+        className="button quiet button-sm"
+        aria-label={`Quitar filtro ${label}`}
+        onClick={onRemove}
+      >
+        Quitar
+      </button>
+    </span>
+  );
+}
 
 const directoryByView: Partial<Record<ViewMode, readonly DirectoryResource[]>> = {
   portales: ['portals'],
@@ -97,7 +117,11 @@ export function StudyListContainer({
     });
   }
 
-  function renderControls(selectionButton?: ComponentChildren) {
+  function renderControls(
+    selectionButton?: ComponentChildren,
+    count = studiesList.length,
+    views?: ComponentChildren
+  ) {
     return (
       <>
         <div className="section-head library-search-head">
@@ -106,7 +130,7 @@ export function StudyListContainer({
               Estudios guardados
             </h2>
             <span id="count" className="count" aria-live="polite" aria-atomic="true">
-              {studiesList.length}
+              {hasFilters || count !== visibleStudies.value.length ? `${count} de ${visibleStudies.value.length}` : count}
               <span className="sr-only"> estudios</span>
             </span>
           </div>
@@ -135,7 +159,9 @@ export function StudyListContainer({
                 <use href="#i-chevron-down" />
               </svg>
             </button>
-            <LibraryTabs availableTypes={availableTypes} />
+            <div className="library-advanced-filters" hidden={!filtersOpen}>
+              <LibraryTabs availableTypes={availableTypes} />
+            </div>
 
             {hasFilters && !isLoading && !loadError && (
               <button
@@ -147,23 +173,61 @@ export function StudyListContainer({
               </button>
             )}
           </div>
-          <label className="library-sort">
-            Ordenar
-            <select
-              value={sortOrder.value}
-              onChange={event => (sortOrder.value = event.currentTarget.value as StudySortOrder)}
-            >
-              <option value="date-desc">Fecha, recientes primero</option>
-              <option value="date-asc">Fecha, antiguos primero</option>
-              <option value="title">Nombre, A a Z</option>
-              <option value="title-desc">Nombre, Z a A</option>
-              <option value="doctor">Profesional, A a Z</option>
-              <option value="doctor-desc">Profesional, Z a A</option>
-              <option value="portal">Institución, A a Z</option>
-              <option value="portal-desc">Institución, Z a A</option>
-              <option value="type">Tipo</option>
-            </select>
-          </label>
+          <div className="library-control-row">
+            <label className="library-sort">
+              Ordenar
+              <select
+                value={sortOrder.value}
+                onChange={event => (sortOrder.value = event.currentTarget.value as StudySortOrder)}
+              >
+                <option value="date-desc">Fecha, recientes primero</option>
+                <option value="date-asc">Fecha, antiguos primero</option>
+                <option value="title">Nombre, A a Z</option>
+                <option value="title-desc">Nombre, Z a A</option>
+                <option value="doctor">Profesional, A a Z</option>
+                <option value="doctor-desc">Profesional, Z a A</option>
+                <option value="portal">Institución, A a Z</option>
+                <option value="portal-desc">Institución, Z a A</option>
+                <option value="type">Tipo</option>
+              </select>
+            </label>
+            {views}
+          </div>
+        </div>
+        <div className="library-active-filters">
+          {libraryQuery.value.trim() && (
+            <FilterPill
+              label={`Búsqueda: ${libraryQuery.value}`}
+              onRemove={() => (libraryQuery.value = '')}
+            />
+          )}
+          {categoryTypes.value.map(type => (
+            <FilterPill
+              key={type}
+              label={`Tipo: ${type}`}
+              onRemove={() =>
+                (categoryTypes.value = categoryTypes.value.filter(item => item !== type))
+              }
+            />
+          ))}
+          {libraryYear.value && (
+            <FilterPill
+              label={`Año: ${libraryYear.value}`}
+              onRemove={() => (libraryYear.value = '')}
+            />
+          )}
+          {libraryDoctor.value && (
+            <FilterPill
+              label={`Profesional: ${libraryDoctor.value}`}
+              onRemove={() => (libraryDoctor.value = '')}
+            />
+          )}
+          {librarySpecialty.value && (
+            <FilterPill
+              label={`Especialidad: ${librarySpecialty.value}`}
+              onRemove={() => (librarySpecialty.value = '')}
+            />
+          )}
         </div>
         {libraryStudyFilter.value && (
           <p className="active-filter-pill">

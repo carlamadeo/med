@@ -147,6 +147,8 @@ describe('HealthProfileView', () => {
 
     it('saves the profile in the local demo and prints a one-page summary', async () => {
         await act(() => render(h(HealthProfileView, {}), root));
+        expect(root.querySelector('.health-profile-form')).toBeNull();
+        await act(() => [...root.querySelectorAll('button')].find(button => button.textContent?.includes('Editar ficha médica'))!.click());
         const form = root.querySelector<HTMLFormElement>('.health-profile-form')!;
         (form.elements.namedItem('fullName') as HTMLInputElement).value = 'Ana Prueba';
         (form.elements.namedItem('bloodType') as HTMLSelectElement).value = 'A+';
@@ -158,6 +160,8 @@ describe('HealthProfileView', () => {
             fullName: 'Ana Prueba', bloodType: 'A+', allergies: ['Penicilina', 'Látex'],
         }));
         expect(root.textContent).toContain('Ficha guardada');
+        expect(root.querySelector('.health-profile-form')).toBeNull();
+        expect(root.querySelector('.profile-read')?.textContent).toContain('Penicilina, Látex');
 
         HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
             this.setAttribute('open', '');
@@ -169,6 +173,19 @@ describe('HealthProfileView', () => {
         expect(dialog.textContent).toContain('Penicilina, Látex');
         expect(dialog.textContent).toContain('Paracetamol');
         expect(document.querySelector('body > .clinical-summary-print-output')?.textContent).toContain('Ana Prueba');
+    });
+
+    it('discards edits on cancel and keeps the saved profile visible', async () => {
+        healthProfile.value = {...baseDraft, id: 'profile', revision: '1'};
+        await act(() => render(h(HealthProfileView, {}), root));
+        const button = (text: string) => [...root.querySelectorAll('button')].find(item => item.textContent?.includes(text))!;
+        await act(() => button('Editar ficha médica').click());
+        const name = root.querySelector<HTMLInputElement>('input[name="fullName"]')!;
+        name.value = 'Nombre sin guardar';
+        await act(() => button('Cancelar').click());
+        expect(root.querySelector('.health-profile-form')).toBeNull();
+        expect(root.querySelector('.profile-read')?.textContent).toContain('Ana Prueba');
+        expect(healthProfile.value?.fullName).toBe('Ana Prueba');
     });
 
     it('adds and persists preventive checks in the local demo', async () => {
@@ -188,6 +205,8 @@ describe('HealthProfileView', () => {
             revision: '1',
         }];
         await act(() => render(h(HealthProfileView, {}), root));
+        expect(root.querySelector('.health-profile-form')).toBeNull();
+        await act(() => [...root.querySelectorAll('button')].find(button => button.textContent?.includes('Editar ficha médica'))!.click());
         const addBtn = [...root.querySelectorAll('button')].find(b => b.textContent?.includes('+ Control preventivo'))!;
         await act(() => addBtn.click());
         const nameInput = root.querySelector<HTMLInputElement>('input[aria-label="Nombre del control preventivo"]')!;

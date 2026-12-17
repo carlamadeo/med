@@ -3,6 +3,7 @@ import { biomarkerSeries } from '@domain/health-tracking';
 import { formatStudyDate, hasStudyAttachment } from '@domain/library';
 import type { Study } from '@domain/models';
 import { matchesWordPrefix, normalize } from '@domain/utils';
+import { labCategory } from '../utils/labCategory';
 import { isFavorite, toggleFavorite } from '../state/favorites';
 import { offline, view, visibleStudies } from '../state/store';
 import { LabBatchDialog } from './LabBatchDialog';
@@ -14,48 +15,6 @@ interface LaboratoryViewProps {
   onEditStudy: (study: Study) => void;
   onDeleteStudy: (study: Study) => void;
   onPrintStudy?: (study: Study) => void;
-}
-
-function category(name: string): string {
-  const key = normalize(name);
-  if (/hemoglobina|hematocrito|leucocitos|eritrocitos|plaquetas|rdw|vcm|hcm|chcm/.test(key))
-    return 'Hemograma';
-  if (/colesterol|trigliceridos|glucemia|hba1c/.test(key)) return 'Metabolismo';
-  if (/alt|ast|ggt|bilirrubina|fosfatasa|albumina/.test(key)) return 'Hígado y proteínas';
-  if (/creatinina|urea|sodio|potasio|cloro|calcio|acido urico/.test(key))
-    return 'Riñón y electrolitos';
-  if (/tsh|t4|t3/.test(key)) return 'Tiroides';
-  if (/vitamina|ferritina|ferremia/.test(key)) return 'Vitaminas y hierro';
-  return 'Otros indicadores';
-}
-
-function LabMiniTrend({
-  points,
-}: {
-  points: ReturnType<typeof biomarkerSeries>[number]['points'];
-}) {
-  const safe = points.filter(p => !p.scaleSuspect && Number.isFinite(p.value));
-  if (safe.length < 2) return null;
-  const start = Date.parse(safe[0]!.date);
-  const end = Date.parse(safe.at(-1)!.date);
-  const min = Math.min(...safe.map(p => p.value));
-  const max = Math.max(...safe.map(p => p.value));
-  const coords = safe.map(p => [
-    end === start ? 60 : 4 + ((Date.parse(p.date) - start) / (end - start)) * 112,
-    28 - ((p.value - min) / (max - min || 1)) * 24,
-  ]);
-  return (
-    <svg className="lab-mini-trend" viewBox="0 0 120 32" role="img" aria-label="Tendencia temporal">
-      <polyline
-        points={coords.map(pair => pair.join(',')).join(' ')}
-        fill="none"
-        className="lab-line"
-      />
-      {coords.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="2.5" className="lab-dot" />
-      ))}
-    </svg>
-  );
 }
 
 function referenceRange(
@@ -78,30 +37,12 @@ function referenceRange(
 export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: LaboratoryViewProps) {
   const [query, setQuery] = useState('');
   const [batchOpen, setBatchOpen] = useState(false);
-  const [tab, setTab] = useState<'all' | 'favorites' | 'review'>('all');
+  const [tab, setTab] = useState<'all' | 'favorites'>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const records = visibleStudies.value;
   const series = useMemo(() => biomarkerSeries(records), [records]);
-  const review = useMemo(
-    () =>
-      records
-        .map(study => ({
-          study,
-          rows: series.flatMap(s =>
-            s.points.filter(p => p.studyId === study.id && p.status === 'provisional')
-          ),
-        }))
-        .filter(item => item.rows.length)
-        .sort(
-          (a, b) =>
-            b.rows.filter(p => p.warnings.length > 1).length -
-              a.rows.filter(p => p.warnings.length > 1).length ||
-            b.study.date.localeCompare(a.study.date)
-        ),
-    [records, series]
-  );
   const batchStudies = useMemo(
     () =>
       records
@@ -121,7 +62,9 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
       (tab !== 'favorites' || isFavorite('lab', s.key)) &&
       (!query.trim() || matchesWordPrefix(normalize(s.indicator + ' ' + s.unit), normalize(query)))
   );
-  const categories = [...new Set(filtered.map(s => category(s.indicator)))];
+  const categories = [...new Set(filtered.map(s => labCategory(s.indicator)))].sort((a, b) =>
+    a === 'Otros indicadores' ? 1 : b === 'Otros indicadores' ? -1 : a.localeCompare(b, 'es-AR')
+  );
   const current = series.find(s => s.key === selected);
   const detailStudy = records.find(s => s.id === detailId);
   function restoreTrigger() {
@@ -150,7 +93,8 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
           <p className="eyebrow">Seguimiento</p>
           <h2 id="laboratory-title">Laboratorio y biomarcadores</h2>
           <p className="laboratory-desc">
-            Consultá resultados históricos y revisá los datos de cada informe.
+            Consultá resultados históricos. Los datos extraídos automáticamente pueden contener
+            errores. Cotejalos con el informe original.
           </p>
         </div>
         {batchStudies.length > 0 && (
@@ -168,7 +112,6 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
           [
             ['all', 'Todos'],
             ['favorites', 'Favoritos'],
-            ['review', 'Revisión'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -178,153 +121,89 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
             onClick={() => setTab(id)}
           >
             {label}
-            {id === 'review' ? ` (${review.length})` : ''}
           </button>
         ))}
       </div>
-      {tab === 'review' ? (
-        <div className="lab-review">
-          <h3>Informes para revisar</h3>
-          <p>
-            Comprobá valores, unidades y referencias con el informe original antes de corregirlos.
-          </p>
-          {review.length ? (
-            review.map(({ study, rows }) => (
-              <section key={study.id}>
-                <h4>
-                  {study.title} · {formatStudyDate(study.date)}
-                </h4>
-                <ul>
-                  {rows.map((p, i) => (
-                    <li key={i}>
-                      <strong>{p.original.indicator}</strong> · {labNumber(p.original.value)}{' '}
-                      {p.original.unit}
-                      <small>{p.warnings.join(' · ')}</small>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  className="button secondary"
-                  onClick={e => report(study.id, e.currentTarget)}
-                >
-                  Ver informe
-                </button>{' '}
-                <button className="button secondary" onClick={() => edit(study.id)}>
-                  Corregir estudio
-                </button>
-              </section>
-            ))
-          ) : (
-            <p>No hay resultados para revisar.</p>
-          )}
-        </div>
-      ) : (
-        <>
-          <label className="lab-search">
-            Buscar indicador
-            <input
-              type="search"
-              value={query}
-              placeholder="Ej. Glucemia, TSH"
-              onInput={e => setQuery(e.currentTarget.value)}
-            />
-          </label>
-          {categories.map(name => (
-            <section className="lab-category" key={name}>
-              <h3>{name}</h3>
-              <div className="lab-table">
-                <div className="lab-table-head" aria-hidden="true">
-                  <span>Indicador</span>
-                  <span>Último resultado</span>
-                  <span>Estado</span>
-                  <span>Acciones</span>
-                </div>
-                {filtered
-                  .filter(s => category(s.indicator) === name)
-                  .map(s => {
-                    const latest = s.points.at(-1)!;
-                    const reference = s.points.findLast(p => p.status === 'validated');
-                    const state =
-                      latest.status === 'provisional'
-                        ? 'Provisional'
-                        : latest.scaleSuspect
-                          ? 'Revisar escala'
-                          : latest.referenceStatus === 'unknown'
-                            ? 'Sin referencia'
-                            : {
-                                low: 'Por debajo',
-                                high: 'Por encima',
-                                within: 'En rango',
-                                unknown: 'Sin referencia',
-                              }[latest.referenceStatus];
-                    return (
-                      <div className="lab-table-row" key={s.key}>
+      <>
+        <label className="lab-search">
+          Buscar indicador
+          <input
+            type="search"
+            value={query}
+            placeholder="Ej. Glucemia, TSH"
+            onInput={e => setQuery(e.currentTarget.value)}
+          />
+        </label>
+        {categories.map(name => (
+          <details className="lab-category" key={name} open>
+            <summary>{name}</summary>
+            <div className="lab-table">
+              {filtered
+                .filter(s => labCategory(s.indicator) === name)
+                .map(s => {
+                  const latest = s.points.at(-1)!;
+                  const reference = latest.status === 'validated' ? latest : undefined;
+                  return (
+                    <div className="lab-table-row" key={s.key}>
+                      <button
+                        className="lab-row-open"
+                        aria-haspopup="dialog"
+                        aria-label={`Evolución de ${s.indicator} · ${s.unit}`}
+                        onClick={e => {
+                          trigger.current = e.currentTarget;
+                          setSelected(s.key);
+                        }}
+                      >
                         <strong>{s.indicator}</strong>
                         <span>
-                          {labNumber(latest.value)} {s.unit}
+                          {Number.isFinite(latest.value)
+                            ? labNumber(latest.value)
+                            : labNumber(latest.original.value)}{' '}
+                          {Number.isFinite(latest.value) ? s.unit : latest.original.unit}
                           <small>{formatStudyDate(latest.date)}</small>
-                          <LabMiniTrend points={s.points} />
+                          {latest.scaleSuspect && <small>Escala inusual. Cotejá el informe.</small>}
                         </span>
                         <span>
-                          {state}
-                          <small>
-                            {reference
-                              ? referenceRange(reference, s.unit)
-                              : 'Sin referencia validada'}
-                          </small>
-                          {reference && (
-                            <small>
-                              {formatStudyDate(reference.date)} · {reference.studyTitle}
-                            </small>
-                          )}
+                          <small>Referencia</small>
+                          {reference
+                            ? referenceRange(reference, s.unit)
+                            : 'Sin referencia validada'}
                         </span>
-                        <div className="lab-row-actions">
-                          <button
-                            className="button secondary button-sm"
-                            aria-haspopup="dialog"
-                            onClick={e => {
-                              trigger.current = e.currentTarget;
-                              setSelected(s.key);
-                            }}
-                          >
-                            Evolución
-                          </button>
-                          <button
-                            className="button ghost button-sm"
-                            aria-label={`Favorito: ${s.indicator}`}
-                            aria-pressed={isFavorite('lab', s.key)}
-                            onClick={() => toggleFavorite('lab', s.key)}
-                          >
-                            {isFavorite('lab', s.key) ? '★' : '☆'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </section>
-          ))}
-          {!filtered.length && (
-            <p>
-              {query
-                ? 'No hay indicadores que coincidan.'
-                : tab === 'favorites'
-                  ? 'Todavía no guardaste indicadores favoritos.'
-                  : 'Todavía no cargaste resultados de laboratorio.'}
-            </p>
-          )}
-          {!series.length && (
-            <button
-              className="button secondary"
-              onClick={() => {
-                view.value = 'cronologia';
-              }}
-            >
-              Ir a la biblioteca
-            </button>
-          )}
-        </>
-      )}
+                      </button>
+                      <button
+                        className="lab-favorite"
+                        aria-label={`Favorito: ${s.indicator}`}
+                        aria-pressed={isFavorite('lab', s.key)}
+                        onClick={() => toggleFavorite('lab', s.key)}
+                      >
+                        {isFavorite('lab', s.key) ? '★' : '☆'}
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          </details>
+        ))}
+        {!filtered.length && (
+          <p>
+            {query
+              ? 'No hay indicadores que coincidan.'
+              : tab === 'favorites'
+                ? 'Todavía no guardaste indicadores favoritos.'
+                : 'Todavía no cargaste resultados de laboratorio.'}
+          </p>
+        )}
+        {!series.length && (
+          <button
+            className="button secondary"
+            onClick={() => {
+              view.value = 'cronologia';
+            }}
+          >
+            Ir a la biblioteca
+          </button>
+        )}
+      </>
       {batchOpen && <LabBatchDialog studies={batchStudies} onClose={() => setBatchOpen(false)} />}
       {current && (
         <LabSeriesDetail

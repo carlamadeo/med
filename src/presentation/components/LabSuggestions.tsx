@@ -52,8 +52,7 @@ export function LabSuggestions({
     <fieldset className="lab-suggestions">
       <legend>Resultados encontrados</legend>
       <p className="hint">
-        Marcá las filas que quieras guardar. Si necesitás corregirlas antes, pulsá Agregar
-        resultados seleccionados.
+        Marcá las filas que quieras agregar a los resultados. Cotejalas con el informe original.
       </p>
       <div className="lab-extraction-actions">
         <button

@@ -22,7 +22,7 @@ it('shows linked sample records in local mode and resets them when starting a fr
         await vi.waitFor(() => expect($('#library').textContent).toContain(sample));
     }
     await act(() => $('#nav-perfil').click());
-    expect($<HTMLInputElement>('input[name=fullName]').value).toBe('Lucía Martínez (demo)');
+    expect($('.profile-read').textContent).toContain('Lucía Martínez (demo)');
     expect(appointments.value.some(item => item.status === 'scheduled' && item.date > new Date().toISOString().slice(0, 10))).toBe(true);
 
     await act(() => {

@@ -1,3 +1,4 @@
+import {DirectoryActions} from './DirectoryActions';
 import {enqueueOffline} from '../utils/enqueueOffline';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {driveAuth, driveOperationRepo, driveStudyRepo, DriveConflictError} from '@data';
@@ -435,6 +436,7 @@ export function Operations({onRetryDirectories}: {onRetryDirectories: () => Prom
                                         disabled={Boolean(operation.syncStatus)}
                                         onClick={() => setDetailId(operation.id)}>Vincular estudios
                                 </button>
+                                <DirectoryActions name={operation.name}>
                                 <button className="button ghost icon-button" type="button" aria-label="Editar"
                                         title="Editar operación" disabled={Boolean(operation.syncStatus)}
                                         onClick={() => openEdit(operation)}>
@@ -446,6 +448,7 @@ export function Operations({onRetryDirectories}: {onRetryDirectories: () => Prom
                                         onClick={() => void remove(operation)}>
                                     <svg className="icon" aria-hidden="true"><use href="#i-trash"/></svg>
                                 </button>
+                                </DirectoryActions>
                             </div>
                         </div>
                     </li>;

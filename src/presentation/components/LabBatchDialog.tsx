@@ -166,7 +166,7 @@ export function LabBatchDialog({ studies, onClose }: LabBatchDialogProps) {
             ? {
                 ...report,
                 include: false,
-                message: failures.get(report.study.id) ?? 'Guardado · Pendiente de revisión',
+                message: failures.get(report.study.id) ?? 'Guardado',
               }
             : report
         )
@@ -277,8 +277,8 @@ export function LabBatchDialog({ studies, onClose }: LabBatchDialogProps) {
           {phase === 'review' && (
             <>
               <p className="hint">
-                Los resultados nuevos quedarán pendientes de revisión en Laboratorio. Podés excluir
-                un informe antes de guardar.
+                Cotejá los resultados extraídos con el informe original. Podés excluir un informe
+                antes de guardar.
               </p>
               {reports.some(report => report.imported.length > 0) && (
                 <div className="lab-extraction-actions">

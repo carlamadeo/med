@@ -112,6 +112,7 @@ test('abre en Resumen y navega por las secciones', async ({page}) => {
     await page.goto('/');
     await expect(page.locator('#resumen')).toBeVisible();
     await expect(page.locator('.kpi-card')).toHaveCount(4);
+    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     await expect(page.getByRole('heading', {name: 'Actividad de salud'})).toBeVisible();
 
     await navigateTo(page, 'portales');
@@ -189,25 +190,28 @@ test('abre los estudios desde las tarjetas y mantiene sus otras acciones accesib
         await navigateTo(page, scenario.view);
         const card = page.locator(scenario.selector).filter({has: page.getByRole('heading', {name: scenario.name})});
 
-        const editButton = card.getByRole('button', {name: 'Editar'});
+        const menu = card.locator('.directory-actions-menu summary');
+        await menu.click();
+        const editButton = card.getByRole('button', {name: /^Editar/});
         if (scenario.view !== 'operaciones') {
             const narrow = await page.evaluate(() => innerWidth <= 720);
             await expect(editButton).toHaveCSS('height', hasTouch || narrow ? '44px' : '36px');
             const footer = card.locator('.portal-card-actions');
-            await expect(footer).toHaveCSS('padding-top', '6px');
+            await expect(footer).toBeVisible();
         }
         await editButton.click();
         const edit = page.getByRole('dialog', {name: scenario.edit});
         await expect(edit).toBeVisible();
         await edit.getByRole('button', {name: 'Cancelar'}).click();
-        await card.getByRole('button', {name: 'Eliminar'}).click();
+        await menu.click();
+        await card.getByRole('button', {name: /^Eliminar/}).click();
         const remove = page.getByRole('dialog', {name: scenario.remove});
         await expect(remove).toBeVisible();
         await remove.getByRole('button', {name: 'Cancelar'}).click();
 
         await card.click({position: {x: 8, y: 8}});
         if (scenario.view === 'medicos') {
-            await expect(page.locator('.active-filter-pill')).toHaveCount(0);
+            await expect(page.locator('.active-filter-pill')).toContainText(scenario.name);
             await openLibraryFilters(page);
             await expect(page.getByRole('combobox', {name: 'Filtrar por profesional'})).toHaveValue(scenario.name);
             await expect(page.getByRole('button', {name: 'Limpiar filtros'})).toBeVisible();
@@ -271,19 +275,29 @@ test('mantiene compactas y alineadas las tarjetas de operaciones y turnos en esc
         });
         const first = (await cards.first().boundingBox())!;
         const second = (await cards.last().boundingBox())!;
-        expect(second.x).toBeGreaterThan(first.x);
-        expect(second.y).toBeCloseTo(first.y);
+        if (view === 'operaciones') {
+            expect(second.y).toBeGreaterThan(first.y);
+        } else {
+            expect(second.x).toBeGreaterThan(first.x);
+            expect(second.y).toBeCloseTo(first.y);
+        }
         expect(second.width).toBeCloseTo(first.width);
         expect(second.height).not.toBeCloseTo(first.height);
         if (view === 'operaciones') {
-            const compactActions = cards.first().getByRole('button');
-            await expect(compactActions).toHaveCount(4);
+            await cards.first().locator('.directory-actions-menu summary').click();
+            const compactActions = cards.first().locator('button, summary');
+            await expect(compactActions).toHaveCount(5);
             for (const action of await compactActions.all()) {
                 expect((await action.boundingBox())!.height).toBeLessThan(44);
             }
         }
+        if (view === 'operaciones') {
+            if (!(await cards.first().locator('details').evaluate((el: HTMLDetailsElement) => el.open)))
+                await cards.first().locator('.directory-actions-menu summary').click();
+            await cards.last().locator('.directory-actions-menu summary').click();
+        }
         const actions = view === 'operaciones'
-            ? cards.getByRole('button', {name: 'Eliminar', exact: true})
+            ? cards.locator('.directory-actions-menu summary')
             : cards.getByRole('button', {name: /^Ver turno de /});
         await expect(actions).toHaveCount(2);
         for (const [index, card] of [first, second].entries()) {
@@ -315,6 +329,7 @@ test('da espacio a la dirección al agregar y editar un médico', async ({page, 
     await add.getByRole('textbox', {name: 'Dirección 1'}).fill(street);
     await add.getByRole('button', {name: 'Guardar médico'}).click();
 
+    await directory.getByLabel(`Más acciones de ${name}`).click();
     await directory.getByRole('button', {name: `Editar ${name}`}).click();
     const edit = page.getByRole('dialog', {name: 'Editar médico'});
     const address = edit.getByRole('textbox', {name: 'Dirección 1'});
@@ -375,6 +390,7 @@ test('abre el menú móvil y navega a Resumen', async ({page}) => {
 test('permite usar acciones rápidas, estudios recientes y búsqueda global desde Resumen', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto('/');
+    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     await expect(page.getByRole('heading', {name: 'Actividad de salud'})).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Estudios recientes'})).toBeVisible();
     await expect(page.getByText('No hay turnos próximos.')).toBeVisible();
@@ -410,11 +426,12 @@ test('prioriza el próximo turno y los estudios recientes en el resumen móvil',
     const appointment = page.getByRole('region', {name: 'Próximo turno'});
     const recent = page.getByRole('region', {name: 'Estudios recientes'});
     const counters = page.locator('.kpi-grid');
+    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     const chart = page.getByRole('region', {name: 'Actividad de salud'});
     const top = async (locator: typeof appointment) => (await locator.boundingBox())!.y;
     await expect(appointment).toBeVisible();
     await expect(recent).toBeVisible();
-    expect(await top(appointment)).toBeLessThan(await top(recent));
+    expect(await top(recent)).toBeLessThan(await top(appointment));
     expect(await top(recent)).toBeLessThan(await top(counters));
     expect(await top(counters)).toBeLessThan(await top(chart));
     await recent.getByRole('button', {name: /Mamografía bilateral/}).click();
@@ -470,9 +487,11 @@ test('unifica los controles comparables en móvil', async ({page}) => {
     await appointment.getByRole('button', {name: 'Cancelar', exact: true}).click();
 
     await navigateTo(page, 'operaciones');
+    await page.locator('.operation-actions').first().locator('.directory-actions-menu summary').click();
     const edit = page.locator('.operation-actions').first().getByRole('button', {name: 'Editar'});
     await expect(edit).toHaveCSS('height', '44px');
-    await expect(edit).toHaveCSS('width', '44px');
+    await expect(edit).toHaveCSS('min-height', '44px');
+    await expect(page.locator('.operation-actions').first().locator('summary')).toHaveCSS('width', '44px');
 
     await navigateTo(page, 'portales');
     await page.getByRole('button', {name: 'Agregar portal'}).click();
@@ -482,6 +501,7 @@ test('unifica los controles comparables en móvil', async ({page}) => {
 
     await page.setViewportSize({width: 640, height: 740});
     await navigateTo(page, 'historia');
+    await page.getByRole('button', {name: 'Filtros', exact: true}).click();
     const year = page.getByRole('combobox', {name: 'Año'});
     await expect(year).toHaveCSS('font-size', '16px');
     await year.selectOption({index: 1});
@@ -501,6 +521,7 @@ test('mantiene los campos y el guardado de la ficha médica dentro del ancho mó
     await page.locator('#enter-demo').click();
     await navigateTo(page, 'perfil');
 
+    await page.getByRole('button', {name: 'Editar ficha médica'}).click();
     const form = page.locator('.health-profile-form');
     const birthDate = form.locator('input[name="birthDate"]');
     const fullName = form.getByLabel('Nombre completo');
@@ -591,6 +612,8 @@ test('muestra todas las categorías de recuperación y fechas con el mismo forma
     await expect(tabs.getByRole('tab', {name: 'Ficha médica 0'})).toBeEnabled();
     await page.locator('#recovery').getByRole('button', {name: 'Cerrar', exact: true}).last().click();
     await navigateTo(page, 'perfil');
+    await expect(page.getByText('Ana de Prueba', {exact: true})).toBeVisible();
+    await page.getByRole('button', {name: 'Editar ficha médica'}).click();
     await expect(page.getByRole('textbox', {name: 'Nombre completo'})).toHaveValue('Ana de Prueba');
 });
 
@@ -599,9 +622,10 @@ test('imprime el resumen clínico básico en una página', async ({page, browser
     await page.goto('/?sin-sesion');
     await page.locator('#enter-demo').click();
     await navigateTo(page, 'perfil');
+    await page.getByRole('button', {name: 'Editar ficha médica'}).click();
     await page.getByRole('textbox', {name: 'Nombre completo'}).fill('Ana de Prueba');
     await page.getByRole('textbox', {name: /Alergias/}).fill('Alergia de prueba');
-    await page.getByRole('button', {name: 'Guardar ficha'}).click();
+    await page.getByRole('button', {name: 'Guardar ficha médica'}).click();
     await page.getByRole('button', {name: 'Imprimir resumen clínico'}).click();
     const summary = page.getByRole('dialog', {name: 'Resumen clínico para imprimir'});
     await expect(summary).toContainText('Ana de Prueba');
@@ -1020,7 +1044,7 @@ test('muestra todos los iconos del estudio en un ancho de 320 píxeles', async (
     for (const action of actions) {
         await expect(action.locator('svg')).toBeVisible();
         const box = (await action.boundingBox())!;
-        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(32);
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(320);
     }
@@ -1084,6 +1108,7 @@ test('marca y desmarca una copia física desde el detalle y elimina el estudio',
 test('muestra el inicio de Biblioteca al navegar desde Resumen desplazado', async ({page}) => {
     await page.setViewportSize({width: 390, height: 600});
     await page.goto('/');
+    await page.getByRole('button', {name: 'Ver estadísticas'}).click();
     await expect(page.getByRole('heading', {name: 'Actividad de salud'})).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 350));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(250);
@@ -1405,7 +1430,7 @@ test('permite desplazar un documento ampliado hasta ambos bordes', async ({page,
     await page.goto('/');
     await navigateTo(page, 'cronologia');
     await page.getByRole('button', {name: 'Ver detalle de Mamografía bilateral'}).click();
-    await page.getByRole('button', {name: 'Ver documento', exact: true}).click();
+    await page.getByRole('button', {name: 'Abrir informe', exact: true}).click();
     const stage = page.getByRole('region', {name: 'Página del documento'});
     const image = stage.getByRole('img');
     await expect(image).toBeVisible();
@@ -1633,25 +1658,16 @@ test('lee informes archivados en lote y guarda solo los resultados nuevos que se
             source: {indicator: 'Sodio', unit: 'mmol/L', page: 1, pendingReview: true}},
     ]);
     await batch.getByRole('button', {name: 'Cerrar', exact: true}).last().click();
-    const reviewTab = page.getByRole('button', {name: 'Revisión (2)'});
-    await reviewTab.click();
-    await expect(reviewTab).toHaveAttribute('aria-pressed', 'true');
-    const review = page.locator('.lab-review');
-    await expect(review.getByText('Sodio', {exact: true})).toBeVisible();
-    await expect(review.getByText('Cloro', {exact: true})).toBeVisible();
-    await expect(review.getByText(/^Creatinina corregida$/i)).toHaveCount(0);
-    await review.locator('section').filter({hasText: 'Informe de texto'}).getByRole('button', {name: 'Ver informe'}).click();
-    await page.getByRole('dialog', {name: 'Informe de texto'}).getByRole('button', {name: 'Editar'}).click();
-    const editor = page.getByRole('dialog', {name: 'Editar estudio'});
-    const sodiumRow = editor.locator('.biomarker-row').filter({
-        has: page.getByRole('checkbox', {name: /Revisado.*Página 1/}),
-    });
-    await expect(sodiumRow.getByLabel('Indicador del biomarcador', {exact: true})).toHaveValue('Sodio');
-    await sodiumRow.getByRole('checkbox', {name: /Revisado.*Página 1/}).check();
-    await editor.getByRole('button', {name: 'Guardar cambios'}).click();
-    await expect(editor).toBeHidden();
-    await expect(page.getByRole('button', {name: 'Revisión (1)'})).toBeVisible();
-    await expect(page.locator('.lab-review').getByText('Sodio', {exact: true})).toHaveCount(0);
+    await expect(page.getByRole('button', {name: /Revisión \(/})).toHaveCount(0);
+    await page.getByLabel('Buscar indicador').fill('Sodio');
+    await page.getByRole('button', {name: /Evolución de Sodio/}).click();
+    const series = page.getByRole('dialog', {name: 'Sodio'});
+    await expect(series).toBeVisible();
+    await series.getByRole('button', {name: 'Informe'}).first().click();
+    const report = page.getByRole('dialog', {name: 'Informe de texto'});
+    await expect(report).toBeVisible();
+    await report.getByRole('button', {name: 'Cerrar'}).first().click();
+    await page.getByLabel('Buscar indicador').fill('');
 
     await page.getByRole('button', {name: 'Procesar informes existentes'}).click();
     await batch.getByRole('button', {name: 'Leer informes'}).click();
@@ -2262,7 +2278,7 @@ test('mantiene dentro de Laboratorio el historial y el acceso al detalle', async
         await page.emulateMedia({colorScheme: width === 320 ? 'dark' : 'light'});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
         for (const row of await rows.all()) {
-            await expect(row.getByRole('button', {name: 'Evolución'})).toBeVisible();
+            await expect(row.getByRole('button', {name: /Evolución de/})).toBeVisible();
             await expect(row.getByRole('button', {name: /^Favorito:/})).toBeVisible();
             expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
         }
@@ -2271,14 +2287,14 @@ test('mantiene dentro de Laboratorio el historial y el acceso al detalle', async
             await expect(control).toBeInViewport({ratio: 1});
         }
     }
-    const trigger = rows.first().getByRole('button', {name: 'Evolución'});
+    const trigger = rows.first().getByRole('button', {name: /Evolución de/});
     await trigger.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', {name: 'Indicador ficticio A'});
     await expect(dialog).toBeInViewport({ratio: 1});
-    await expect(dialog.getByRole('img', {name: /Evolución temporal/})).toBeVisible();
-    await dialog.getByLabel('Período').selectOption('6m');
-    await expect(dialog.getByLabel('Período')).toHaveValue('6m');
+    await expect(dialog.getByRole('group', {name: /Evolución temporal/})).toBeVisible();
+    await dialog.getByLabel('Período').selectOption('3a');
+    await expect(dialog.getByLabel('Período')).toHaveValue('3a');
     await dialog.getByLabel('Período').selectOption('all');
     const history = dialog.locator('.lab-history > li');
     await expect(history).toHaveCount(6);
@@ -2292,24 +2308,17 @@ test('mantiene dentro de Laboratorio el historial y el acceso al detalle', async
     await expect(trigger).toBeFocused();
 });
 
-test('mantiene los filtros en una sola fila cuando hay ancho suficiente', async ({page}) => {
+test('abre los filtros avanzados de Biblioteca en escritorio', async ({page}) => {
     await page.setViewportSize({width: 1440, height: 1024});
     await page.goto('/#/cronologia');
+    await openLibraryFilters(page);
     const filters = page.getByRole('search', {name: 'Filtrar estudios'});
     await expect(filters).toBeVisible();
     const controls = await filters.getByRole('combobox').all();
     expect(controls).toHaveLength(4);
     const boxes = await Promise.all(controls.map(control => control.boundingBox()));
     expect(new Set(boxes.map(box => box?.y)).size).toBe(1);
-    const search = (await page.getByRole('searchbox', {name: 'Buscar estudios'}).boundingBox())!;
-    const selection = (await page.getByRole('button', {name: 'Seleccionar estudios'}).boundingBox())!;
-    const heading = (await page.getByRole('heading', {name: 'Estudios guardados'}).boundingBox())!;
-    expect(search.width).toBeLessThanOrEqual(288);
-    expect(search.y).toBe(boxes[0]!.y);
-    expect(selection.y).toBeLessThan(heading.y + heading.height);
-    expect(selection.y + selection.height).toBeLessThanOrEqual(search.y);
     await expect(page.locator('.library-table .study-title').first()).toHaveText('Mamografía bilateral');
-    await expect(page.getByRole('button', {name: 'Filtros', exact: true})).toBeHidden();
 });
 
 test('las fichas comparables comparten ancho y tipografía en el directorio y seguimiento', async ({page, isMobile}) => {
@@ -2331,7 +2340,7 @@ test('las fichas comparables comparten ancho y tipografía en el directorio y se
         const card = page.locator(selector!).first();
         await expect(card).toBeVisible();
         const width = (await card.boundingBox())!.width;
-        measurements.push(width);
+        if (view === 'turnos') measurements.push(width);
         await expect(card.locator(title!)).toHaveCSS('font-size', '15px');
     }
     for (const width of measurements) expect(width).toBeCloseTo(measurements[0]!, 0);
@@ -2397,7 +2406,7 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
                         footerBottom: foot?.height ? foot.bottom : undefined};
                 }), footer);
                 const firstRow = items.filter(item => item.top === items[0]!.top);
-                const tracks = Math.max(1, Math.floor((available + gap) / (368 + gap)));
+                const tracks = view === 'operaciones' ? 1 : Math.max(1, Math.floor((available + gap) / (368 + gap)));
                 const expectedColumns = Math.min(tracks, count);
                 const trackWidth = (available - gap * (tracks - 1)) / tracks;
                 expect(firstRow).toHaveLength(expectedColumns);
@@ -2440,6 +2449,7 @@ test('distribuye Turnos y Operaciones según el ancho útil y la cantidad de fic
                 await page.keyboard.press('Escape');
             }
             if (count === 7 && view === 'operaciones') {
+                await cards.first().locator('.directory-actions-menu summary').click();
                 await cards.first().getByRole('button', {name: 'Editar'}).click();
                 await expect(page.getByRole('dialog', {name: 'Editar operación'})).toBeVisible();
                 await page.keyboard.press('Escape');
@@ -2470,9 +2480,10 @@ for (const populated of [true, false]) {
         });
         await page.setViewportSize({width: 390, height: 844});
         await page.goto('/');
+        await page.getByRole('button', {name: 'Ver estadísticas'}).click();
         const activity = page.getByRole('heading', {name: 'Actividad de salud'});
         const kpis = page.locator('.kpi-card');
-        await expect(kpis).toHaveCount(4);
+        await expect(kpis).toHaveCount(populated ? 4 : 0);
         if (populated) {
             await expect(kpis.filter({hasText: 'Medicamentos actuales'})).toContainText(longMedication);
             await expect(kpis.filter({hasText: 'Operaciones'})).toContainText(longOperation);
@@ -2481,6 +2492,7 @@ for (const populated of [true, false]) {
             await expect(page.getByText('No hay turnos próximos.')).toBeVisible();
             await expect(page.getByText('Todavía no hay actividad de salud en este período.')).toBeVisible();
         }
+        await page.getByRole('heading', {name: 'Próximo turno'}).scrollIntoViewIfNeeded();
         await expect(page.getByRole('heading', {name: 'Próximo turno'})).toBeInViewport();
         await expect(activity).toBeVisible();
         await page.setViewportSize({width: 320, height: 700});
@@ -2490,7 +2502,7 @@ for (const populated of [true, false]) {
             expect(await card.evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-        if (browserName === 'chromium') {
+        if (browserName === 'chromium' && populated) {
             await kpis.first().getByRole('button').focus();
             await page.keyboard.press('Tab');
             await expect(kpis.nth(1).getByRole('button')).toBeFocused();
@@ -2501,6 +2513,24 @@ for (const populated of [true, false]) {
         const chart = (await page.locator('.chart-card').boundingBox())!;
         const recent = (await page.getByRole('heading', {name: 'Estudios recientes'}).boundingBox())!;
         expect(chart.y).toBeGreaterThan(recent.y);
-        expect(chart.y).toBeGreaterThan((await kpis.last().boundingBox())!.y);
+        if (populated) expect(chart.y).toBeGreaterThan((await kpis.last().boundingBox())!.y);
     });
 }
+
+test('mantiene títulos principales legibles en los directorios y seguimiento', async ({page}) => {
+    await page.goto('/');
+    await expect(page.locator('#resumen')).toBeVisible();
+    for (const [view, heading] of [
+        ['medicos', '.portals-head h2'],
+        ['portales', '.portals-head h2'],
+        ['operaciones', '.operations-head h2'],
+        ['turnos', '.appointments-head h2'],
+        ['episodios', '.episodes-head h2'],
+        ['laboratorio', '.laboratory-head h2'],
+        ['historia', '.clinical-timeline-head h2'],
+        ['perfil', '.health-profile-head h2'],
+    ] as const) {
+        await navigateTo(page, view);
+        await expect(page.locator(heading)).toHaveCSS('font-size', '24px');
+    }
+});

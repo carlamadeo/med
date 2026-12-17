@@ -99,12 +99,12 @@ describe('laboratory and biomarkers flow', () => {
 
     const lab = $('.laboratory');
     expect(lab.textContent).toContain('Glucemia');
-    const evolution = [...lab.querySelectorAll<HTMLButtonElement>('button')].find(
-      btn => btn.textContent === 'Evolución'
+    const evolution = [...lab.querySelectorAll<HTMLButtonElement>('button')].find(btn =>
+      btn.classList.contains('lab-row-open')
     )!;
     await act(async () => evolution.click());
     const detail = document.querySelector<HTMLDialogElement>('dialog.lab-detail[open]')!;
-    expect(detail.querySelector('svg[role="img"]')).not.toBeNull();
+    expect(detail.querySelector('svg[role="group"]')).not.toBeNull();
     expect(detail.textContent).toContain('Original 102 mg/dL');
     expect(detail.textContent).toContain('Original 94 mg/dL');
     const unit = [...detail.querySelectorAll<HTMLSelectElement>('select')][1]!;
@@ -119,7 +119,7 @@ describe('laboratory and biomarkers flow', () => {
     )!;
     await act(async () => report.click());
     expect(document.querySelector('dialog[open]')?.textContent).toContain(
-      'Resultados de laboratorio'
+      'Ver resultados de laboratorio'
     );
     const close =
       document.querySelector<HTMLButtonElement>('dialog[open] button[aria-label="Cerrar"]') ??
@@ -163,15 +163,15 @@ describe('laboratory and biomarkers flow', () => {
     const row = $('.lab-table-row');
     expect(row.textContent).toContain('Sin referencia');
     expect(row.textContent).not.toContain('En rango');
-    expect(row.querySelector('svg[aria-label="Tendencia temporal"]')).not.toBeNull();
+    expect(row.textContent).toContain('90');
   });
 
-  it('permite revisar un resultado provisional sin página desde la bandeja', async () => {
+  it('muestra resultados extraídos sin una bandeja de revisión', async () => {
     await mountPage();
     const token = await driveAuth.getAccessToken();
     await driveStudyRepo.save(
       {
-        title: 'Informe sintético pendiente',
+        title: 'Informe sintético',
         date: '2026-04-12',
         types: ['Análisis'],
         doctor: 'Dra. Gómez',
@@ -194,30 +194,10 @@ describe('laboratory and biomarkers flow', () => {
     );
     await reloadLibrary();
     await act(async () => $('#nav-laboratorio').click());
-    const review = [...$('.laboratory').querySelectorAll<HTMLButtonElement>('button')].find(
-      button => button.textContent?.startsWith('Revisión')
-    )!;
-    await act(async () => review.click());
-    const correct = [...$('.laboratory').querySelectorAll<HTMLButtonElement>('button')].find(
-      button => button.textContent === 'Corregir estudio'
-    )!;
-    await act(async () => correct.click());
-    const editor = document.querySelector<HTMLFormElement>('#editor-form')!;
-    const checkbox = editor.querySelector<HTMLInputElement>('.biomarker-review input')!;
-    expect(checkbox.checked).toBe(false);
-    await act(async () => checkbox.click());
-    expect(checkbox.checked).toBe(true);
-    await act(async () => {
-      editor.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-    await vi.waitFor(() => expect(document.querySelector('dialog[open] #editor-form')).toBeNull());
-    await reloadLibrary();
-    expect($('.laboratory').textContent).toContain('Revisión (0)');
-    const reviewTab = [...$('.laboratory').querySelectorAll<HTMLButtonElement>('button')].find(
-      button => button.textContent?.startsWith('Revisión')
-    )!;
-    await act(async () => reviewTab.click());
-    expect($('.laboratory').textContent).toContain('No hay resultados para revisar');
+    const lab = $('.laboratory');
+    expect(lab.textContent).toContain('Cotejalos con el informe original');
+    expect(lab.textContent).not.toContain('Revisión (');
+    expect(lab.querySelector('.lab-table-row')?.textContent).toContain('100');
   });
 
   it('imports biomarkers from Gemini JSON in EditorDialog and saves them', async () => {

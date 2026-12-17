@@ -682,7 +682,7 @@ it('opens batch editing from a metadata-only selection and updates the selected 
   await vi.waitFor(() => expect(root.textContent).toContain('1 estudio actualizado'));
 });
 
-it('switches layouts and compares selected studies', async () => {
+it('switches layouts and opens study details from the row', async () => {
   const base = {
     date: '2024-01-01',
     types: ['Otro'],
@@ -713,18 +713,9 @@ it('switches layouts and compares selected studies', async () => {
     [...root.querySelectorAll('button')].find(element => element.textContent?.trim() === text)!;
   await act(() => button('Tarjetas').click());
   expect(root.querySelector('.library-layout-cards')).not.toBeNull();
-  const compare = [...root.querySelectorAll<HTMLButtonElement>('.study-row button')].filter(
-    element => element.textContent?.trim() === 'Comparar'
-  );
-  await act(() => {
-    compare[0]?.click();
-    compare[1]?.click();
-  });
-  await act(() => button('Comparar (2/3)').click());
-  expect(root.querySelector('.study-compare-dialog')?.textContent).toContain(
-    'Profesional de prueba'
-  );
-  expect(root.querySelector('.study-compare-dialog')?.textContent).toContain('Dos');
-  await act(() => button('Cerrar').click());
-  expect(root.querySelector('.study-compare-dialog')).toBeNull();
+  expect(button('Comparar')).toBeUndefined();
+  expect(button('Editar')).toBeUndefined();
+  const title = root.querySelector<HTMLButtonElement>('.study-title')!;
+  await act(() => title.click());
+  expect(root.querySelector('.study-detail-dialog')?.textContent).toContain('Uno');
 });

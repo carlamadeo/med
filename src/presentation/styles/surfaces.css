@@ -911,3 +911,166 @@ input[type='checkbox'], input[type='radio'] {
         min-height: 2.75rem;
     }
 }
+
+/* Compact directory rows */
+:is(#doctors-list, #portals-list, #operations-list) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+:is(#doctors-list, #portals-list) .portal-card,
+#operations-list .operation-card {
+  position: relative;
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+:is(#doctors-list, #portals-list) .portal-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+:is(#doctors-list, #portals-list) .portal-card-head {
+  grid-column: 1;
+  min-width: 0;
+}
+
+:is(#doctors-list, #portals-list) .portal-card-actions {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+:is(#doctors-list, #portals-list) :is(.portal-card-meta, .doctor-address-list) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+:is(#doctors-list, #portals-list) :is(.portal-card-title, .operation-title) :is(h3, h4),
+#operations-list .operation-title h3 {
+  font-size: var(--text-card);
+  font-weight: var(--font-weight-semibold);
+}
+
+.directory-actions-menu {
+  position: relative;
+  flex: none;
+}
+
+.directory-actions-menu summary {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  list-style: none;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.directory-actions-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.directory-actions-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: var(--z-dropdown);
+  display: grid;
+  gap: var(--space-1);
+  min-width: 9rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.directory-actions-panel .button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.25rem;
+  padding-inline: var(--space-2);
+}
+
+.directory-actions-panel .button::after {
+  content: attr(title);
+  font-size: var(--text-sm);
+}
+
+.directory-actions-panel .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .directory-actions-menu summary, .directory-actions-panel .button {
+    min-height: var(--control-touch-size);
+  }
+
+   .directory-actions-panel .button.icon-button {
+    height: var(--control-touch-size);
+  }
+
+  .directory-actions-menu summary {
+    width: var(--control-touch-size);
+  }
+}
+
+.directory-actions-panel .button.icon-button {
+  width: 100%;
+  display: flex;
+  height: 2.25rem;
+  padding-block: 0;
+}
+
+#operations-list .operation-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+#operations-list :is(.operation-card-top, .operation-meta, .operation-notes) {
+  grid-column: 1;
+}
+
+#operations-list .operation-card-foot {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 720px) {
+  #operations-list .operation-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #operations-list .operation-card-foot {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+:is(#doctors-list, #portals-list, #operations-list) li:has(> .portal-card-actions .directory-actions-menu[open]),
+#operations-list .operation-card:has(.directory-actions-menu[open]) {
+  z-index: 1;
+}
+
+/* Keep secondary actions above the card's stretched study link. */
+:is(#doctors-list, #portals-list) .portal-card-actions,
+#operations-list .operation-actions,
+#operations-list .operation-card-foot,
+.directory-actions-menu {
+  position: relative;
+  z-index: 2;
+}

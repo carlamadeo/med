@@ -64,3 +64,33 @@
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+
+.appointments .reminders {
+  margin-block: var(--space-3);
+}
+
+.appointments .pending-order-item {
+  padding-block: var(--space-2);
+}
+
+.appointments .appointment-inline-empty {
+  margin-block: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-base);
+}
+
+.appointments .pending-orders + .events {
+  margin-block-start: var(--space-4);
+}
+
+.appointments .events .event-kind {
+  font-weight: var(--font-weight-semibold);
+}
+
+.appointments .appointment-tabs {
+  margin-block: 0;
+}
+
+.appointments .appointment-view-switch {
+  margin-block: 0;
+}

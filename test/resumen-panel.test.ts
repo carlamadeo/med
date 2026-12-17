@@ -1,0 +1,105 @@
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, expect, it } from 'vitest';
+import type { Study } from '@domain/models';
+import { Resumen } from '../src/presentation/components/Resumen';
+import { studies } from '../src/presentation/state/store';
+
+const base: Study = {
+  id: 'a',
+  title: 'Hemograma',
+  date: '2026-03-01',
+  types: ['Análisis'],
+  doctor: '',
+  portal: 'Centro A',
+  viewer: '',
+  reportName: '',
+  hasPdf: false,
+  driveFileId: 'a',
+  driveModifiedTime: '',
+  revision: '1',
+};
+let root: HTMLDivElement;
+afterEach(() => {
+  if (root) {
+    act(() => render(null, root));
+    root.remove();
+  }
+  studies.value = [];
+});
+
+it('permite buscar, filtrar y seleccionar estudios al preparar una consulta', () => {
+  studies.value = [
+    base,
+    { ...base, id: 'b', title: 'Ecografía', types: ['Imagen'], portal: 'Centro B' },
+  ];
+  root = document.createElement('div');
+  document.body.append(root);
+  act(() => render(h(Resumen, { typesReady: true }), root));
+  const prepare = [...root.querySelectorAll('button')].find(
+    b => b.textContent === 'Preparar consulta'
+  )!;
+  act(() => prepare.click());
+  const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+  act(() => {
+    search.value = 'Eco';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(root.querySelectorAll('.summary-picker input')).toHaveLength(1);
+  const filter = root.querySelector<HTMLSelectElement>('.summary-picker-filters select')!;
+  act(() => {
+    filter.value = 'Imagen';
+    filter.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  act(() => root.querySelector<HTMLInputElement>('.summary-picker input')!.click());
+  expect(root.querySelector('#prepare-summary [role=status]')?.textContent).toBe(
+    '1 estudio seleccionado'
+  );
+  expect(root.querySelector('.summary-statistics')).toBeNull();
+});
+
+it('agrupa el aviso de una orden por consulta y adjunto y conserva los independientes', async () => {
+  const { groupSummaryReminders } = await import('../src/presentation/components/Resumen');
+  const { pendingMedicalOrders } = await import('@domain/medical-orders');
+  const appointment = {
+    id: 'appointment-a',
+    date: '2026-03-01',
+    time: '10:00',
+    timeZone: 'America/Argentina/Buenos_Aires',
+    professional: 'Profesional',
+    notes: '',
+    status: 'completed' as const,
+    cost: null,
+    coverage: null,
+    revision: '1',
+    attachments: [
+      {
+        id: 'order-a',
+        category: 'order' as const,
+        name: 'Orden',
+        mimeType: 'application/pdf' as const,
+      },
+    ],
+  };
+  const reminder = {
+    id: 'reminder-a',
+    revision: '1',
+    calendarStatus: 'synced' as const,
+    date: '2027-03-01',
+    time: '10:00',
+    timeZone: appointment.timeZone,
+    title: 'Aviso',
+    professional: '',
+    specialty: '',
+    completed: false,
+    source: { kind: 'order' as const, appointmentId: appointment.id, attachmentId: 'order-a' },
+  };
+  const other = {
+    ...reminder,
+    id: 'other',
+    source: { ...reminder.source, appointmentId: 'appointment-b' },
+  };
+  const grouped = groupSummaryReminders(pendingMedicalOrders([appointment], []), [reminder, other]);
+  expect([...grouped.linked.values()].flat()).toEqual([reminder]);
+  expect(grouped.independent).toEqual([other]);
+});

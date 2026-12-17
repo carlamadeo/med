@@ -1,107 +1,127 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { convertLabReference, convertLabValue } from '@domain/lab-normalization';
-import type { BiomarkerPoint, BiomarkerSeries } from '@domain/health-tracking';
+import type { BiomarkerSeries } from '@domain/health-tracking';
 import { formatStudyDate } from '@domain/library';
 import { useFocusTrap, useModalDialog } from '../utils/focusTrap';
 
 export const labNumber = (value: number) =>
   value.toLocaleString('es-AR', { maximumSignificantDigits: 12 });
 
-function referenceText(reference: string, unit: string): string {
-  if (!unit || reference.toLocaleLowerCase().includes(unit.toLocaleLowerCase())) return reference;
-  return `${reference} ${unit}`;
-}
-
 interface Props {
   series: BiomarkerSeries;
   onClose: () => void;
   onReport: (id: string, trigger: HTMLButtonElement) => void;
-  onEdit: (id: string) => void;
+  onEdit?: (id: string) => void;
 }
 
-export function LabSeriesDetail({ series, onClose, onReport, onEdit }: Props) {
+export function LabSeriesDetail({ series, onClose, onReport }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const chart = useRef<HTMLElement>(null);
   const [period, setPeriod] = useState('all');
   const [unit, setUnit] = useState(series.unit);
-  const [verified, setVerified] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [width, setWidth] = useState(360);
   useModalDialog(dialog, true);
   useFocusTrap(dialog);
+  useEffect(() => {
+    if (!chart.current || typeof ResizeObserver === 'undefined') return;
+    let frame: number | undefined;
+    let lastWidth: number | undefined;
+    let pendingWidth: number | undefined;
+    const observer = new ResizeObserver(entries => {
+      const measured = entries[0]?.contentRect.width;
+      if (!measured || measured <= 0) return;
+      const next = Math.max(260, Math.round(measured));
+      if (next === (pendingWidth ?? lastWidth)) return;
+      pendingWidth = next;
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        const nextWidth = pendingWidth;
+        pendingWidth = undefined;
+        if (nextWidth === undefined || nextWidth === lastWidth) return;
+        lastWidth = nextWidth;
+        setWidth(current => (current === nextWidth ? current : nextWidth));
+      });
+    });
+    observer.observe(chart.current);
+    return () => {
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [period, unit]);
   const points = useMemo(() => {
     const end = Date.parse(series.points.at(-1)?.date ?? '');
-    const months = period === '6m' ? 6 : period === '1a' ? 12 : period === '5a' ? 60 : 0;
+    const years = period === '1a' ? 1 : period === '3a' ? 3 : period === '5a' ? 5 : 0;
     const cutoff = new Date(end);
-    cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
     return series.points
-      .filter(
-        p =>
-          (!verified || p.status === 'validated') &&
-          (!months || Date.parse(p.date) >= cutoff.getTime())
-      )
-      .flatMap(p => {
-        const value =
-          unit === '__original__'
-            ? p.original.value
-            : convertLabValue(p.indicator, p.value, series.unit, unit);
-        if (value === undefined || !Number.isFinite(value)) return [];
-        return [
-          {
-            ...p,
-            value,
-            bounds:
-              p.status === 'validated'
-                ? convertLabReference(
-                    p.indicator,
-                    p.original.reference,
-                    p.original.unit,
-                    unit === '__original__' ? p.original.unit : unit
-                  )
-                : undefined,
-          },
-        ];
-      });
-  }, [series, unit, period, verified]);
-  const active = selected !== null ? points[selected] : points.at(-1);
-  const plotted = unit === '__original__' ? [] : points.filter(p => !p.scaleSuspect);
-  const latestReference = series.points.findLast(
-    p => p.status === 'validated' && p.referenceBounds
+      .filter(p => !years || Date.parse(p.date) >= cutoff.getTime())
+      .map(p => ({
+        ...p,
+        converted: convertLabValue(p.indicator, p.value, series.unit, unit),
+        bounds:
+          p.status === 'validated'
+            ? convertLabReference(p.indicator, p.original.reference, p.original.unit, unit)
+            : undefined,
+      }));
+  }, [series, period, unit]);
+  const plotted = points.filter(
+    p => !p.scaleSuspect && p.converted !== undefined && Number.isFinite(p.converted)
   );
-  const currentBounds =
-    latestReference && unit !== '__original__'
-      ? convertLabReference(
-          latestReference.indicator,
-          latestReference.original.reference,
-          latestReference.original.unit,
-          unit
-        )
+  const active = (selected === null ? plotted.at(-1) : plotted[selected]) ?? plotted.at(-1);
+  const firstBounds = plotted[0]?.bounds;
+  const sharedBounds =
+    firstBounds?.lower !== undefined &&
+    firstBounds.upper !== undefined &&
+    plotted.every(
+      p => p.bounds?.lower === firstBounds.lower && p.bounds?.upper === firstBounds.upper
+    )
+      ? firstBounds
       : undefined;
-  const bounds = [
-    ...plotted.flatMap(p =>
-      [p.value, p.bounds?.lower, p.bounds?.upper].filter(
-        (n): n is number => n !== undefined && Number.isFinite(n)
-      )
-    ),
-    currentBounds?.lower,
-    currentBounds?.upper,
-  ].filter((n): n is number => n !== undefined && Number.isFinite(n));
-  const min = Math.min(...bounds);
-  const max = Math.max(...bounds);
-  const span = max - min || Math.max(Math.abs(max) * 0.1, 1);
-  const y = (n: number) => 180 - ((n - min) / span) * 145;
+  const values = [
+    ...plotted.map(p => p.converted!),
+    ...(sharedBounds ? [sharedBounds.lower!, sharedBounds.upper!] : []),
+  ];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const pad = (high - low || Math.max(Math.abs(high) * 0.1, 1)) * 0.1;
+  const min = low - pad;
+  const max = high + pad;
+  const left = Math.min(78, Math.max(48, labNumber(max).length * 7 + 8));
+  const right = width - 18;
+  const bottom = 186;
+  const y = (n: number) => bottom - ((n - min) / (max - min)) * 164;
   const start = Date.parse(plotted[0]?.date ?? '');
   const end = Date.parse(plotted.at(-1)?.date ?? '');
-  const x = (p: BiomarkerPoint) =>
-    end === start ? 300 : 48 + ((Date.parse(p.date) - start) / (end - start)) * 520;
-  const statusText = {
-    low: 'Por debajo',
-    high: 'Por encima',
-    within: 'En rango',
-    unknown: 'Sin estado interpretable',
-  };
+  const x = (date: string) =>
+    end === start
+      ? (left + right) / 2
+      : left + ((Date.parse(date) - start) / (end - start)) * (right - left);
+  const day = 86_400_000;
+  const duration = end - start;
+  const tickCount = Math.min(width < 480 ? 3 : 5, Math.floor(duration / day) + 1);
+  const dateFormat: Intl.DateTimeFormatOptions =
+    duration <= 180 * day
+      ? { day: 'numeric', month: 'short', timeZone: 'UTC' }
+      : duration >= 730 * day
+        ? { year: 'numeric', timeZone: 'UTC' }
+        : { month: 'short', year: 'numeric', timeZone: 'UTC' };
+  const ticks = Array.from({ length: Math.max(1, tickCount) }, (_, i) => {
+    const fraction = tickCount <= 1 ? 0.5 : i / (tickCount - 1);
+    const time = start + duration * fraction;
+    return {
+      position: left + (right - left) * fraction,
+      label: new Date(time).toLocaleDateString('es-AR', dateFormat),
+    };
+  }).filter((tick, i, all) => all.findIndex(other => other.label === tick.label) === i);
+  const recent = points.at(-1);
+  const highlighted = selected === null ? recent : active;
   return (
     <dialog
       ref={dialog}
-      className="dialog lab-detail"
+      className={`dialog lab-detail${expanded ? ' lab-expanded' : ''}`}
       aria-labelledby="lab-series-title"
       onCancel={event => {
         event.preventDefault();
@@ -117,9 +137,25 @@ export function LabSeriesDetail({ series, onClose, onReport, onEdit }: Props) {
           Cerrar
         </button>
       </div>
+      {highlighted && (
+        <p role="status">
+          <small>{selected === null ? 'Último resultado' : 'Medición seleccionada'}</small>
+          <strong>
+            {selected === null
+              ? `${labNumber(highlighted.original.value)} ${highlighted.original.unit}`
+              : `${labNumber(active!.converted!)} ${unit}`}
+          </strong>{' '}
+          · {formatStudyDate(highlighted.date)}
+          {highlighted.original.reference && (
+            <small>
+              Referencia original: {highlighted.original.reference} {highlighted.original.unit}
+            </small>
+          )}
+        </p>
+      )}
       <div className="lab-controls">
         <label>
-          Período{' '}
+          Período
           <select
             value={period}
             onChange={e => {
@@ -127,193 +163,168 @@ export function LabSeriesDetail({ series, onClose, onReport, onEdit }: Props) {
               setSelected(null);
             }}
           >
-            <option value="6m">6 meses</option>
             <option value="1a">1 año</option>
+            <option value="3a">3 años</option>
             <option value="5a">5 años</option>
             <option value="all">Todo</option>
           </select>
         </label>
-        <label>
-          Unidad{' '}
-          <select
-            value={unit}
-            onChange={e => {
-              setUnit(e.currentTarget.value);
-              setSelected(null);
-            }}
-          >
-            <option value="__original__">Original de cada informe</option>
-            {[series.unit, ...series.alternativeUnits].map(u => (
-              <option key={u} value={u}>
-                {u || 'Sin unidad'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={verified}
-            onChange={e => {
-              setVerified(e.currentTarget.checked);
-              setSelected(null);
-            }}
-          />{' '}
-          Solo verificados
-        </label>
+        {series.alternativeUnits.length > 0 && (
+          <label>
+            Unidad
+            <select
+              value={unit}
+              onChange={e => {
+                setUnit(e.currentTarget.value);
+                setSelected(null);
+              }}
+            >
+              {[series.unit, ...series.alternativeUnits].map(u => (
+                <option key={u} value={u}>
+                  {u || 'Sin unidad'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          className="button secondary"
+          aria-pressed={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Reducir gráfico' : 'Ampliar gráfico'}
+        </button>
       </div>
-      {points.length > 0 ? (
-        <>
-          {plotted.length > 0 && (
-            <figure className="lab-chart">
-              <svg
-                viewBox="0 0 600 218"
-                role="img"
-                aria-label={'Evolución temporal de ' + series.indicator}
-              >
-                <path d="M48 20 V180 H568" className="lab-axis" fill="none" />
-                {currentBounds && (
-                  <rect
-                    x="48"
-                    width="520"
-                    y={y(currentBounds.upper ?? max)}
-                    height={Math.max(
-                      0,
-                      y(currentBounds.lower ?? min) - y(currentBounds.upper ?? max)
-                    )}
-                    className="lab-band-current"
-                  />
-                )}
-                {plotted.map((p, i) => {
-                  const b = p.bounds;
-                  if (
-                    p.studyId === latestReference?.studyId &&
-                    p.original === latestReference.original
-                  )
-                    return null;
-                  if (b?.lower === undefined || b.upper === undefined) return null;
-                  const left = i === 0 ? 48 : (x(plotted[i - 1]!) + x(p)) / 2;
-                  const right = i === plotted.length - 1 ? 568 : (x(p) + x(plotted[i + 1]!)) / 2;
-                  return (
-                    <rect
-                      key={i}
-                      x={left}
-                      y={y(b.upper)}
-                      width={Math.max(0, right - left)}
-                      height={Math.max(0, y(b.lower) - y(b.upper))}
-                      className="lab-band"
-                    />
-                  );
-                })}
-                <polyline
-                  points={plotted.map(p => `${x(p)},${y(p.value)}`).join(' ')}
-                  className="lab-line"
-                  fill="none"
-                />
-                {plotted.map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={x(p)}
-                    cy={y(p.value)}
-                    r={selected === points.indexOf(p) ? 6 : 4}
-                    className={p.status === 'provisional' ? 'lab-dot provisional' : 'lab-dot'}
-                    onClick={() => setSelected(points.indexOf(p))}
-                  >
-                    <title>
-                      {formatStudyDate(p.date)} · {labNumber(p.value)}{' '}
-                      {unit === '__original__' ? p.original.unit : unit}
-                    </title>
-                  </circle>
-                ))}
-                <text x="48" y="205">
-                  {formatStudyDate(plotted[0]!.date)}
-                </text>
-                <text x="568" y="205" textAnchor="end">
-                  {formatStudyDate(plotted.at(-1)!.date)}
-                </text>
-                <text x="44" y="28" textAnchor="end">
-                  {labNumber(max)}
-                </text>
-                <text x="44" y="180" textAnchor="end">
-                  {labNumber(min)}
-                </text>
-              </svg>
-              <figcaption>
-                Banda verde intensa · Última referencia validada.
-                {latestReference &&
-                  ` ${formatStudyDate(latestReference.date)} · ${latestReference.studyTitle}.`}{' '}
-                Bandas claras · Referencias históricas de cada informe. Seleccioná una medición en
-                la lista.
-              </figcaption>
-            </figure>
-          )}
-          {unit === '__original__' && (
-            <p>Valores originales por informe. Las unidades pueden variar.</p>
-          )}
-          {unit !== '__original__' && plotted.length < points.length && (
-            <p>
-              Se omitieron del gráfico mediciones con cambios extremos de escala. Revisá los
-              informes.
-            </p>
-          )}
-          {active && (
-            <p role="status">
-              <strong>
-                {formatStudyDate(active.date)} · {labNumber(active.value)}{' '}
-                {unit === '__original__' ? active.original.unit : unit}
-              </strong>
-              {' · '}
-              {active.status === 'provisional' ? 'Provisional' : statusText[active.referenceStatus]}
-              {active.original.reference &&
-                ` · Referencia original: ${referenceText(active.original.reference, active.original.unit)}`}
-              <small>
-                Fuente · {active.studyTitle}
-                {active.original.source?.page ? ` · Página ${active.original.source.page}` : ''}
-              </small>
-            </p>
-          )}
-          <ul className="lab-history">
-            {points.toReversed().map((p, reverseIndex) => {
-              const index = points.length - 1 - reverseIndex;
+      {plotted.length > 0 ? (
+        <figure className="lab-chart" ref={chart}>
+          <svg
+            viewBox={`0 0 ${width} 224`}
+            role="group"
+            aria-label={`Evolución temporal de ${series.indicator}`}
+          >
+            {sharedBounds && (
+              <rect
+                className="lab-band"
+                x={left}
+                width={right - left}
+                y={y(sharedBounds.upper!)}
+                height={y(sharedBounds.lower!) - y(sharedBounds.upper!)}
+              />
+            )}
+            {[0, 1, 2, 3].map(i => {
+              const value = min + ((max - min) * i) / 3;
               return (
-                <li key={index}>
-                  <button
-                    className="button ghost"
-                    aria-pressed={selected === index}
-                    onClick={() => setSelected(index)}
-                  >
-                    {formatStudyDate(p.date)} · {labNumber(p.value)}{' '}
-                    {unit === '__original__' ? p.original.unit : unit}
-                  </button>
-                  <small>
-                    Fuente · {p.studyTitle}
-                    {p.original.source?.page ? ` · Página ${p.original.source.page}` : ''}
-                  </small>
-                  <span>
-                    {p.status === 'provisional' ? 'Provisional' : statusText[p.referenceStatus]}
-                  </span>
-                  {p.warnings.length > 0 && <small>{p.warnings.join(' · ')}</small>}
-                  <small>
-                    Original {labNumber(p.original.value)} {p.original.unit}
-                    {p.scaleSuspect && ' · Escala por revisar'}
-                  </small>
-                  <button
-                    className="button secondary button-sm"
-                    onClick={e => onReport(p.studyId, e.currentTarget)}
-                  >
-                    Informe
-                  </button>
-                  <button className="button secondary button-sm" onClick={() => onEdit(p.studyId)}>
-                    Corregir
-                  </button>
-                </li>
+                <g key={i}>
+                  <line className="lab-grid" x1={left} x2={right} y1={y(value)} y2={y(value)} />
+                  <text x={left - 5} y={y(value) + 4} textAnchor="end">
+                    {Number(value.toPrecision(3)).toLocaleString('es-AR')}
+                  </text>
+                </g>
               );
             })}
-          </ul>
-        </>
+            <polyline
+              className="lab-line"
+              fill="none"
+              points={plotted.map(p => `${x(p.date)},${y(p.converted!)}`).join(' ')}
+            />
+            {plotted.map((p, i) => (
+              <g
+                key={i}
+                className="lab-point"
+                role="button"
+                aria-pressed={active === p}
+                tabIndex={0}
+                aria-label={`${formatStudyDate(p.date)} · ${labNumber(p.converted!)} ${unit}`}
+                onClick={() => setSelected(i)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelected(i);
+                  }
+                }}
+              >
+                <circle cx={x(p.date)} cy={y(p.converted!)} r="12" fill="transparent" />
+                <circle
+                  className="lab-dot"
+                  cx={x(p.date)}
+                  cy={y(p.converted!)}
+                  r={active === p ? 6 : 4}
+                />
+              </g>
+            ))}
+            {ticks.map((tick, i) => (
+              <text
+                key={tick.label}
+                x={tick.position}
+                y="210"
+                textAnchor={
+                  ticks.length === 1
+                    ? 'middle'
+                    : i === 0
+                      ? 'start'
+                      : i === ticks.length - 1
+                        ? 'end'
+                        : 'middle'
+                }
+              >
+                {tick.label}
+              </text>
+            ))}
+          </svg>
+          {(sharedBounds || duration <= 180 * day) && (
+            <figcaption>
+              {sharedBounds && (
+                <span className="lab-legend">
+                  <span className="lab-legend-swatch" aria-hidden="true" />
+                  Intervalo de referencia
+                </span>
+              )}
+              {duration <= 180 * day && (
+                <span>
+                  {new Date(start).getUTCFullYear() === new Date(end).getUTCFullYear()
+                    ? new Date(start).getUTCFullYear()
+                    : `${new Date(start).getUTCFullYear()}–${new Date(end).getUTCFullYear()}`}
+                </span>
+              )}
+            </figcaption>
+          )}
+        </figure>
       ) : (
-        <p>No hay mediciones para estos filtros.</p>
+        <p>No hay mediciones comparables para graficar.</p>
       )}
+      {points.some(
+        p => p.scaleSuspect || p.converted === undefined || !Number.isFinite(p.converted)
+      ) && (
+        <p className="hint">
+          Algunas mediciones se omitieron por diferencias de escala o unidad. Consultá los informes.
+        </p>
+      )}
+      <h3>Historial</h3>
+      <ul className="lab-history">
+        {points.toReversed().map((p, i) => (
+          <li key={i}>
+            <span>
+              <strong>{formatStudyDate(p.date)}</strong> · Original {labNumber(p.original.value)}{' '}
+              {p.original.unit}
+              <small>
+                {p.studyTitle}
+                {p.original.source?.page ? ` · Página ${p.original.source.page}` : ''}
+              </small>
+              {p.warnings
+                .filter(w => !w.includes('pendiente de revisión'))
+                .map(w => (
+                  <small key={w}>{w}</small>
+                ))}
+            </span>
+            <button
+              className="button secondary button-sm"
+              onClick={e => onReport(p.studyId, e.currentTarget)}
+            >
+              Informe
+            </button>
+          </li>
+        ))}
+      </ul>
     </dialog>
   );
 }
