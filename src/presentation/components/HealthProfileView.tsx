@@ -450,6 +450,16 @@ function ProfileForm({
                 />
                 <span>meses</span>
               </label>
+              <button
+                type="button"
+                className="icon-button episode-row-remove"
+                aria-label={`Quitar control ${check.name || index + 1}`}
+                onClick={() => removePreventive(index)}
+              >
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-close" />
+                </svg>
+              </button>
               {previewState && (
                 <div className="preventive-status">
                   <span className="status-pill" data-tone={preventiveTones[previewState.status]}>
@@ -463,16 +473,6 @@ function ProfileForm({
                   )}
                 </div>
               )}
-              <button
-                type="button"
-                className="icon-button episode-row-remove"
-                aria-label={`Quitar control ${check.name || index + 1}`}
-                onClick={() => removePreventive(index)}
-              >
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-close" />
-                </svg>
-              </button>
             </div>
           );
         })}
