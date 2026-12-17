@@ -47,6 +47,7 @@ it('agrupa cambios de ancho y cancela la actualización al desmontar', () => {
         studyTitle: 'Informe',
         status: 'validated',
         referenceStatus: 'unknown',
+        referenceAssessment: { state: 'unknown' },
         warnings: [],
         scaleSuspect: false,
       },

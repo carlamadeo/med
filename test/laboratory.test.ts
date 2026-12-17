@@ -329,4 +329,101 @@ describe('laboratory and biomarkers flow', () => {
     expect($('.laboratory').textContent).toContain('TSH');
     expect($('.laboratory').textContent).toContain('2,1 µUI/mL');
   });
+
+  it('muestra badges de estado, minibarras de rango y filtro Fuera de rango incluyendo sin revisar', async () => {
+    await mountPage();
+    const token = await driveAuth.getAccessToken();
+    await driveStudyRepo.save(
+      {
+        title: 'Control completo',
+        date: '2026-05-15',
+        types: ['Análisis'],
+        doctor: 'Dra. Gómez',
+        specialty: 'Clínica',
+        portal: 'Lab',
+        viewer: '',
+        reportName: '',
+        operationId: '',
+        biomarkers: [
+          {
+            indicator: 'CHCM',
+            value: 30,
+            unit: 'g/dL',
+            reference: '32 - 36',
+            source: { indicator: 'CHCM', unit: 'g/dL', pendingReview: true },
+          },
+          {
+            indicator: 'Eritrocitos',
+            value: 5.5,
+            unit: 'mil/mm3',
+            reference: '4 - 5.2',
+          },
+          {
+            indicator: 'Sodio',
+            value: 135.4,
+            unit: 'mEq/L',
+            reference: '135 - 145',
+          },
+          {
+            indicator: 'Glucemia',
+            value: 85,
+            unit: 'mg/dL',
+            reference: '70 - 100',
+          },
+          {
+            indicator: 'Colesterol Total',
+            value: 170,
+            unit: 'mg/dL',
+            reference: '< 200',
+          },
+        ],
+      },
+      token
+    );
+    await reloadLibrary();
+    await act(async () => $('#nav-laboratorio').click());
+
+    const lab = $('.laboratory');
+    const rowByIndicator = (name: string) =>
+      [...lab.querySelectorAll('.lab-table-row')].find(r => r.textContent?.includes(name))!;
+
+    expect(rowByIndicator('CHCM').querySelector('.lab-status')?.textContent).toBe('↓ Bajo');
+    expect(rowByIndicator('CHCM').querySelector('.lab-status')?.getAttribute('data-tone')).toBe(
+      'danger'
+    );
+    expect(rowByIndicator('CHCM').querySelector('.lab-range-bar')).not.toBeNull();
+    expect(rowByIndicator('CHCM').textContent).not.toContain('Provisional');
+
+    expect(rowByIndicator('Eritrocitos').querySelector('.lab-status')?.textContent).toBe('↑ Alto');
+    expect(rowByIndicator('Sodio').querySelector('.lab-status')?.textContent).toBe('Al límite');
+    expect(rowByIndicator('Sodio').querySelector('.lab-status')?.getAttribute('data-tone')).toBe(
+      'warning'
+    );
+    expect(rowByIndicator('Glucemia').querySelector('.lab-status')?.textContent).toBe('En rango');
+    expect(rowByIndicator('Glucemia').querySelector('.lab-status')?.getAttribute('data-tone')).toBe(
+      'success'
+    );
+    expect(rowByIndicator('Colesterol Total').querySelector('.lab-status')?.textContent).toBe(
+      'En rango'
+    );
+    expect(rowByIndicator('Colesterol Total').querySelector('.lab-range-bar')).toBeNull();
+
+    const outOfRangeBtn = [...lab.querySelectorAll<HTMLButtonElement>('.lab-tabs button')].find(b =>
+      b.textContent?.includes('Fuera de rango')
+    )!;
+    expect(outOfRangeBtn.querySelector('.lab-tab-count')?.textContent).toBe('2');
+
+    await act(async () => outOfRangeBtn.click());
+    expect(lab.querySelectorAll('.lab-table-row')).toHaveLength(2);
+    expect(lab.textContent).toContain('CHCM');
+    expect(lab.textContent).toContain('Eritrocitos');
+    expect(lab.textContent).not.toContain('Glucemia');
+
+    await act(async () =>
+      rowByIndicator('CHCM').querySelector<HTMLButtonElement>('.lab-row-open')!.click()
+    );
+    const detail = document.querySelector<HTMLDialogElement>('dialog.lab-detail[open]')!;
+    expect(detail.querySelector('.lab-dot')?.getAttribute('data-tone')).toBe('danger');
+    expect(detail.querySelector('.lab-history .lab-status')?.textContent).toBe('↓ Bajo');
+  });
 });

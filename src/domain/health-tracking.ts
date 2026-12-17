@@ -3,6 +3,7 @@ import {
   alternativeLabUnits,
   convertLabReference,
   convertLabValue,
+  evaluateLabReference,
   labReferenceStatus,
   labUnitFamily,
   parseLabReference,
@@ -11,7 +12,11 @@ import {
   cleanLabReference,
   formatLabIndicatorName,
 } from './lab-normalization';
-import type { LabReferenceBounds, LabReferenceStatus } from './lab-normalization';
+import type {
+  LabReferenceAssessment,
+  LabReferenceBounds,
+  LabReferenceStatus,
+} from './lab-normalization';
 import { isValidDate, normalize, todayLocal } from './utils';
 
 const shortText = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, 120) : '');
@@ -111,6 +116,7 @@ export interface BiomarkerPoint extends Biomarker {
   original: Biomarker;
   status: 'validated' | 'provisional';
   referenceStatus: LabReferenceStatus;
+  referenceAssessment: LabReferenceAssessment;
   referenceBounds?: LabReferenceBounds;
   warnings: string[];
   scaleSuspect: boolean;
@@ -170,10 +176,16 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
         if (!result.unit) warnings.push('Unidad ausente');
         if (result.value < 0) warnings.push('Valor negativo: revisar');
         if (!result.reference) warnings.push('Referencia ausente');
-        else if (!parseLabReference(result.reference)) warnings.push('Referencia no interpretable');
+        else if (!parseLabReference(result.reference, result.unit))
+          warnings.push('Referencia no interpretable');
         const converted = convertLabValue(result.indicator, result.value, result.unit, unit);
         if (converted === undefined) warnings.push('No se pudo convertir la unidad');
         const value = converted ?? Number.NaN;
+        const referenceAssessment = evaluateLabReference(
+          result.value,
+          result.reference,
+          result.unit
+        );
         return {
           ...result,
           value,
@@ -183,12 +195,14 @@ export function biomarkerSeries(studies: readonly Study[]): BiomarkerSeries[] {
           studyId: study.id,
           studyTitle: study.title,
           status: provisional ? 'provisional' : 'validated',
-          referenceStatus: provisional
-            ? 'unknown'
-            : labReferenceStatus(result.value, result.reference),
-          referenceBounds: provisional
-            ? undefined
-            : convertLabReference(result.indicator, result.reference, result.unit, unit),
+          referenceStatus: labReferenceStatus(result.value, result.reference, result.unit),
+          referenceAssessment,
+          referenceBounds: convertLabReference(
+            result.indicator,
+            result.reference,
+            result.unit,
+            unit
+          ),
           warnings,
           scaleSuspect: false,
         };

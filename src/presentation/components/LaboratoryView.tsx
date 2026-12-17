@@ -5,6 +5,7 @@ import { formatStudyDate, hasStudyAttachment } from '@domain/library';
 import type { Study } from '@domain/models';
 import { matchesWordPrefix, normalize } from '@domain/utils';
 import { labCategory } from '../utils/labCategory';
+import { labStatusDisplay } from '../utils/labStatus';
 import { isFavorite, toggleFavorite } from '../state/favorites';
 import { offline, view, visibleStudies } from '../state/store';
 import { LabBatchDialog } from './LabBatchDialog';
@@ -28,7 +29,7 @@ function originalReference(reference: string, unit: string) {
 export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: LaboratoryViewProps) {
   const [query, setQuery] = useState('');
   const [batchOpen, setBatchOpen] = useState(false);
-  const [tab, setTab] = useState<'all' | 'favorites'>('all');
+  const [tab, setTab] = useState<'all' | 'out-of-range' | 'favorites'>('all');
   const [category, setCategory] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -49,11 +50,22 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
         .sort((a, b) => b.date.localeCompare(a.date)),
     [records]
   );
-  const filtered = series.filter(
-    s =>
-      (tab !== 'favorites' || isFavorite('lab', s.key)) &&
-      (!query.trim() || matchesWordPrefix(normalize(s.indicator + ' ' + s.unit), normalize(query)))
+  const outOfRangeCount = useMemo(
+    () =>
+      series.filter(s => {
+        const state = s.points.at(-1)?.referenceStatus;
+        return state === 'low' || state === 'high';
+      }).length,
+    [series]
   );
+  const filtered = series.filter(s => {
+    const latestStatus = s.points.at(-1)?.referenceStatus;
+    if (tab === 'favorites' && !isFavorite('lab', s.key)) return false;
+    if (tab === 'out-of-range' && latestStatus !== 'low' && latestStatus !== 'high') return false;
+    return (
+      !query.trim() || matchesWordPrefix(normalize(s.indicator + ' ' + s.unit), normalize(query))
+    );
+  });
   const categories = [...new Set(filtered.map(s => labCategory(s.indicator)))].sort((a, b) =>
     a === 'Otros indicadores' ? 1 : b === 'Otros indicadores' ? -1 : a.localeCompare(b, 'es-AR')
   );
@@ -103,17 +115,19 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
       <div className="lab-tabs" aria-label="Vista de laboratorio">
         {(
           [
-            ['all', 'Todos'],
-            ['favorites', 'Favoritos'],
+            ['all', 'Todos', 0],
+            ['out-of-range', 'Fuera de rango', outOfRangeCount],
+            ['favorites', 'Favoritos', 0],
           ] as const
-        ).map(([id, label]) => (
+        ).map(([id, label, count]) => (
           <button
             key={id}
             className="button ghost"
             aria-pressed={tab === id}
             onClick={() => setTab(id)}
           >
-            {label}
+            <span>{label}</span>
+            {count > 0 && <span className="lab-tab-count">{count}</span>}
           </button>
         ))}
       </div>
@@ -174,6 +188,8 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                   .filter(s => labCategory(s.indicator) === name)
                   .map(s => {
                     const latest = s.points.at(-1)!;
+                    const assessment = latest.referenceAssessment;
+                    const badge = labStatusDisplay(assessment.state);
                     return (
                       <div className="lab-table-row" key={s.key}>
                         <button
@@ -187,10 +203,19 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                         >
                           <strong>{s.indicator}</strong>
                           <span>
-                            {Number.isFinite(latest.value)
-                              ? labNumber(latest.value)
-                              : labNumber(latest.original.value)}{' '}
-                            {Number.isFinite(latest.value) ? s.unit : latest.original.unit}
+                            <span className="lab-value-line">
+                              <span>
+                                {Number.isFinite(latest.value)
+                                  ? labNumber(latest.value)
+                                  : labNumber(latest.original.value)}{' '}
+                                {Number.isFinite(latest.value) ? s.unit : latest.original.unit}
+                              </span>
+                              {badge && (
+                                <span className="lab-status" data-tone={badge.tone}>
+                                  {badge.label}
+                                </span>
+                              )}
+                            </span>
                             <small>{formatStudyDate(latest.date)}</small>
                             {latest.scaleSuspect && (
                               <small>Escala inusual. Cotejá el informe.</small>
@@ -201,6 +226,19 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
                             {latest.original.reference
                               ? originalReference(latest.original.reference, latest.original.unit)
                               : 'Sin referencia'}
+                            {assessment.position !== undefined && badge && (
+                              <span
+                                className="lab-range-bar"
+                                data-tone={badge.tone}
+                                aria-hidden="true"
+                              >
+                                <span className="lab-range-band" />
+                                <span
+                                  className="lab-range-marker"
+                                  style={{ left: `${assessment.position}%` }}
+                                />
+                              </span>
+                            )}
                             {latest.original.reference &&
                               Number.isFinite(latest.value) &&
                               canonicalLabUnit(latest.original.unit) !==
@@ -227,9 +265,11 @@ export function LaboratoryView({ onEditStudy, onDeleteStudy, onPrintStudy }: Lab
           <p>
             {query
               ? 'No hay indicadores que coincidan.'
-              : tab === 'favorites'
-                ? 'Todavía no guardaste indicadores favoritos.'
-                : 'Todavía no cargaste resultados de laboratorio.'}
+              : tab === 'out-of-range'
+                ? 'No hay indicadores fuera de rango.'
+                : tab === 'favorites'
+                  ? 'Todavía no guardaste indicadores favoritos.'
+                  : 'Todavía no cargaste resultados de laboratorio.'}
           </p>
         )}
         {!series.length && (

@@ -315,9 +315,26 @@ export interface LabReferenceBounds {
   upperInclusive?: boolean;
 }
 
-export function parseLabReference(reference?: string): LabReferenceBounds | undefined {
+function stripReferenceUnit(text: string, unit?: string): string {
+  if (!unit) return text;
+  const candidates = [...new Set([unit.trim(), canonicalLabUnit(unit)].filter(Boolean))];
+  for (const candidate of candidates) {
+    const escaped = candidate
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/[µμ]/g, '[µμ]')
+      .replace(/\s+/g, '\\s*');
+    const stripped = text.replace(new RegExp(`\\s*${escaped}$`, 'i'), '').trim();
+    if (stripped !== text && /\d$/.test(stripped)) return stripped;
+  }
+  return text;
+}
+
+export function parseLabReference(
+  reference?: string,
+  unit?: string
+): LabReferenceBounds | undefined {
   if (!reference) return undefined;
-  const text = reference.trim().replace(/,/g, '.').replace(/−/g, '-');
+  const text = stripReferenceUnit(reference.trim().replace(/,/g, '.').replace(/−/g, '-'), unit);
   const number = '(-?\\d+(?:\\.\\d+)?)';
   const range = text.match(
     new RegExp('^' + number + '\\s*(?:-|–|a|hasta)\\s*' + number + '$', 'i')
@@ -328,6 +345,10 @@ export function parseLabReference(reference?: string): LabReferenceBounds | unde
     return lower <= upper
       ? { lower, upper, lowerInclusive: true, upperInclusive: true }
       : undefined;
+  }
+  const upperText = text.match(new RegExp('^hasta\\s+' + number + '$', 'i'));
+  if (upperText) {
+    return { upper: Number(upperText[1]), upperInclusive: true };
   }
   const limit = text.match(new RegExp('^(<=|>=|<|>|≤|≥)\\s*' + number + '$'));
   if (!limit) return undefined;
@@ -340,8 +361,71 @@ export function parseLabReference(reference?: string): LabReferenceBounds | unde
 
 export type LabReferenceStatus = 'low' | 'high' | 'within' | 'unknown';
 
-export function labReferenceStatus(value: number, reference?: string): LabReferenceStatus {
-  const bounds = parseLabReference(reference);
+export type LabReferenceAssessmentState =
+  'low' | 'high' | 'near-low' | 'near-high' | 'within' | 'unknown';
+
+export interface LabReferenceAssessment {
+  state: LabReferenceAssessmentState;
+  bounds?: LabReferenceBounds;
+  /** Visual marker position (0..100) for two-sided ranges where the normal band spans 20..80. */
+  position?: number;
+}
+
+export function evaluateLabReference(
+  value: number,
+  reference?: string,
+  unit?: string
+): LabReferenceAssessment {
+  const bounds = parseLabReference(reference, unit);
+  if (!bounds || !Number.isFinite(value)) return { state: 'unknown' };
+
+  const isLow =
+    bounds.lower !== undefined &&
+    (value < bounds.lower || (value === bounds.lower && !bounds.lowerInclusive));
+  const isHigh =
+    bounds.upper !== undefined &&
+    (value > bounds.upper || (value === bounds.upper && !bounds.upperInclusive));
+
+  let position: number | undefined;
+  if (bounds.lower !== undefined && bounds.upper !== undefined && bounds.upper > bounds.lower) {
+    const t = (value - bounds.lower) / (bounds.upper - bounds.lower);
+    position =
+      t < 0
+        ? Math.max(4, 18 - Math.min(1, Math.abs(t)) * 14)
+        : t > 1
+          ? Math.min(96, 82 + Math.min(1, t - 1) * 14)
+          : 20 + t * 60;
+  }
+
+  if (isLow) return { state: 'low', bounds, position };
+  if (isHigh) return { state: 'high', bounds, position };
+
+  if (bounds.lower !== undefined && bounds.upper !== undefined) {
+    const span = bounds.upper - bounds.lower;
+    if (span > 0) {
+      const margin = span * 0.1 * (1 + 1e-9);
+      if (value - bounds.lower <= margin) return { state: 'near-low', bounds, position };
+      if (bounds.upper - value <= margin) return { state: 'near-high', bounds, position };
+    }
+    return { state: 'within', bounds, position };
+  }
+
+  if (bounds.upper !== undefined && bounds.upper > 0 && value >= bounds.upper * 0.9) {
+    return { state: 'near-high', bounds, position };
+  }
+  if (bounds.lower !== undefined && bounds.lower > 0 && value <= bounds.lower * 1.1) {
+    return { state: 'near-low', bounds, position };
+  }
+
+  return { state: 'within', bounds, position };
+}
+
+export function labReferenceStatus(
+  value: number,
+  reference?: string,
+  unit?: string
+): LabReferenceStatus {
+  const bounds = parseLabReference(reference, unit);
   if (!bounds || !Number.isFinite(value)) return 'unknown';
   if (
     bounds.lower !== undefined &&
@@ -362,7 +446,7 @@ export function convertLabReference(
   from: string,
   to: string
 ): LabReferenceBounds | undefined {
-  const bounds = parseLabReference(reference);
+  const bounds = parseLabReference(reference, from);
   if (!bounds) return undefined;
   const result = { ...bounds };
   for (const key of ['lower', 'upper'] as const) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { convertLabReference, convertLabValue } from '@domain/lab-normalization';
 import type { BiomarkerSeries } from '@domain/health-tracking';
 import { formatStudyDate } from '@domain/library';
+import { labStatusDisplay } from '../utils/labStatus';
 import { useFocusTrap, useModalDialog } from '../utils/focusTrap';
 
 export const labNumber = (value: number) =>
@@ -61,10 +62,7 @@ export function LabSeriesDetail({ series, onClose, onReport }: Props) {
       .map(p => ({
         ...p,
         converted: convertLabValue(p.indicator, p.value, series.unit, unit),
-        bounds:
-          p.status === 'validated'
-            ? convertLabReference(p.indicator, p.original.reference, p.original.unit, unit)
-            : undefined,
+        bounds: convertLabReference(p.indicator, p.original.reference, p.original.unit, unit),
       }));
   }, [series, period, unit]);
   const plotted = points.filter(
@@ -118,6 +116,9 @@ export function LabSeriesDetail({ series, onClose, onReport }: Props) {
   }).filter((tick, i, all) => all.findIndex(other => other.label === tick.label) === i);
   const recent = points.at(-1);
   const highlighted = selected === null ? recent : active;
+  const highlightedBadge = highlighted
+    ? labStatusDisplay(highlighted.referenceAssessment.state)
+    : null;
   return (
     <dialog
       ref={dialog}
@@ -140,11 +141,18 @@ export function LabSeriesDetail({ series, onClose, onReport }: Props) {
       {highlighted && (
         <p role="status">
           <small>{selected === null ? 'Último resultado' : 'Medición seleccionada'}</small>
-          <strong>
-            {selected === null
-              ? `${labNumber(highlighted.original.value)} ${highlighted.original.unit}`
-              : `${labNumber(active!.converted!)} ${unit}`}
-          </strong>{' '}
+          <span className="lab-value-line">
+            <strong>
+              {selected === null
+                ? `${labNumber(highlighted.original.value)} ${highlighted.original.unit}`
+                : `${labNumber(active!.converted!)} ${unit}`}
+            </strong>
+            {highlightedBadge && (
+              <span className="lab-status" data-tone={highlightedBadge.tone}>
+                {highlightedBadge.label}
+              </span>
+            )}
+          </span>{' '}
           · {formatStudyDate(highlighted.date)}
           {highlighted.original.reference && (
             <small>
@@ -227,31 +235,35 @@ export function LabSeriesDetail({ series, onClose, onReport }: Props) {
               fill="none"
               points={plotted.map(p => `${x(p.date)},${y(p.converted!)}`).join(' ')}
             />
-            {plotted.map((p, i) => (
-              <g
-                key={i}
-                className="lab-point"
-                role="button"
-                aria-pressed={active === p}
-                tabIndex={0}
-                aria-label={`${formatStudyDate(p.date)} · ${labNumber(p.converted!)} ${unit}`}
-                onClick={() => setSelected(i)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelected(i);
-                  }
-                }}
-              >
-                <circle cx={x(p.date)} cy={y(p.converted!)} r="12" fill="transparent" />
-                <circle
-                  className="lab-dot"
-                  cx={x(p.date)}
-                  cy={y(p.converted!)}
-                  r={active === p ? 6 : 4}
-                />
-              </g>
-            ))}
+            {plotted.map((p, i) => {
+              const dotTone = labStatusDisplay(p.referenceAssessment.state)?.tone;
+              return (
+                <g
+                  key={i}
+                  className="lab-point"
+                  role="button"
+                  aria-pressed={active === p}
+                  tabIndex={0}
+                  aria-label={`${formatStudyDate(p.date)} · ${labNumber(p.converted!)} ${unit}`}
+                  onClick={() => setSelected(i)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelected(i);
+                    }
+                  }}
+                >
+                  <circle cx={x(p.date)} cy={y(p.converted!)} r="12" fill="transparent" />
+                  <circle
+                    className="lab-dot"
+                    data-tone={dotTone}
+                    cx={x(p.date)}
+                    cy={y(p.converted!)}
+                    r={active === p ? 6 : 4}
+                  />
+                </g>
+              );
+            })}
             {ticks.map((tick, i) => (
               <text
                 key={tick.label}
@@ -301,29 +313,41 @@ export function LabSeriesDetail({ series, onClose, onReport }: Props) {
       )}
       <h3>Historial</h3>
       <ul className="lab-history">
-        {points.toReversed().map((p, i) => (
-          <li key={i}>
-            <span>
-              <strong>{formatStudyDate(p.date)}</strong> · Original {labNumber(p.original.value)}{' '}
-              {p.original.unit}
-              <small>
-                {p.studyTitle}
-                {p.original.source?.page ? ` · Página ${p.original.source.page}` : ''}
-              </small>
-              {p.warnings
-                .filter(w => !w.includes('pendiente de revisión'))
-                .map(w => (
-                  <small key={w}>{w}</small>
-                ))}
-            </span>
-            <button
-              className="button secondary button-sm"
-              onClick={e => onReport(p.studyId, e.currentTarget)}
-            >
-              Informe
-            </button>
-          </li>
-        ))}
+        {points.toReversed().map((p, i) => {
+          const itemBadge = labStatusDisplay(p.referenceAssessment.state);
+          return (
+            <li key={i}>
+              <span>
+                <span className="lab-value-line">
+                  <span>
+                    <strong>{formatStudyDate(p.date)}</strong> · Original{' '}
+                    {labNumber(p.original.value)} {p.original.unit}
+                  </span>
+                  {itemBadge && (
+                    <span className="lab-status" data-tone={itemBadge.tone}>
+                      {itemBadge.label}
+                    </span>
+                  )}
+                </span>
+                <small>
+                  {p.studyTitle}
+                  {p.original.source?.page ? ` · Página ${p.original.source.page}` : ''}
+                </small>
+                {p.warnings
+                  .filter(w => !w.includes('pendiente de revisión'))
+                  .map(w => (
+                    <small key={w}>{w}</small>
+                  ))}
+              </span>
+              <button
+                className="button secondary button-sm"
+                onClick={e => onReport(p.studyId, e.currentTarget)}
+              >
+                Informe
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </dialog>
   );

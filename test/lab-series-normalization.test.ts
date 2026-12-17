@@ -5,6 +5,7 @@ import {
   canonicalLabUnit,
   cleanLabReference,
   convertLabValue,
+  evaluateLabReference,
   labReferenceStatus,
   parseLabReference,
 } from '@domain/lab-normalization';
@@ -63,8 +64,12 @@ describe('series de laboratorio', () => {
       referenceStatus: 'within',
       referenceBounds: { lower: 0.7, upper: 1 },
     });
-    expect(series?.points[2]).toMatchObject({ status: 'provisional', referenceStatus: 'unknown' });
-    expect(series?.points[2]?.referenceBounds).toBeUndefined();
+    expect(series?.points[2]).toMatchObject({
+      status: 'provisional',
+      referenceStatus: 'high',
+      referenceAssessment: { state: 'high' },
+      referenceBounds: { lower: 0.7, upper: 1 },
+    });
     expect(JSON.stringify(records)).toBe(snapshot);
     expect(biomarkerSeries(records.slice(0, 1))[0]?.key).toBe(series?.key);
   });
@@ -116,10 +121,52 @@ describe('series de laboratorio', () => {
     expect(alternativeLabUnits('%')).toEqual([]);
     expect(canonicalLabUnit('mUI/L')).toBe('mUI/L');
     expect(parseLabReference('70 a 100')).toMatchObject({ lower: 70, upper: 100 });
+    expect(parseLabReference('70-100 mg/dL', 'mg/dL')).toMatchObject({ lower: 70, upper: 100 });
+    expect(parseLabReference('Hasta 200 mg/dL', 'mg/dL')).toMatchObject({
+      upper: 200,
+      upperInclusive: true,
+    });
     expect(labReferenceStatus(100, '<100')).toBe('high');
     expect(labReferenceStatus(100, '≤100')).toBe('within');
     expect(labReferenceStatus(5, 'según edad')).toBe('unknown');
     expect(parseLabReference('100 - 70')).toBeUndefined();
+  });
+
+  it('evalúa rangos, cercanía a los límites (10%) y posición visual en la barra', () => {
+    const low = evaluateLabReference(30, '32 - 36');
+    expect(low.state).toBe('low');
+    expect(low.position).toBeLessThan(20);
+
+    const nearLow = evaluateLabReference(32.2, '32 - 36');
+    expect(nearLow.state).toBe('near-low');
+    expect(nearLow.position).toBeGreaterThanOrEqual(20);
+    expect(nearLow.position).toBeLessThanOrEqual(26);
+
+    const center = evaluateLabReference(34, '32 - 36');
+    expect(center.state).toBe('within');
+    expect(center.position).toBeCloseTo(50, 5);
+
+    const nearHigh = evaluateLabReference(35.8, '32 - 36');
+    expect(nearHigh.state).toBe('near-high');
+    expect(nearHigh.position).toBeGreaterThanOrEqual(74);
+    expect(nearHigh.position).toBeLessThanOrEqual(80);
+
+    const high = evaluateLabReference(49, '32 - 36');
+    expect(high.state).toBe('high');
+    expect(high.position).toBeGreaterThan(80);
+
+    expect(evaluateLabReference(150, '< 200')).toEqual({
+      state: 'within',
+      bounds: { upper: 200, upperInclusive: false },
+      position: undefined,
+    });
+    expect(evaluateLabReference(185, '< 200').state).toBe('near-high');
+    expect(evaluateLabReference(200, '< 200').state).toBe('high');
+    expect(evaluateLabReference(190, 'Hasta 200 mg/dL', 'mg/dL').state).toBe('near-high');
+    expect(evaluateLabReference(42, '> 40').state).toBe('near-low');
+    expect(evaluateLabReference(50, '> 40').state).toBe('within');
+    expect(evaluateLabReference(35, '> 40').state).toBe('low');
+    expect(evaluateLabReference(5, 'según edad')).toEqual({ state: 'unknown' });
   });
 
   it('limpia restos de razonamiento del modelo en referencias sin alterar rangos válidos', () => {
