@@ -271,11 +271,6 @@
     border-bottom: 1px solid var(--color-border);
   }
 
-  .library-table[data-selecting='true'] .study-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-
   .library-table.summary-table-scroll tbody .study-row td {
     padding: 0;
     border: 0;
@@ -1054,16 +1049,35 @@
     gap: var(--space-1);
   }
 
-  .library-layout-table .study-row td {
+  .library-layout-table .study-row td,
+  .library-layout-cards .study-row td {
     line-height: 1.4;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .library-layout-table .card-field-label {
     margin-inline-end: var(--space-1);
   }
 
+  .library-table .library-date {
+    white-space: normal;
+  }
+
+  .library-table .library-date time {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+
   .library-layout-table .row-actions {
     gap: var(--space-2);
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .library-table .library-date time {
+    scroll-margin-block-end: calc(5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

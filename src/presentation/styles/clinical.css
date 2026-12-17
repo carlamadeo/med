@@ -468,6 +468,7 @@
 /* Biomarcadores y Laboratorio */
 .lab-extraction {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     margin-block-start: var(--space-3);
 }
@@ -476,6 +477,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+}
+
+.dialog.editor .lab-extraction-actions .button {
+    max-inline-size: 100%;
+    white-space: normal;
 }
 
 .lab-suggestions {
