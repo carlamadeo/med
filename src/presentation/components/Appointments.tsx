@@ -221,6 +221,12 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
             ? 'No se puede sincronizar'
             : '';
     const professional = item.professional || 'Turno médico';
+    const hasTags = Boolean(
+      (!consultationMode && (item.cost !== null || item.reimbursementStatus)) || item.coverage
+    );
+    const hasDetails = Boolean(
+      item.location || (!consultationMode && item.reason) || hasTags || syncLabel
+    );
     return (
       <li key={item.id} className="appointment-card">
         <div className="appointment-date" aria-label={`${day ?? ''} de ${monthLabel}`}>
@@ -255,40 +261,43 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
             <span>{item.time}</span>
             {item.specialty && <span className="event-specialty">{item.specialty}</span>}
           </p>
-          {item.location && <p className="appointment-location">{item.location}</p>}
-          {!consultationMode && item.reason && (
-            <p className="appointment-notes">Motivo: {item.reason}</p>
-          )}
-          {((!consultationMode && (item.cost !== null || item.reimbursementStatus)) ||
-            item.coverage) && (
-            <div className="appointment-tags">
-              {!consultationMode && item.cost !== null && (
-                <span className="tag">
-                  Importe: ${item.cost.toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                </span>
-              )}
-              {item.coverage && (
-                <span className="tag">Cobertura: {appointmentCoverageLabels[item.coverage]}</span>
-              )}
-              {!consultationMode && item.reimbursementStatus && (
-                <span className="tag">
-                  Reintegro: {reimbursementLabels[item.reimbursementStatus]}
-                  {item.reimbursementStatus === 'paid' && item.reimbursedAmount !== undefined
-                    ? ` ($${item.reimbursedAmount.toLocaleString('es-AR', { maximumFractionDigits: 2 })})`
-                    : ''}
-                </span>
-              )}
-            </div>
-          )}
-          {syncLabel && (
-            <span
-              className="status-pill"
-              data-tone={item.syncStatus === 'conflict' ? 'danger' : 'warning'}
-            >
-              {syncLabel}
-            </span>
-          )}
         </div>
+        {hasDetails && (
+          <div className="appointment-card-details">
+            {item.location && <p className="appointment-location">{item.location}</p>}
+            {!consultationMode && item.reason && (
+              <p className="appointment-notes">Motivo: {item.reason}</p>
+            )}
+            {hasTags && (
+              <div className="appointment-tags">
+                {!consultationMode && item.cost !== null && (
+                  <span className="tag">
+                    Importe: ${item.cost.toLocaleString('es-AR', { maximumFractionDigits: 2 })}
+                  </span>
+                )}
+                {item.coverage && (
+                  <span className="tag">Cobertura: {appointmentCoverageLabels[item.coverage]}</span>
+                )}
+                {!consultationMode && item.reimbursementStatus && (
+                  <span className="tag">
+                    Reintegro: {reimbursementLabels[item.reimbursementStatus]}
+                    {item.reimbursementStatus === 'paid' && item.reimbursedAmount !== undefined
+                      ? ` ($${item.reimbursedAmount.toLocaleString('es-AR', { maximumFractionDigits: 2 })})`
+                      : ''}
+                  </span>
+                )}
+              </div>
+            )}
+            {syncLabel && (
+              <span
+                className="status-pill"
+                data-tone={item.syncStatus === 'conflict' ? 'danger' : 'warning'}
+              >
+                {syncLabel}
+              </span>
+            )}
+          </div>
+        )}
         <div className="appointment-actions">
           {status === 'overdue' && !item.syncStatus && (
             <button

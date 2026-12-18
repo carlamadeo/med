@@ -190,35 +190,41 @@ export function StudyDetailDialog({
       >
         {page === 'results' ? (
           <>
-            <button
-              className="button secondary"
-              type="button"
-              onClick={() => {
-                setPage('detail');
-                setFocusResults(true);
-              }}
-            >
-              Volver a la ficha
-            </button>
-            <h2 id="study-detail-title" ref={resultsHeading} tabIndex={-1}>
-              Resultados de laboratorio
-            </h2>
-            <p>
-              {study.title} · {formatStudyDate(study.date)}
-            </p>
-            <p className="study-detail-note">
-              Los resultados se extraen automáticamente del informe. Consultá el original para
-              verificar los valores.
-            </p>
-            {attachmentAvailable && (
-              <button
-                className="button secondary"
-                type="button"
-                onClick={() => setViewerOpen(true)}
-              >
-                Abrir informe
-              </button>
-            )}
+            <div className="study-results-header">
+              <div className="study-results-actions">
+                <button
+                  className="button secondary"
+                  type="button"
+                  onClick={() => {
+                    setPage('detail');
+                    setFocusResults(true);
+                  }}
+                >
+                  Volver a la ficha
+                </button>
+                {attachmentAvailable && (
+                  <button
+                    className="button secondary"
+                    type="button"
+                    onClick={() => setViewerOpen(true)}
+                  >
+                    Abrir informe
+                  </button>
+                )}
+              </div>
+              <div className="study-results-intro">
+                <h2 id="study-detail-title" ref={resultsHeading} tabIndex={-1}>
+                  Resultados de laboratorio
+                </h2>
+                <p className="study-results-subtitle">
+                  {study.title} · {formatStudyDate(study.date)}
+                </p>
+                <p className="study-detail-note">
+                  Los resultados se extraen automáticamente del informe. Consultá el original para
+                  verificar los valores.
+                </p>
+              </div>
+            </div>
             {[...groups].map(([category, items]) => (
               <section className="study-results-group" key={category}>
                 <h3>{category}</h3>

@@ -18,31 +18,72 @@
   gap: var(--space-2);
 }
 
+.study-results-header {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+.study-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.study-results-intro {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.study-results-subtitle {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
 .study-detail-note {
   color: var(--color-text-secondary);
 }
 
 .study-results-group {
-  margin-block: var(--space-4);
+  margin-block: var(--space-5) 0;
+}
+
+.study-results-group h3 {
+  margin-block-end: var(--space-2);
 }
 
 .study-results-group ul {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .study-results-group li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-block: var(--space-2);
+  gap: var(--space-3) var(--space-4);
+  padding-block: var(--space-3);
   border-bottom: 1px solid var(--color-border);
+}
+
+.study-results-group li:last-child {
+  border-bottom: 0;
+  padding-block-end: 0;
 }
 
 .study-results-group li div {
   display: grid;
   gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.study-results-group li > .button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .study-results-group small {
@@ -50,11 +91,41 @@
 }
 
 @media (width <= 480px) {
+  .study-results-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .study-results-actions .button {
+    width: 100%;
+    min-height: var(--control-touch-size);
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+
   .study-results-group li {
-    flex-wrap: wrap;
+    gap: var(--space-3);
+    padding-block: var(--space-4);
+  }
+
+  .study-detail-links {
+    gap: var(--space-3);
   }
 
   .study-detail-links .button {
     width: 100%;
+  }
+}
+
+@media (width <= 340px) {
+  .study-results-group li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .study-results-group li > .button {
+    justify-self: start;
+    margin-block-start: var(--space-1);
   }
 }

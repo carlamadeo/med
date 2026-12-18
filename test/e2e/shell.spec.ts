@@ -3050,3 +3050,142 @@ test('mantiene títulos principales legibles en los directorios y seguimiento', 
     await expect(page.locator(heading)).toHaveCSS('font-size', '24px');
   }
 });
+
+test('alinea botones, tarjetas de turnos y resultados de laboratorio en móvil', async ({
+  page,
+}) => {
+  const labStudy = {
+    id: 'study-lab-1',
+    version: '1',
+    modifiedTime: '2026-11-27T00:00:00Z',
+    trashed: false,
+    mimeType: 'application/pdf',
+    appProperties: { misEstudios: 'estudio-v1' },
+    description: JSON.stringify({
+      title: 'Análisis de laboratorio',
+      specialty: 'Clínica médica',
+      date: '2026-11-27',
+      types: ['Laboratorio'],
+      doctor: 'Dr. Guzmán',
+      portal: 'Laboratorio Central',
+      viewer: '',
+      reportName: 'lab.pdf',
+      hasPdf: true,
+      biomarkers: [
+        { indicator: 'URICEMIA', value: 5.3, unit: 'mg/dL', reference: '2,0 a 6,2' },
+        { indicator: 'CLORO PLASMATICO', value: 105, unit: 'mEq/L', reference: '90,0 a 116,0' },
+        {
+          indicator: 'CREATININA PLASMATICA ENDOGENA',
+          value: 0.9,
+          unit: 'mg/dL',
+          reference: 'Hasta 1,30',
+        },
+        { indicator: 'POTASIO PLASMATICO', value: 3.6, unit: 'mEq/L', reference: '3,5 a 5,0' },
+        { indicator: 'SODIO PLASMATICO', value: 138.7, unit: 'mEq/L', reference: '135,0 a 150,0' },
+      ],
+    }),
+  };
+  const completedAppointment = {
+    id: 'turno-mobile-1',
+    version: '1',
+    mimeType: 'application/json',
+    appProperties: { misEstudios: 'turno-v1' },
+    description: JSON.stringify({
+      professional: 'Guzmán, Eduardo',
+      specialty: 'Inmunología',
+      date: '2026-12-11',
+      time: '18:45',
+      timeZone: 'America/Argentina/Buenos_Aires',
+      location: 'Céspedes 2646, 7A. Colegiales',
+      reason: 'Llevarle los resultados de los estudios de sangre',
+      status: 'completed',
+      cost: 150000,
+      coverage: 'partial',
+      reimbursementStatus: 'pending',
+      studyIds: ['study-lab-1'],
+    }),
+  };
+  await page.route('https://www.googleapis.com/drive/v3/files?**', route => {
+    const query = new URL(route.request().url()).searchParams.get('q') ?? '';
+    if (query.includes("'estudio-v1'")) return route.fulfill({ json: { files: [labStudy] } });
+    if (query.includes("'turno-v1'"))
+      return route.fulfill({ json: { files: [completedAppointment] } });
+    return route.fulfill({ json: { files: [] } });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('#resumen')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const resumenButtons = page.locator('.summary-home > .resumen-actions > .button');
+  await expect(resumenButtons).toHaveCount(4);
+  const resumenBoxes = await Promise.all((await resumenButtons.all()).map(b => b.boundingBox()));
+  for (const box of resumenBoxes) {
+    expect(box!.width).toBeCloseTo(resumenBoxes[0]!.width, 0);
+    expect(box!.height).toBeCloseTo(resumenBoxes[0]!.height, 0);
+  }
+  expect(new Set(resumenBoxes.map(b => Math.round(b!.x))).size).toBe(2);
+  expect(new Set(resumenBoxes.map(b => Math.round(b!.y))).size).toBe(2);
+
+  await navigateTo(page, 'turnos');
+  const tabButtons = page.locator('.appointments .appointment-tabs .button');
+  await expect(tabButtons).toHaveCount(4);
+  const tabBoxes = await Promise.all((await tabButtons.all()).map(b => b.boundingBox()));
+  for (const box of tabBoxes) {
+    expect(box!.width).toBeCloseTo(tabBoxes[0]!.width, 0);
+    expect(box!.height).toBeCloseTo(tabBoxes[0]!.height, 0);
+  }
+
+  const switchButtons = page.locator('.appointments .appointment-view-switch .button');
+  await expect(switchButtons).toHaveCount(2);
+  const switchBoxes = await Promise.all((await switchButtons.all()).map(b => b.boundingBox()));
+  expect(switchBoxes[1]!.width).toBeCloseTo(switchBoxes[0]!.width, 0);
+  expect(switchBoxes[1]!.height).toBeCloseTo(switchBoxes[0]!.height, 0);
+
+  await page.getByRole('button', { name: 'Consultas anteriores' }).click();
+  const card = page.locator('.appointment-card').first();
+  await expect(card).toBeVisible();
+  const dateBox = (await card.locator('.appointment-date').boundingBox())!;
+  const headingBox = (await card.locator('.appointment-card-top h4').boundingBox())!;
+  const statusBox = (await card.locator('.appointment-card-top .status-pill').boundingBox())!;
+  const detailsBox = (await card.locator('.appointment-card-details').boundingBox())!;
+  const editBox = (await card.getByRole('button', { name: 'Editar consulta' }).boundingBox())!;
+  const docsBox = (await card.getByRole('button', { name: 'Documentos' }).boundingBox())!;
+  expect(statusBox.y).toBeLessThan(headingBox.y + headingBox.height);
+  expect(detailsBox.x).toBeCloseTo(dateBox.x, 0);
+  expect(editBox.x).toBeCloseTo(dateBox.x, 0);
+  expect(docsBox.x - (editBox.x + editBox.width)).toBeGreaterThanOrEqual(12);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await navigateTo(page, 'cronologia');
+  await page.getByRole('button', { name: 'Ver detalle de Análisis de laboratorio' }).click();
+  const dialog = page.locator('.study-detail-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Ver resultados de laboratorio' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Resultados de laboratorio' })).toBeVisible();
+
+  const headerButtons = dialog.locator('.study-results-actions .button');
+  await expect(headerButtons).toHaveCount(2);
+  const headerBoxes = await Promise.all((await headerButtons.all()).map(b => b.boundingBox()));
+  expect(headerBoxes[1]!.width).toBeCloseTo(headerBoxes[0]!.width, 0);
+  expect(headerBoxes[1]!.height).toBeCloseTo(headerBoxes[0]!.height, 0);
+  const titleBox = (await dialog
+    .getByRole('heading', { name: 'Resultados de laboratorio' })
+    .boundingBox())!;
+  expect(titleBox.y - (headerBoxes[0]!.y + headerBoxes[0]!.height)).toBeGreaterThanOrEqual(10);
+
+  const evoButtons = dialog.locator('.study-results-group li > .button');
+  await expect(evoButtons).toHaveCount(5);
+  const evoBoxes = await Promise.all((await evoButtons.all()).map(b => b.boundingBox()));
+  const firstRight = evoBoxes[0]!.x + evoBoxes[0]!.width;
+  for (let i = 0; i < evoBoxes.length; i++) {
+    expect(evoBoxes[i]!.x + evoBoxes[i]!.width).toBeCloseTo(firstRight, 0);
+    if (i > 0) {
+      expect(
+        evoBoxes[i]!.y - (evoBoxes[i - 1]!.y + evoBoxes[i - 1]!.height)
+      ).toBeGreaterThanOrEqual(16);
+    }
+  }
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+});
