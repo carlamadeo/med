@@ -561,7 +561,7 @@ export function Resumen({
               {ACTIVITY_PERIODS.map(item => (
                 <button
                   key={item.value}
-                  className="button ghost button-sm"
+                  className="button summary-tab"
                   type="button"
                   aria-pressed={period === item.value}
                   onClick={() => setPeriod(item.value)}

@@ -633,17 +633,29 @@
 }
 
 .resumen-period-tabs .summary-tab {
-  min-height: 2rem;
-  border-color: transparent;
+  min-height: 1.875rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-md) - 0.125rem);
   background: transparent;
   color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.2;
   box-shadow: none;
 }
 
-.resumen-period-tabs .summary-tab[aria-pressed='true'] {
-  background: var(--color-surface);
+.resumen-period-tabs .summary-tab:hover {
+  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
+  color: var(--color-text-primary);
+}
+
+.resumen-period-tabs .summary-tab[aria-pressed='true'],
+.resumen-period-tabs .summary-tab[aria-pressed='true']:hover {
+  border-color: color-mix(in srgb, var(--color-brand) 40%, var(--color-border));
+  background: var(--color-brand-light);
   color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   box-shadow: var(--shadow-xs);
 }
 
@@ -5919,6 +5931,20 @@ label.linked-row {
 
   .summary-panel {
     padding: 1rem;
+  }
+
+  .resumen-period-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .resumen-period-tabs .summary-tab {
+    width: 100%;
+    min-height: 2rem;
+    padding-inline: var(--space-2);
+    justify-content: center;
+    text-align: center;
   }
 }
 

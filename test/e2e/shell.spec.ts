@@ -3128,6 +3128,29 @@ test('alinea botones, tarjetas de turnos y resultados de laboratorio en móvil',
   expect(new Set(resumenBoxes.map(b => Math.round(b!.x))).size).toBe(2);
   expect(new Set(resumenBoxes.map(b => Math.round(b!.y))).size).toBe(2);
 
+  const periodTabs = page.locator('.resumen-period-tabs .summary-tab');
+  await expect(periodTabs).toHaveCount(3);
+  const periodBoxes = await Promise.all((await periodTabs.all()).map(b => b.boundingBox()));
+  for (const box of periodBoxes) {
+    expect(box!.width).toBeCloseTo(periodBoxes[0]!.width, 0);
+    expect(box!.height).toBeCloseTo(periodBoxes[0]!.height, 0);
+    expect(box!.height).toBeLessThanOrEqual(36);
+  }
+  const activeStyle = await periodTabs.nth(0).evaluate(el => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, border: s.borderColor };
+  });
+  const idleStyle = await periodTabs.nth(1).evaluate(el => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, border: s.borderColor };
+  });
+  expect(activeStyle.bg).not.toBe(idleStyle.bg);
+  expect(activeStyle.border).not.toBe(idleStyle.border);
+  await periodTabs.nth(1).click();
+  await expect(periodTabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(periodTabs.nth(1)).toHaveCSS('background-color', activeStyle.bg);
+  await expect(periodTabs.nth(1)).toHaveCSS('border-color', activeStyle.border);
+
   await navigateTo(page, 'turnos');
   const tabButtons = page.locator('.appointments .appointment-tabs .button');
   await expect(tabButtons).toHaveCount(4);
