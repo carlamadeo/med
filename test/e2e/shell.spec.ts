@@ -788,6 +788,7 @@ test('agrupa la selección con el título y la búsqueda con los filtros', async
   await expect(select).toBeVisible();
   await expect(toggle).toBeVisible();
   await expect(filters).toBeHidden();
+  await page.evaluate(() => document.fonts.ready);
   const searchBox = (await search.boundingBox())!;
   const selectionBox = (await select.boundingBox())!;
   const toggleBox = (await toggle.boundingBox())!;
