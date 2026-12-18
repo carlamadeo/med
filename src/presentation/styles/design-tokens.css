@@ -1,32 +1,8 @@
 @font-face {
-  font-family: Poppins;
-  src: url('../fonts/poppins-regular-latin.woff2') format('woff2');
+  font-family: Roboto;
+  src: url('../fonts/roboto-variable-latin.woff2') format('woff2');
   font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Poppins;
-  src: url('../fonts/poppins-medium-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Poppins;
-  src: url('../fonts/poppins-semibold-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Poppins;
-  src: url('../fonts/poppins-bold-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 700;
+  font-weight: 100 900;
   font-display: swap;
 }
 
@@ -89,17 +65,17 @@
   --control-touch-size: 2.75rem;
 
   --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.875rem;
   --text-card: 0.9375rem;
-  --text-secondary: 0.75rem;
+  --text-secondary: 0.8125rem;
   --text-lg: 1.125rem;
   --text-xl: 1.5rem;
   --text-2xl: 1.625rem;
   --text-3xl: 1.875rem;
   --text-4xl: 2.25rem;
 
-  --font-sans: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Roboto', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: ui-monospace, 'SFMono-Regular', menlo, monaco, consolas, monospace;
 
