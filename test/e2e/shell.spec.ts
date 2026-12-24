@@ -2172,7 +2172,6 @@ test('permite desplazar el editor solo en vertical y mantiene visibles sus accio
 test('registra la consulta con varios adjuntos y muestra sus notas a demanda', async ({
   page,
   isMobile,
-  browserName,
 }) => {
   await page.goto('/?sin-sesion');
   await page.locator('#enter-demo').click();
@@ -2216,7 +2215,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
   const file = {
     name: 'receta.pdf',
     mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.7\n'),
+    buffer: Buffer.from(textLabPdf([['Documento de prueba']]), 'base64'),
   };
   await dialog
     .getByLabel(/Adjuntar recetas/)
@@ -2282,15 +2281,15 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
   await expect(dialog).toBeHidden();
   const prescriptions = detail.getByRole('region', { name: 'Recetas' });
   const orders = detail.getByRole('region', { name: 'Órdenes de estudio' });
-  await expect(prescriptions.getByRole('button', { name: /Descargar/ })).toHaveCount(3);
+  await expect(prescriptions.getByRole('button', { name: /^Compartir / })).toHaveCount(3);
   await expect(
     prescriptions.getByRole('button', { name: 'Editar aviso para Receta control.pdf' })
   ).toBeVisible();
   await expect(prescriptions.locator('time')).toContainText('11:30');
   await expect(
-    prescriptions.getByRole('button', { name: 'Descargar 2024-03-01 Pérez Receta 3.pdf' })
+    prescriptions.getByRole('button', { name: 'Ver 2024-03-01 Pérez Receta 3.pdf' })
   ).toBeVisible();
-  await expect(orders.getByRole('button', { name: `Descargar ${orderFilename}` })).toBeVisible();
+  await expect(orders.getByRole('button', { name: `Ver ${orderFilename}` })).toBeVisible();
   const consult = detail.getByRole('region', { name: 'Consulta', exact: true });
   await expect(consult.getByText('Control en una semana', { exact: false })).toHaveCSS(
     'white-space',
@@ -2301,8 +2300,8 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
   const heading = detail.getByRole('heading', { name: 'Detalle del turno' });
   const close = detail.getByRole('button', { name: 'Cerrar' });
   const edit = detail.getByRole('button', { name: 'Editar consulta' });
-  const lastAttachment = orders.getByRole('button', { name: `Descargar ${orderFilename}` });
-  const firstDownload = prescriptions.getByRole('button', { name: 'Descargar Receta control.pdf' });
+  const lastAttachment = orders.getByRole('button', { name: `Ver ${orderFilename}` });
+  const firstView = prescriptions.getByRole('button', { name: 'Ver Receta control.pdf' });
   const viewport = page.viewportSize()!;
   if (!isMobile) {
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -2311,7 +2310,7 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
       .evaluate(element => getComputedStyle(element).gridTemplateColumns);
     expect(columns.split(' ')).toHaveLength(3);
     const [prescriptionAction, orderAction] = await Promise.all([
-      firstDownload.boundingBox(),
+      firstView.boundingBox(),
       lastAttachment.boundingBox(),
     ]);
     expect(Math.abs(prescriptionAction!.x - orderAction!.x)).toBeLessThan(1);
@@ -2399,27 +2398,24 @@ test('registra la consulta con varios adjuntos y muestra sus notas a demanda', a
   await removePrescription.click();
   await dialog.getByRole('button', { name: 'Guardar consulta' }).click();
   await expect(dialog).toBeHidden();
-  await expect(prescriptions.getByRole('button', { name: /Descargar/ })).toHaveCount(2);
+  await expect(prescriptions.getByRole('button', { name: /^Compartir / })).toHaveCount(2);
   await expect(lastAttachment).toBeVisible();
   await expect(
     prescriptions.getByRole('button', { name: 'Editar aviso para Receta control.pdf' })
   ).toBeVisible();
   await expect(prescriptions.locator('time')).toContainText('11:30');
-  const downloads = [
-    [
-      prescriptions.getByRole('button', { name: 'Descargar Receta control.pdf' }),
-      'Receta control.pdf',
-    ],
+
+  for (const [button, filename] of [
+    [firstView, 'Receta control.pdf'],
     [lastAttachment, orderFilename],
-  ] as const;
-  for (const [button, filename] of downloads) {
-    const download = page.waitForEvent('download');
+  ] as const) {
     await button.click();
-    const expected: string[] = [filename];
-    // Linux WebKit may replace spaces in the suggested filename (Playwright #44130).
-    if (browserName === 'webkit' && process.platform === 'linux')
-      expected.push(filename.replaceAll(' ', '_'));
-    expect(expected).toContain((await download).suggestedFilename().normalize('NFC'));
+    const viewer = page.getByRole('dialog', { name: filename, exact: true });
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByRole('img', { name: filename })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Compartir' })).toBeVisible();
+    await viewer.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeVisible();
   }
 });
 

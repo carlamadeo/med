@@ -98,95 +98,17 @@
 .appointments .pending-orders + .pending-prescriptions,
 .appointments .pending-orders + .events,
 .appointments .pending-prescriptions + .events,
-.appointments .orders-ai-bar + .pending-orders,
-.appointments .orders-ai-bar + .pending-prescriptions,
-.appointments .orders-ai-bar + .appointment-inline-empty,
-.appointments .orders-ai-feedback + .pending-orders,
-.appointments .orders-ai-feedback + .pending-prescriptions {
+.appointments .orders-feedback + .pending-orders,
+.appointments .orders-feedback + .pending-prescriptions {
   margin-block-start: var(--space-4);
 }
 
-.appointments .orders-ai-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  margin-block: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.appointments .orders-ai-bar-text {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-
-.appointments .orders-ai-bar-text .icon {
-  flex: none;
-  color: var(--color-brand);
-}
-
-.appointments .orders-ai-bar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.appointments .orders-ai-feedback {
+.appointments .orders-feedback {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-block: var(--space-2);
-}
-
-.appointments .pending-order-item--prescription {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.appointments .prescription-check {
-  width: 1.125rem;
-  height: 1.125rem;
-  margin: 0;
-  accent-color: var(--color-brand);
-  cursor: pointer;
-}
-
-.appointments .pending-order-body.is-purchased strong {
-  color: var(--color-text-secondary);
-  text-decoration: line-through;
-}
-
-.appointments .prescriptions-purchased-toggle {
-  margin-inline-start: auto;
-}
-
-.appointments .prescriptions-subhead {
-  margin-block: var(--space-2) 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-@media (max-width: 42rem) {
-  .appointments .pending-order-item--prescription {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .appointments .pending-order-item--prescription .pending-order-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
 }
 
 .appointments .events .event-kind {
@@ -330,4 +252,10 @@
   .appointments .appointment-actions .button.ghost {
     padding-inline: 0;
   }
+}
+
+.prescription-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }

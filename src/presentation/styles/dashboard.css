@@ -3817,12 +3817,6 @@ label.linked-row {
   overflow-wrap: anywhere;
 }
 
-.appointment-attachment-summary {
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
 .appointment-attachment-remove {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -4087,6 +4081,7 @@ label.linked-row {
 }
 
 .appointments-group-head {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 0.5rem;

@@ -358,28 +358,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.pending-order-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-block: var(--space-1) 0;
-  color: var(--color-text);
-  font-size: var(--text-sm);
-}
-
-.ai-summary-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.0625rem 0.4375rem;
-  border-radius: var(--radius-sm);
-  background: var(--color-brand-light);
-  color: var(--color-brand);
-  font-size: var(--text-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.02em;
-}
-
 .pending-order-meta {
   color: var(--color-text-secondary);
   font-size: var(--text-sm);

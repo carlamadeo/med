@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { PrescriptionFilter } from './PrescriptionFilter';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   APPOINTMENT_ATTACHMENT_CATEGORIES,
   appointmentAttachments,
@@ -19,7 +20,7 @@ import {
 import { preferences } from '../state/preferencesStore';
 import { useBackdropDismiss } from '../utils/dialogBackdrop';
 import { useFocusTrap } from '../utils/focusTrap';
-import { AppointmentAttachmentDownload } from './AppointmentAttachmentDownload';
+import { AppointmentAttachmentActions } from './AppointmentAttachmentActions';
 
 export const appointmentStatusLabels = {
   upcoming: 'Próximo',
@@ -65,6 +66,7 @@ export function AppointmentDetailDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const status = appointmentStatus(appointment, new Date());
   const files = appointmentAttachments(appointment);
+  const [showPurchased, setShowPurchased] = useState(false);
   const previousStudies = appointment.studyIds?.map(id => {
     const study = studies.value.find(item => item.id === id);
     return { id, study };
@@ -236,73 +238,83 @@ export function AppointmentDetailDialog({
             {(['prescription', 'order'] as const).map(category => {
               const group = files.filter(file => file.category === category);
               if (!group.length) return null;
+              const purchased =
+                category === 'prescription' ? group.filter(file => file.purchased).length : 0;
+              const mixed = purchased > 0 && purchased < group.length;
               const label = APPOINTMENT_ATTACHMENT_CATEGORIES[category];
               return (
                 <section key={category} aria-label={label} className="appointment-attachment-group">
                   <h4>{label}</h4>
+                  {mixed && (
+                    <PrescriptionFilter
+                      pending={group.length - purchased}
+                      purchased={purchased}
+                      showPurchased={showPurchased}
+                      onChange={setShowPurchased}
+                    />
+                  )}
                   <ul className="appointment-attachment-list" role="list">
-                    {group.map(file => {
-                      const fulfilledStudy =
-                        category === 'order'
-                          ? findOrderStudy(visibleStudies.value, appointment.id, file.id)
-                          : undefined;
-                      return (
-                        <li key={file.id} className="appointment-attachment-row">
-                          <div className="appointment-attachment-info">
-                            <span className="appointment-attachment-name">
-                              {file.name}
-                              {category === 'prescription' && file.purchased && (
-                                <span className="status-pill" data-tone="success">
-                                  Comprada
-                                </span>
-                              )}
-                            </span>
-                            {file.summary && (
-                              <span className="appointment-attachment-summary">{file.summary}</span>
-                            )}
-                          </div>
-                          <div className="appointment-attachment-controls">
-                            <AppointmentAttachmentDownload
-                              appointment={appointment}
-                              attachment={file}
-                            />
-                            {fulfilledStudy ? (
-                              <button
-                                type="button"
-                                className="button secondary button-sm button-multiline"
-                                onClick={() => {
-                                  onClose();
-                                  showStudyInLibrary(fulfilledStudy);
-                                  requestAnimationFrame(() =>
-                                    document.getElementById('library-title')?.focus()
-                                  );
-                                }}
-                              >
-                                Ver resultado: {fulfilledStudy.title}
-                              </button>
-                            ) : category === 'order' && editable && onLoadOrderResult ? (
-                              <button
-                                type="button"
-                                className="button secondary button-sm"
-                                aria-label={`Cargar resultado de ${file.name}`}
-                                onClick={() => {
-                                  onClose();
-                                  onLoadOrderResult({
-                                    sourceAppointmentId: appointment.id,
-                                    sourceOrderId: file.id,
-                                    doctor: appointment.professional,
-                                    specialty: appointment.specialty,
-                                    orderName: file.name,
-                                  });
-                                }}
-                              >
-                                Cargar resultado
-                              </button>
-                            ) : null}
-                          </div>
-                        </li>
-                      );
-                    })}
+                    {group
+                      .filter(file => !mixed || Boolean(file.purchased) === showPurchased)
+                      .map(file => {
+                        const fulfilledStudy =
+                          category === 'order'
+                            ? findOrderStudy(visibleStudies.value, appointment.id, file.id)
+                            : undefined;
+                        return (
+                          <li key={file.id} className="appointment-attachment-row">
+                            <div className="appointment-attachment-info">
+                              <span className="appointment-attachment-name">
+                                {file.name}
+                                {category === 'prescription' && file.purchased && (
+                                  <span className="status-pill" data-tone="success">
+                                    Comprada
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            <div className="appointment-attachment-controls">
+                              <AppointmentAttachmentActions
+                                appointment={appointment}
+                                attachment={file}
+                              />
+                              {fulfilledStudy ? (
+                                <button
+                                  type="button"
+                                  className="button secondary button-sm button-multiline"
+                                  onClick={() => {
+                                    onClose();
+                                    showStudyInLibrary(fulfilledStudy);
+                                    requestAnimationFrame(() =>
+                                      document.getElementById('library-title')?.focus()
+                                    );
+                                  }}
+                                >
+                                  Ver resultado: {fulfilledStudy.title}
+                                </button>
+                              ) : category === 'order' && editable && onLoadOrderResult ? (
+                                <button
+                                  type="button"
+                                  className="button secondary button-sm"
+                                  aria-label={`Cargar resultado de ${file.name}`}
+                                  onClick={() => {
+                                    onClose();
+                                    onLoadOrderResult({
+                                      sourceAppointmentId: appointment.id,
+                                      sourceOrderId: file.id,
+                                      doctor: appointment.professional,
+                                      specialty: appointment.specialty,
+                                      orderName: file.name,
+                                    });
+                                  }}
+                                >
+                                  Cargar resultado
+                                </button>
+                              ) : null}
+                            </div>
+                          </li>
+                        );
+                      })}
                   </ul>
                 </section>
               );

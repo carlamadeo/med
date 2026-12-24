@@ -152,11 +152,7 @@ export function Appointments({ onLoadOrderResult, onRetryDirectories }: Appointm
       appointment.specialty,
       appointment.location,
       ...(consultationMode ? [] : [appointment.reason, appointment.notes]),
-      ...files.flatMap(item => [
-        item.name,
-        item.summary ?? '',
-        APPOINTMENT_ATTACHMENT_CATEGORIES[item.category],
-      ]),
+      ...files.flatMap(item => [item.name, APPOINTMENT_ATTACHMENT_CATEGORIES[item.category]]),
       appointment.status === 'completed' ? 'consulta' : 'turno',
     ].some(value => matchesWordPrefix(normalize(value ?? ''), normalizedQuery));
   });

@@ -4,7 +4,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { driveAppointmentRepo, driveAuth, driveStudyRepo } from '@data';
-import * as geminiAttachments from '@data/gemini-attachments';
+
 import * as pdfAnalysis from '@data/pdf-analysis';
 import { setPreferences } from '@presentation/state/preferencesStore';
 import { filteredStudies } from '@presentation/state/store';
@@ -14,6 +14,7 @@ import { $, choose, mountPage, reloadLibrary } from './page';
 afterEach(async () => {
   const app = document.getElementById('app');
   if (app) render(null, app);
+  vi.unstubAllGlobals();
   setPreferences({ geminiApiKey: '' });
   await driveAuth.signOut();
 });
@@ -60,8 +61,8 @@ it('turns a pending study order into a linked result and clears the pending list
   expect($('#editor-title').textContent).toBe('Agregar estudio');
 
   const form = $<HTMLFormElement>('#editor-form');
-  expect($<HTMLInputElement>('input[name=doctor]', form).value).toBe('Pérez, Ana');
-  const title = form.elements.namedItem('title') as HTMLInputElement;
+  expect($<HTMLButtonElement>('input[name=doctor]', form).value).toBe('Pérez, Ana');
+  const title = form.elements.namedItem('title') as HTMLButtonElement;
   title.value = 'Hemograma completo';
   title.dispatchEvent(new Event('input', { bubbles: true }));
   await act(() =>
@@ -76,7 +77,7 @@ it('turns a pending study order into a linked result and clears the pending list
     );
   await vi.waitFor(() => expect(acceptAll()).toBeTruthy());
   await act(() => acceptAll()!.click());
-  expect($<HTMLInputElement>('input[name=doctor]', form).value).toBe('Pérez, Ana');
+  expect($<HTMLButtonElement>('input[name=doctor]', form).value).toBe('Pérez, Ana');
   await act(async () => {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
@@ -134,13 +135,7 @@ it('turns a pending study order into a linked result and clears the pending list
   expect(document.querySelectorAll('.library-table .study-row').length).toBeGreaterThan(1);
 });
 
-it('tracks pending prescriptions as purchased and identifies orders and prescriptions with Gemini AI', async () => {
-  const spy = vi
-    .spyOn(geminiAttachments, 'summarizeMedicalAttachmentWithGemini')
-    .mockImplementation(async (_file, { category }) =>
-      category === 'order' ? 'Hemograma completo y ferritina' : 'Amoxicilina 500 mg cada 8 hs'
-    );
-
+it('shares a single order and separates purchased prescriptions from pending ones', async () => {
   await mountPage();
   const orderFile = new File(['%PDF-1.7\norden'], 'orden-sangre.pdf', { type: 'application/pdf' });
   const rxFile = new File(['%PDF-1.7\nreceta'], 'receta-antibiotico.pdf', {
@@ -159,6 +154,11 @@ it('tracks pending prescriptions as purchased and identifies orders and prescrip
     newAttachments: [
       { id: 'order-ai', category: 'order', file: orderFile },
       { id: 'rx-ai', category: 'prescription', file: rxFile },
+      {
+        id: 'rx-other',
+        category: 'prescription',
+        file: new File([rxFile], 'otra.pdf', { type: rxFile.type }),
+      },
     ],
   });
   await reloadLibrary();
@@ -171,83 +171,49 @@ it('tracks pending prescriptions as purchased and identifies orders and prescrip
     expect($('.pending-prescriptions').textContent).toContain('receta-antibiotico.pdf');
   });
 
-  // Without API key, AI bar offers configuring Gemini and opens Preferences.
-  const configBtn = [...document.querySelectorAll<HTMLButtonElement>('.orders-ai-bar button')].find(
-    button => button.textContent?.trim() === 'Configurar Gemini'
-  )!;
-  expect(configBtn).toBeTruthy();
-  await act(() => configBtn.click());
-  await vi.waitFor(() =>
-    expect(document.querySelector<HTMLDialogElement>('.preferences-dialog')?.open).toBe(true)
-  );
-  await act(() => $<HTMLButtonElement>('.preferences-dialog button[aria-label="Cerrar"]').click());
-
-  // Configure Gemini API key and run batch AI identification.
   act(() => setPreferences({ geminiApiKey: 'AIzaTestKey123' }));
-  await vi.waitFor(() => {
-    const aiBtn = [...document.querySelectorAll<HTMLButtonElement>('.orders-ai-bar button')].find(
-      button => button.textContent?.includes('Identificar con IA (2)')
-    );
-    expect(aiBtn).toBeTruthy();
-  });
-  const analyzeAllBtn = [
-    ...document.querySelectorAll<HTMLButtonElement>('.orders-ai-bar button'),
-  ].find(button => button.textContent?.includes('Identificar con IA (2)'))!;
-  await act(() => analyzeAllBtn.click());
-
-  await vi.waitFor(() => {
-    expect($('.pending-orders').textContent).toContain('Hemograma completo y ferritina');
-    expect($('.pending-prescriptions').textContent).toContain('Amoxicilina 500 mg cada 8 hs');
-  });
-  expect(spy).toHaveBeenCalledTimes(2);
-  const savedAfterAi = await driveAppointmentRepo.get(appointment.id);
-  expect(savedAfterAi.attachments?.find(a => a.id === 'order-ai')?.summary).toBe(
-    'Hemograma completo y ferritina'
+  expect($('.appointments').textContent).not.toMatch(/Gemini|\bIA\b|Descargar/);
+  const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue(undefined);
+  vi.stubGlobal(
+    'navigator',
+    new Proxy(navigator, {
+      get(target, key) {
+        if (key === 'share') return share;
+        if (key === 'canShare') return () => true;
+        return Reflect.get(target, key, target);
+      },
+    })
   );
-  expect(savedAfterAi.attachments?.find(a => a.id === 'rx-ai')?.summary).toBe(
-    'Amoxicilina 500 mg cada 8 hs'
-  );
-
-  // Search filters by AI summary too.
-  const searchInput = $<HTMLInputElement>('#appointment-search');
-  act(() => {
-    searchInput.value = 'Amoxicilina';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect(document.querySelector('.pending-orders')).toBeNull();
-  expect($('.pending-prescriptions').textContent).toContain('receta-antibiotico.pdf');
-  act(() => {
-    searchInput.value = '';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-
+  await act(() => $('button[aria-label="Compartir orden-sangre.pdf"]').click());
+  await vi.waitFor(() => expect(share).toHaveBeenCalledOnce());
+  const files = share.mock.calls[0]![0].files!;
+  expect(files).toHaveLength(1);
+  expect(files[0]!.name).toBe(orderFile.name);
+  expect(await files[0]!.text()).toBe(await orderFile.text());
   // Mark prescription as purchased.
-  const markCheck = $<HTMLInputElement>(
-    'input[aria-label="Marcar receta-antibiotico.pdf como comprada"]'
+  const markCheck = $<HTMLButtonElement>(
+    'button[aria-label="Marcar receta-antibiotico.pdf como comprada"]'
   );
   await act(() => markCheck.click());
   await vi.waitFor(async () => {
     const current = await driveAppointmentRepo.get(appointment.id);
     expect(current.attachments?.find(a => a.id === 'rx-ai')?.purchased).toBe(true);
   });
-  expect($('.pending-prescriptions').textContent).toContain(
-    'No tenés recetas pendientes de compra.'
-  );
-  expect($('.orders-ai-feedback').textContent).toContain('Receta marcada como comprada');
-
-  // Toggle "Ver compradas (1)" and uncheck back to pending.
-  const togglePurchased = $<HTMLButtonElement>('.prescriptions-purchased-toggle');
-  expect(togglePurchased.textContent).toContain('Ver compradas (1)');
-  await act(() => togglePurchased.click());
-  expect($('.prescriptions-purchased-list').textContent).toContain('receta-antibiotico.pdf');
-
-  const unmarkCheck = $<HTMLInputElement>(
-    'input[aria-label="Marcar receta-antibiotico.pdf como pendiente"]'
+  expect($('.pending-prescriptions').textContent).not.toContain('receta-antibiotico.pdf');
+  expect($('.pending-prescriptions').textContent).toContain('otra.pdf');
+  expect($('.orders-feedback').textContent).toContain('Receta marcada como comprada');
+  const purchased = $('.prescription-filter button:last-child');
+  expect(purchased.textContent).toContain('Compradas (1)');
+  await act(() => purchased.click());
+  expect($('.pending-prescriptions').textContent).not.toContain('otra.pdf');
+  const unmarkCheck = $<HTMLButtonElement>(
+    'button[aria-label="Marcar receta-antibiotico.pdf como pendiente"]'
   );
   await act(() => unmarkCheck.click());
   await vi.waitFor(async () => {
     const current = await driveAppointmentRepo.get(appointment.id);
     expect(current.attachments?.find(a => a.id === 'rx-ai')?.purchased).toBeUndefined();
   });
+  await act(() => $('.prescription-filter button:first-child').click());
   expect($('.pending-prescriptions').textContent).toContain('receta-antibiotico.pdf');
 });

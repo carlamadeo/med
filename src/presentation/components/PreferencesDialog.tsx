@@ -193,8 +193,7 @@ export function PreferencesDialog({ open, onClose }: PreferencesDialogProps) {
               />
               <small className="hint">
                 Se guarda solo en este navegador. Si está configurada y hay conexión, se usa para
-                leer resultados de laboratorio y para identificar con IA de qué tratan las órdenes y
-                recetas.
+                leer resultados de laboratorio.
               </small>
             </label>
             <h3 className="preferences-section-title">Privacidad</h3>
