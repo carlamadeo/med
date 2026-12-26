@@ -88,7 +88,8 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const [prepared, setPrepared] = useState<ShareData | null>(null);
     const [preparedViewerLinks, setPreparedViewerLinks] = useState<ViewerLink[]>([]);
     const [preparing, setPreparing] = useState(false);
-    const [zipping, setZipping] = useState(false);
+    const [linkCopied, setLinkCopied] = useState(false);
+    const [copyFailed, setCopyFailed] = useState(false);
     const generation = useRef(0);
 
     const study = !isMulti ? previewItems[0] : undefined;
@@ -101,7 +102,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             setPrepared(null);
             setPreparedViewerLinks([]);
             setPreparing(false);
-            setZipping(false);
             setSharingStudyId(null);
             setSharingStudyIds([]);
             setShareSelection(null);
@@ -115,7 +115,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         setPrepared(null);
         setPreparedViewerLinks([]);
         setPreparing(false);
-        setZipping(false);
         if (activeIds.length > 0) {
             const archive = studies.peek();
             const items = activeIds
@@ -187,7 +186,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         setPrepared(null);
         setPreparedViewerLinks([]);
         setPreparing(false);
-        setZipping(false);
         dialogRef.current?.close();
         setSharingStudyId(null);
         setSharingStudyIds([]);
@@ -372,40 +370,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         URL.revokeObjectURL(url);
     };
 
-    const downloadPreparedZip = async (files: File[], viewerLinks: ViewerLink[]) => {
-        if (!files.length || zipping) return;
-        const currentGeneration = generation.current;
-        setZipping(true);
-        setFilenameError('');
-        try {
-            const {default: JSZip} = await import('jszip');
-            if (currentGeneration !== generation.current) return;
-            const zip = new JSZip();
-            for (const file of files) {
-                zip.file(file.name, await file.arrayBuffer());
-            }
-            if (viewerLinks.length > 0) {
-                const lines = viewerLinks.map((link) => `${link.title}: ${link.url}`);
-                zip.file('enlaces.txt', `${lines.join('\n')}\n`);
-            }
-            const blob = await zip.generateAsync({
-                type: 'blob',
-                compression: 'DEFLATE',
-                compressionOptions: {level: 6},
-            });
-            if (currentGeneration !== generation.current) return;
-            downloadPrepared(new File([blob], 'estudios-compartidos.zip', {type: 'application/zip'}));
-        } catch {
-            if (currentGeneration === generation.current) {
-                setFilenameError('No se pudo crear el archivo ZIP.');
-            }
-        } finally {
-            if (currentGeneration === generation.current) {
-                setZipping(false);
-            }
-        }
-    };
-
     const viewerAvailable = Boolean(study?.viewer);
     const currentMultiViewerLinks: ViewerLink[] = isMulti
         ? previewItems
@@ -416,6 +380,10 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         ? (!prepared && !multiAttachments.length ? formatViewerLinksText(currentMultiViewerLinks) : '')
         : (!prepared && !includeAttachment && includeViewer && study?.viewer ? study.viewer : '');
     const viewerText = prepared ? formatViewerLinksText(preparedViewerLinks) : directViewerText;
+    const canSharePrepared = Boolean(
+        prepared && typeof navigator.share === 'function' &&
+        (typeof navigator.canShare !== 'function' || navigator.canShare(prepared)),
+    );
     const message = error || filenameError;
 
     useEffect(() => {
@@ -423,14 +391,35 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     }, [isOpen, preparing]);
 
     useEffect(() => {
+        setLinkCopied(false);
+        setCopyFailed(false);
         if (prepared) readyRef.current?.focus();
     }, [prepared]);
+
+    async function copyViewerLink() {
+        const currentGeneration = generation.current;
+        try {
+            await navigator.clipboard.writeText(viewerText);
+            if (currentGeneration === generation.current) {
+                setFilenameError('');
+                setLinkCopied(true);
+                setCopyFailed(false);
+            }
+        } catch {
+            if (currentGeneration === generation.current) {
+                setLinkCopied(false);
+                setCopyFailed(true);
+                setFilenameError('No se pudo copiar automáticamente. Podés hacerlo manualmente.');
+            }
+        }
+    }
 
     useEffect(() => {
         if (isOpen && message) warningRef.current?.focus();
     }, [isOpen, message]);
 
     function backToSelection() {
+        generation.current += 1;
         setPrepared(null);
         setPreparedViewerLinks([]);
         if (bodyRef.current) bodyRef.current.scrollTop = 0;
@@ -446,13 +435,13 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     return (
         <dialog id="share" ref={dialogRef} className="dialog dialog-with-scroll"
                 aria-labelledby="share-title" aria-describedby="share-copy"
-                data-busy={String(busy || preparing || zipping)}
+                data-busy={String(busy || preparing)}
                 onCancel={(event) => {
                     if (busy) event.preventDefault(); else handleCancel();
                 }}>
             <form id="share-form" className="dialog-scroll-layout" onSubmit={(event) => {
                 event.preventDefault();
-                if (isOpen && !busy && !preparing && !zipping) void handleConfirm();
+                if (isOpen && !busy && !preparing) void handleConfirm();
             }}>
                 <div className="dialog-heading">
                     <div>
@@ -475,7 +464,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     <button type="button" className="button secondary reconnect" hidden={!sessionLost}
                             onClick={onReconnect}>Reconectar Google Drive
                     </button>
-                    <fieldset hidden={Boolean(prepared)} disabled={busy || sessionLost || preparing || zipping || Boolean(prepared)}>
+                    <fieldset hidden={Boolean(prepared)} disabled={busy || sessionLost || preparing || Boolean(prepared)}>
                         <legend>Qué compartir</legend>
                         {isMulti ? (
                             <div className="share-options">
@@ -611,7 +600,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                             }}
                             placeholder="ej. 2024-01-15 Ecografía abdominal.pdf"
                             maxLength={120}
-                            disabled={busy || sessionLost || preparing || zipping || Boolean(prepared)}
+                            disabled={busy || sessionLost || preparing || Boolean(prepared)}
                         />
                         <p className="hint">El nombre se usará para la copia que compartís.</p>
                     </label>}
@@ -626,9 +615,33 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                                     ))}
                                 </div>
                             )}
+                            {viewerText ? (
+                                <>
+                                    <div className="share-links">
+                                        <button type="button" className="button secondary"
+                                                onClick={() => void copyViewerLink()}>
+                                            {preparedViewerLinks.length === 1
+                                                ? (linkCopied ? 'Enlace copiado' : 'Copiar enlace al visor')
+                                                : (linkCopied ? 'Enlaces copiados' : 'Copiar enlaces a los visores')}
+                                        </button>
+                                    </div>
+                                    {copyFailed && (
+                                        <label>
+                                            {preparedViewerLinks.length === 1 ? 'Enlace al visor' : 'Enlaces a los visores'}
+                                            <textarea rows={3} readOnly value={viewerText}
+                                                      onFocus={event => event.currentTarget.select()} />
+                                        </label>
+                                    )}
+                                    <p className="share-doc-hint">
+                                        Descargá y adjuntá los archivos, y pegá {preparedViewerLinks.length === 1 ? 'el enlace' : 'los enlaces'} en WhatsApp o en un correo.
+                                    </p>
+                                </>
+                            ) : !canSharePrepared && (
+                                <p className="share-doc-hint">Descargá el archivo para adjuntarlo en WhatsApp o en un correo.</p>
+                            )}
                         </>
                     )}
-                    {viewerText && (
+                    {!prepared && viewerText && (
                         <div className="share-links">
                             <a className="button secondary button-sm button-multiline"
                                href={`https://wa.me/?text=${encodeURIComponent(viewerText)}`} target="_blank"
@@ -644,7 +657,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     </button>
                     {onPrint && study && attachmentAvailable && study.driveFileId && !isSourceUnavailable(study.driveFileId) && !prepared && (
                         <button type="button" className="button secondary"
-                                disabled={busy || sessionLost || preparing || zipping}
+                                disabled={busy || sessionLost || preparing}
                                 onClick={() => {
                                     handleClose();
                                     onPrint(study);
@@ -656,20 +669,11 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     )}
                     {prepared ? <>
                         <button type="button" className="button secondary" onClick={backToSelection}>Volver</button>
-                        {prepared.files && prepared.files.length > 1 && (
-                            <button
-                                type="button"
-                                className="button secondary"
-                                id="share-download-zip"
-                                disabled={zipping}
-                                onClick={() => void downloadPreparedZip(prepared.files!, preparedViewerLinks)}
-                            >
-                                {zipping ? 'Creando ZIP…' : 'Descargar todo en ZIP'}
+                        {canSharePrepared && (
+                            <button type="button" className="button primary" id="share-send"
+                                    onClick={() => void sendShare(prepared)}>Compartir
                             </button>
                         )}
-                        <button type="button" className="button primary" id="share-send"
-                                onClick={() => void sendShare(prepared)}>Compartir
-                        </button>
                     </> : <button type="submit" className="button primary" id="share-confirm"
                                   disabled={busy || preparing || sessionLost || !hasShareableContent}>
                         {confirmLabel}

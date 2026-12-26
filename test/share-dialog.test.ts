@@ -1,7 +1,6 @@
 import {h, render} from 'preact';
 import {act} from 'preact/test-utils';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import JSZip from 'jszip';
 import {ShareDialog} from '@presentation/components/ShareDialog';
 import {
     isSourceUnavailable,
@@ -24,6 +23,7 @@ afterEach(() => {
     setStudies([]);
     unavailableSources.value = new Set();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 it('opens printing from single-study sharing only when the study has an attachment', async () => {
@@ -331,7 +331,7 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
         'Descargar 2024-03-10 Análisis.pdf',
         'Descargar 2024-03-10 Análisis-2.pdf',
     ]);
-    expect(root.querySelector('#share-download-zip')?.textContent).toBe('Descargar todo en ZIP');
+    expect(root.querySelector('#share-download-zip')).toBeNull();
 
     await act(async () => root.querySelector<HTMLButtonElement>('#share-send')!.click());
 
@@ -344,7 +344,7 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
     ]);
 });
 
-it('creates a ZIP with all prepared files and viewer links when multiple files are prepared', async () => {
+it('downloads each prepared file separately when multiple files are selected', async () => {
     const base = {
         date: '2024-03-10',
         types: ['Otro'],
@@ -382,7 +382,7 @@ it('creates a ZIP with all prepared files and viewer links when multiple files a
             ? new File([pdfBytes], 'uno.pdf', {type: 'application/pdf'})
             : new File([pngBytes], 'foto.png', {type: 'image/png'}),
     );
-    const createUrl = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:zip-test');
+    const createUrl = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:download-test');
     Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createUrl});
     Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: vi.fn()});
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
@@ -405,18 +405,18 @@ it('creates a ZIP with all prepared files and viewer links when multiple files a
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
 
-    await vi.waitFor(() => expect(root.querySelector('#share-download-zip')).not.toBeNull());
-    await act(async () => {
-        root.querySelector<HTMLButtonElement>('#share-download-zip')!.click();
-    });
-
-    await vi.waitFor(() => expect(createUrl).toHaveBeenCalledOnce());
-    const downloadedFile = createUrl.mock.calls[0]![0] as File;
-    expect(downloadedFile.name).toBe('estudios-compartidos.zip');
-    const zip = await JSZip.loadAsync(await downloadedFile.arrayBuffer());
-    expect(await zip.file('2024-03-10 Laboratorio.pdf')!.async('text')).toBe(pdfBytes);
-    expect(new Uint8Array(await zip.file('2024-03-10 Radiografía.png')!.async('uint8array'))).toEqual(pngBytes);
-    expect(await zip.file('enlaces.txt')!.async('text')).toContain('Laboratorio: https://visor.test/1');
+    await vi.waitFor(() => expect(root.querySelectorAll('[aria-label="Descargas individuales"] button')).toHaveLength(2));
+    const downloadButtons = [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Descargas individuales"] button')];
+    await act(() => downloadButtons.forEach(button => button.click()));
+    expect(root.querySelector('#share-download-zip')).toBeNull();
+    expect(createUrl).toHaveBeenCalledTimes(2);
+    const downloadedFiles = createUrl.mock.calls.map(([file]) => file as File);
+    expect(downloadedFiles.map(file => file.name)).toEqual([
+        '2024-03-10 Laboratorio.pdf',
+        '2024-03-10 Radiografía.png',
+    ]);
+    expect(await downloadedFiles[0]!.text()).toBe(pdfBytes);
+    expect(new Uint8Array(await downloadedFiles[1]!.arrayBuffer())).toEqual(pngBytes);
 });
 
 it('combines multiple selected viewer links in ShareData.text and WhatsApp/email links', async () => {
@@ -521,4 +521,77 @@ it('defaults the share filename to the study attachment name instead of reportNa
 
     expect(share).toHaveBeenCalledOnce();
     expect(share.mock.calls[0]![0].files[0].name).toBe('mi-estudio-personalizado.pdf');
+});
+
+it('offers a report download and link copying when native sharing is unavailable', async () => {
+  const viewer = 'https://visor.test/1';
+  setStudies([
+    {
+      id: 'one',
+      driveFileId: 'one',
+      title: 'Laboratorio',
+      date: '2024-03-10',
+      types: ['Otro'],
+      doctor: '',
+      portal: '',
+      viewer,
+      reportName: 'informe.pdf',
+      hasPdf: true,
+      driveModifiedTime: '',
+      revision: '1',
+    },
+  ]);
+  vi.spyOn(driveAuth, 'getAccessToken').mockResolvedValue('token');
+  vi.spyOn(driveStudyRepo, 'getDocumentFile').mockResolvedValue(
+    new File(['%PDF-uno'], 'informe.pdf', { type: 'application/pdf' })
+  );
+  const copy = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal(
+    'navigator',
+    Object.create(navigator, {
+      share: { value: undefined },
+      clipboard: { value: { writeText: copy } },
+    })
+  );
+  const createUrl = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:download-test');
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createUrl });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  document.body.append(root);
+  await act(() => {
+    render(
+      h(ShareDialog, { onReconnect: () => {}, error: null, busy: false, sessionLost: false }),
+      root
+    );
+    setSharingStudyId('one');
+  });
+  await act(() => root.querySelectorAll<HTMLInputElement>('.share-options input')[1]!.click());
+  await act(async () => {
+    root
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  await vi.waitFor(() =>
+    expect(root.querySelector('[aria-label="Descargas individuales"] button')).not.toBeNull()
+  );
+  expect(root.querySelector('#share-download-zip')).toBeNull();
+  expect(root.querySelector('#share-send')).toBeNull();
+  expect(root.querySelector('.share-links a')).toBeNull();
+  const copyButton = [...root.querySelectorAll('button')].find(
+    button => button.textContent === 'Copiar enlace al visor'
+  )!;
+  await act(async () => copyButton.click());
+  expect(copy).toHaveBeenCalledExactlyOnceWith(viewer);
+  expect(copyButton.textContent).toBe('Enlace copiado');
+  await act(() =>
+    root.querySelector<HTMLButtonElement>('[aria-label="Descargas individuales"] button')!.click()
+  );
+  expect(createUrl).toHaveBeenCalledOnce();
+  const file = createUrl.mock.calls[0]![0] as File;
+  expect(file.name).toBe('2024-03-10 Laboratorio.pdf');
+  expect(await file.text()).toBe('%PDF-uno');
+
+  copy.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+  await act(async () => copyButton.click());
+  expect(root.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(viewer);
 });
