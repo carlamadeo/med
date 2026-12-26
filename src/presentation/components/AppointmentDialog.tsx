@@ -657,9 +657,14 @@ function AppointmentForm({
                 }
               >
                 <option value="">Sin recordatorio</option>
-                <option value="15">15 minutos antes</option>
+                {appointment?.reminderMinutes === 15 && (
+                  <option value="15" hidden disabled>
+                    15 minutos antes (anterior)
+                  </option>
+                )}
                 <option value="60">1 hora antes</option>
                 <option value="1440">24 horas antes</option>
+                <option value="day-and-two-hours">1 día antes y 2 horas antes</option>
                 <option value="standard">Estándar (7 días y 1 día antes a las 11:00)</option>
               </select>
               <svg className="icon" aria-hidden="true">
@@ -806,8 +811,8 @@ export function AppointmentDialog() {
       calendarReminders:
         reminder === null
           ? appointment?.calendarReminders
-          : reminder === 'standard'
-            ? 'standard'
+          : reminder === 'standard' || reminder === 'day-and-two-hours'
+            ? reminder
             : null,
       coverage:
         ((data.get('coverage') ?? appointment?.coverage) as Appointment['coverage'] | '') || null,

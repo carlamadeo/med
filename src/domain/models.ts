@@ -283,7 +283,7 @@ export interface AppointmentDraft {
   reimbursedAmount?: number;
   coverage: 'all' | 'partial' | 'none' | null;
   reminderMinutes?: 15 | 60 | 1440 | null;
-  calendarReminders?: 'standard' | null;
+  calendarReminders?: 'standard' | 'day-and-two-hours' | null;
   studyIds?: string[];
   consultationStudyIds?: string[];
   prescriptionFile?: File;

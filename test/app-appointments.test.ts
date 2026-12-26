@@ -26,9 +26,10 @@ it('creates a turn and preserves a zero cost', async () => {
     act(() => $('.appointments-head button').click());
     const form = document.querySelector<HTMLFormElement>('#appointment-form')!;
     const reminder = $<HTMLSelectElement>('#appointment-reminder', form);
-    expect([...reminder.options].map(option => option.value)).toEqual(['', '15', '60', '1440', 'standard']);
+    expect([...reminder.options].map(option => option.value)).toEqual(['', '60', '1440', 'day-and-two-hours', 'standard']);
+    expect(reminder.textContent).toContain('1 día antes y 2 horas antes');
     expect(reminder.value).toBe('standard');
-    reminder.value = '60';
+    reminder.value = 'day-and-two-hours';
     expect(document.querySelector('#appointment-timezone')).toBeNull();
     expect(document.querySelector('#appointment-dialog')?.textContent).toContain('Google Calendar');
     expect(document.querySelector('#appointment-dialog')?.textContent).not.toContain(
@@ -42,7 +43,7 @@ it('creates a turn and preserves a zero cost', async () => {
     });
     await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
     expect((await driveAppointmentRepo.list())[0]).toMatchObject({
-        timeZone: 'America/Argentina/Buenos_Aires', reminderMinutes: 60, cost: 0,
+        timeZone: 'America/Argentina/Buenos_Aires', calendarReminders: 'day-and-two-hours', cost: 0,
     });
     expect(document.querySelector('.appointments')?.textContent).toContain('Importe: $0');
     expect(document.querySelector('.appointments')?.textContent).not.toContain('Agregar al calendario');
@@ -52,7 +53,7 @@ it('creates a turn and preserves a zero cost', async () => {
     expect(fakeCalendarEvents(cal.id)[0]).toMatchObject({
         summary: 'Turno médico',
         status: 'confirmed',
-        reminders: {useDefault: false, overrides: [{method: 'popup', minutes: 60}]},
+        reminders: {useDefault: false, overrides: [{method: 'popup', minutes: 1440}, {method: 'popup', minutes: 120}]},
     });
 });
 
@@ -70,6 +71,49 @@ it('creates a doctor profile for a new appointment without studies', async () =>
     expect(await driveDoctorRepo.list()).toEqual(expect.arrayContaining([
         expect.objectContaining({name: 'Dra. Nueva', specialty: 'Cardiología'}),
     ]));
+});
+
+it('preserves an existing fifteen-minute reminder until the user changes it to the combined reminder', async () => {
+    await mountPage();
+    const stored = await driveAppointmentRepo.save({
+        date: '2090-11-20', time: '14:30', timeZone: 'America/Lima', professional: 'Control de ejemplo',
+        status: 'scheduled', cost: null, coverage: null, notes: '', reminderMinutes: 15,
+    });
+    await act(() => {
+        appointments.value = [stored];
+        $('#nav-turnos').click();
+    });
+    const openEditor = async () => {
+        await act(() => $('.appointment-card-detail').click());
+        const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
+        const edit = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar datos del turno')!;
+        await act(() => edit.click());
+        return $<HTMLFormElement>('#appointment-form');
+    };
+    const form = await openEditor();
+    const reminder = $<HTMLSelectElement>('#appointment-reminder', form);
+    expect(reminder.value).toBe('15');
+    expect(reminder.selectedOptions[0]?.disabled).toBe(true);
+    (form.elements.namedItem('time') as HTMLInputElement).value = '15:00';
+    await act(() => form.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    expect((await driveAppointmentRepo.list())[0]?.reminderMinutes).toBe(15);
+
+    const detail = $<HTMLDialogElement>('.appointment-detail-dialog');
+    const edit = [...detail.querySelectorAll('button')].find(button => button.textContent === 'Editar datos del turno')!;
+    await act(() => edit.click());
+    const updateForm = $<HTMLFormElement>('#appointment-form');
+    $<HTMLSelectElement>('#appointment-reminder', updateForm).value = 'day-and-two-hours';
+    await act(() => updateForm.requestSubmit());
+    await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
+    const updated = (await driveAppointmentRepo.list())[0]!;
+    expect(updated.calendarReminders).toBe('day-and-two-hours');
+    expect(updated.reminderMinutes).toBeUndefined();
+    expect(fakeCalendarEvents(fakeCalendars()[0]!.id)[0]?.reminders.overrides).toEqual([
+        {method: 'popup', minutes: 1440}, {method: 'popup', minutes: 120},
+    ]);
+    await act(() => edit.click());
+    expect($<HTMLSelectElement>('#appointment-reminder').value).toBe('day-and-two-hours');
 });
 
 it('does not duplicate an existing doctor when saving an appointment', async () => {
@@ -218,11 +262,11 @@ it('hides costs and private text in consultation mode and preserves their values
     expect(form.elements.namedItem('reason')).toBeNull();
     const reminder = $<HTMLSelectElement>('#appointment-reminder', form);
     expect(reminder.value).toBe('standard');
-    reminder.value = '15';
+    reminder.value = '60';
     await act(() => form.requestSubmit());
     await vi.waitFor(() => expect($<HTMLDialogElement>('#appointment-dialog').open).toBe(false));
     expect((await driveAppointmentRepo.list())[0]).toMatchObject({
-        cost: 2500, notes: 'Detalle privado', reason: 'Motivo privado', reminderMinutes: 15,
+        cost: 2500, notes: 'Detalle privado', reason: 'Motivo privado', reminderMinutes: 60,
     });
     expect((await driveAppointmentRepo.list())[0]?.calendarReminders).toBeUndefined();
 });

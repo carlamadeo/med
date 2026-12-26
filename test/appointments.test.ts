@@ -75,6 +75,16 @@ describe('appointments', () => {
         expect(payload.reminders).toEqual({useDefault: false, overrides: [{method: 'popup', minutes}]});
     });
 
+    it('sends two popups, one day and two hours before the appointment', () => {
+        const payload = buildGoogleCalendarEvent({
+            ...draft, id: 'appt', revision: '1', calendarReminders: 'day-and-two-hours',
+        }, 'id');
+        expect(payload.reminders).toEqual({
+            useDefault: false,
+            overrides: [{method: 'popup', minutes: 1440}, {method: 'popup', minutes: 120}],
+        });
+    });
+
     it('builds descriptive Google Calendar event payloads with "Turno ..." summary and no notifications', async () => {
         const eventId = await googleCalendarEventId('appt-1');
         const payload = buildGoogleCalendarEvent(

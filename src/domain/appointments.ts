@@ -216,7 +216,9 @@ export function appointmentDetails(draft: AppointmentDraft) {
     ...(reason ? { reason } : {}),
     ...(reminderMinutes ? { reminderMinutes } : {}),
     ...(reimbursementStatus ? { reimbursementStatus, reimbursedAmount } : {}),
-    ...(calendarReminders === 'standard' ? { calendarReminders } : {}),
+    ...(calendarReminders === 'standard' || calendarReminders === 'day-and-two-hours'
+      ? { calendarReminders }
+      : {}),
     ...(studyIds?.length ? { studyIds: [...new Set(studyIds)] } : {}),
     ...(consultationStudyIds?.length
       ? { consultationStudyIds: [...new Set(consultationStudyIds)] }
@@ -381,6 +383,8 @@ export function buildGoogleCalendarEvent(
   const overrides: GoogleCalendarEventPayload['reminders']['overrides'] = [];
   if (appointment.reminderMinutes) {
     overrides.push({ method: 'popup', minutes: appointment.reminderMinutes });
+  } else if (appointment.calendarReminders === 'day-and-two-hours') {
+    overrides.push({ method: 'popup', minutes: 1440 }, { method: 'popup', minutes: 120 });
   } else if (appointment.calendarReminders === 'standard') {
     for (const days of [7, 1]) {
       const day = new Date(`${appointment.date}T00:00:00Z`);
