@@ -406,7 +406,7 @@ export function StudyDetailDialog({
                   <svg className="icon" aria-hidden="true">
                     <use href="#i-download" />
                   </svg>
-                  {downloading ? 'Descargando…' : 'Descargar copia'}
+                  {downloading ? 'Descargando…' : 'Descargar informe'}
                 </button>
               )}
               {canPrint && (

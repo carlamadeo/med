@@ -126,7 +126,7 @@ export function DocumentViewerDialog({study, onClose, onPrint}: DocumentViewerDi
                 {file && (
                     <button type="button" className="button secondary" onClick={download}>
                         <svg className="icon" aria-hidden="true"><use href="#i-download"/></svg>
-                        Descargar copia
+                        Descargar informe
                     </button>
                 )}
                 {onPrint && file && (

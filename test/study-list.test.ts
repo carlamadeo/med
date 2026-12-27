@@ -535,7 +535,7 @@ it('exposes print and download actions directly in the study detail dialog when 
   await act(() => root.querySelector<HTMLButtonElement>('.study-title')!.click());
   const dialog = root.querySelector('dialog[open]')!;
   const buttons = [...dialog.querySelectorAll('button')].map(b => b.textContent?.trim());
-  expect(buttons).toContain('Descargar copia');
+  expect(buttons).toContain('Descargar informe');
   expect(buttons).toContain('Imprimir');
 
   const printBtn = [...dialog.querySelectorAll('button')].find(
