@@ -121,7 +121,7 @@ it('shares the viewer link directly when the study has no attachment', async () 
     expect(share).toHaveBeenCalledExactlyOnceWith({url: 'https://example.org'});
 });
 
-it('prepares the PDF before a separate user action invokes the share menu', async () => {
+it.each(['', 'https://visor.test/1'])('prepares the PDF and optional viewer link (%s) before invoking the share menu', async (viewer) => {
     setStudies([{
         id: 'one',
         driveFileId: 'one',
@@ -130,7 +130,7 @@ it('prepares the PDF before a separate user action invokes the share menu', asyn
         types: ['Otro'],
         doctor: '',
         portal: '',
-        viewer: '',
+        viewer,
         reportName: 'informe.pdf',
         hasPdf: true,
         driveModifiedTime: '',
@@ -151,6 +151,9 @@ it('prepares the PDF before a separate user action invokes the share menu', asyn
     });
     const filenameInput = root.querySelector<HTMLInputElement>('.share-filename-field input')!;
     expect(filenameInput.value).toBe('2024-01-01 Estudio.pdf');
+    if (viewer) {
+        await act(() => root.querySelectorAll<HTMLInputElement>('.share-options input')[1]!.click());
+    }
     await act(async () => {
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
@@ -160,7 +163,10 @@ it('prepares the PDF before a separate user action invokes the share menu', asyn
         root.querySelector<HTMLButtonElement>('#share-send')!.click();
     });
     expect(share).toHaveBeenCalledOnce();
-    expect(share.mock.calls[0]![0].files[0].name).toBe('2024-01-01 Estudio.pdf');
+    const payload = share.mock.calls[0]![0];
+    expect(payload.files[0].name).toBe('2024-01-01 Estudio.pdf');
+    expect(payload.text).toBe(viewer || undefined);
+    expect(payload.url).toBeUndefined();
 });
 
 it('requires reviewing the selected version if the study refreshes while the dialog is open', async () => {
@@ -337,7 +343,8 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
 
     expect(share).toHaveBeenCalledOnce();
     const payload = share.mock.calls[0]![0];
-    expect(payload.url).toBe('https://visor.test/1');
+    expect(payload.text).toBe('https://visor.test/1');
+    expect(payload.url).toBeUndefined();
     expect(payload.files.map((file: File) => file.name)).toEqual([
         '2024-03-10 Análisis.pdf',
         '2024-03-10 Análisis-2.pdf',
@@ -523,7 +530,7 @@ it('defaults the share filename to the study attachment name instead of reportNa
     expect(share.mock.calls[0]![0].files[0].name).toBe('mi-estudio-personalizado.pdf');
 });
 
-it('offers a report download and link copying when native sharing is unavailable', async () => {
+it.each([false, true])('offers a report download and link copying when file sharing is unavailable (text sharing: %s)', async (supportsTextSharing) => {
   const viewer = 'https://visor.test/1';
   setStudies([
     {
@@ -546,10 +553,13 @@ it('offers a report download and link copying when native sharing is unavailable
     new File(['%PDF-uno'], 'informe.pdf', { type: 'application/pdf' })
   );
   const copy = vi.fn().mockResolvedValue(undefined);
+  const share = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal(
     'navigator',
     Object.create(navigator, {
-      share: { value: undefined },
+      share: { value: supportsTextSharing ? share : undefined },
+      // Older implementations may accept mixed content while ignoring the files member.
+      canShare: { value: (data: ShareData) => supportsTextSharing && Boolean(data.text || data.url) },
       clipboard: { value: { writeText: copy } },
     })
   );
@@ -576,6 +586,7 @@ it('offers a report download and link copying when native sharing is unavailable
   );
   expect(root.querySelector('#share-download-zip')).toBeNull();
   expect(root.querySelector('#share-send')).toBeNull();
+  expect(share).not.toHaveBeenCalled();
   expect(root.querySelector('.share-links a')).toBeNull();
   const copyButton = [...root.querySelectorAll('button')].find(
     button => button.textContent === 'Copiar enlace al visor'

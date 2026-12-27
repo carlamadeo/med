@@ -64,6 +64,26 @@ function formatViewerLinksText(links: readonly ViewerLink[]): string {
     return links.map((link) => `${link.title}: ${link.url}`).join('\n');
 }
 
+function buildShareData(files: File[], links: ViewerLink[]): ShareData {
+    const data: ShareData = {};
+    if (files.length) data.files = files;
+    if (links.length === 1 && !files.length) {
+        data.url = links[0]!.url;
+    } else if (links.length) {
+        // With attachments, send links as message text to avoid a separate URL share item.
+        data.text = formatViewerLinksText(links);
+    }
+    return data;
+}
+
+function canShareData(data: ShareData): boolean {
+    if (typeof navigator.share !== 'function') return false;
+    if (typeof navigator.canShare !== 'function') return !data.files?.length;
+    // Some implementations ignore unsupported dictionary members when validating mixed content.
+    if (data.files?.length && !navigator.canShare({files: data.files})) return false;
+    return navigator.canShare(data);
+}
+
 export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: ShareDialogProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
     const titleRef = useRef<HTMLHeadingElement>(null);
@@ -246,13 +266,11 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             }
         }
 
-        const shareData: ShareData = {};
         const viewerLinks: ViewerLink[] = [];
-        if (files.length) shareData.files = files;
         if (currentSelection.includeViewer && study.viewer) {
-            shareData.url = study.viewer;
             viewerLinks.push({title: study.title, url: study.viewer});
         }
+        const shareData = buildShareData(files, viewerLinks);
         if (files.length) {
             setPreparedViewerLinks(viewerLinks);
             setPrepared(shareData);
@@ -319,13 +337,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             }
         }
 
-        const shareData: ShareData = {};
-        if (files.length) shareData.files = files;
-        if (selectedViewerLinks.length === 1) {
-            shareData.url = selectedViewerLinks[0]!.url;
-        } else if (selectedViewerLinks.length > 1) {
-            shareData.text = formatViewerLinksText(selectedViewerLinks);
-        }
+        const shareData = buildShareData(files, selectedViewerLinks);
 
         if (files.length) {
             setPreparedViewerLinks(selectedViewerLinks);
@@ -338,7 +350,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const sendShare = async (shareData: ShareData) => {
         const currentGeneration = generation.current;
         try {
-            if (!navigator.share || (navigator.canShare && !navigator.canShare(shareData))) {
+            if (!canShareData(shareData)) {
                 throw new Error('El navegador no soporta compartir nativo');
             }
             await navigator.share(shareData);
@@ -380,10 +392,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         ? (!prepared && !multiAttachments.length ? formatViewerLinksText(currentMultiViewerLinks) : '')
         : (!prepared && !includeAttachment && includeViewer && study?.viewer ? study.viewer : '');
     const viewerText = prepared ? formatViewerLinksText(preparedViewerLinks) : directViewerText;
-    const canSharePrepared = Boolean(
-        prepared && typeof navigator.share === 'function' &&
-        (typeof navigator.canShare !== 'function' || navigator.canShare(prepared)),
-    );
+    const canSharePrepared = Boolean(prepared && canShareData(prepared));
     const message = error || filenameError;
 
     useEffect(() => {
