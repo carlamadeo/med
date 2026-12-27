@@ -121,7 +121,13 @@ it('shares the viewer link directly when the study has no attachment', async () 
     expect(share).toHaveBeenCalledExactlyOnceWith({url: 'https://example.org'});
 });
 
-it.each(['', 'https://visor.test/1'])('prepares the PDF and optional viewer link (%s) before invoking the share menu', async (viewer) => {
+it.each([
+    {viewer: '', supportsMixed: true, clipboard: 'available'},
+    {viewer: 'https://visor.test/1', supportsMixed: true, clipboard: 'available'},
+    {viewer: 'https://visor.test/1', supportsMixed: false, clipboard: 'available'},
+    {viewer: 'https://visor.test/1', supportsMixed: false, clipboard: 'denied'},
+    {viewer: 'https://visor.test/1', supportsMixed: false, clipboard: 'activation-expired'},
+])('prepares the PDF and optional viewer link ($viewer) before sharing (mixed: $supportsMixed, clipboard: $clipboard)', async ({viewer, supportsMixed, clipboard}) => {
     setStudies([{
         id: 'one',
         driveFileId: 'one',
@@ -139,8 +145,14 @@ it.each(['', 'https://visor.test/1'])('prepares the PDF and optional viewer link
     vi.spyOn(driveAuth, 'getAccessToken').mockResolvedValue('token');
     vi.spyOn(driveStudyRepo, 'getDocumentFile').mockResolvedValue(new File(['%PDF-prueba'], 'source.pdf', {type: 'application/pdf'}));
     const share = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'share', {configurable: true, value: share});
-    Object.defineProperty(navigator, 'canShare', {configurable: true, value: () => true});
+    const copy = vi.fn().mockResolvedValue(undefined);
+    if (clipboard === 'denied') copy.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+    vi.stubGlobal('navigator', Object.create(navigator, {
+        share: {value: share},
+        canShare: {value: (data: ShareData) => supportsMixed || !data.files?.length || !data.text},
+        clipboard: {value: {writeText: copy}},
+        userActivation: {value: {isActive: clipboard !== 'activation-expired'}},
+    }));
     document.body.append(root);
     await act(() => {
         render(h(ShareDialog, {
@@ -159,6 +171,39 @@ it.each(['', 'https://visor.test/1'])('prepares the PDF and optional viewer link
     });
     await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
     expect(share).not.toHaveBeenCalled();
+    const shareOnly = root.querySelector<HTMLButtonElement>('#share-files-only');
+    if (viewer) {
+        expect(shareOnly?.textContent?.trim()).toBe('Compartir informe');
+        await act(async () => shareOnly!.click());
+        expect(copy).toHaveBeenCalledExactlyOnceWith(viewer);
+        if (clipboard !== 'available') {
+            expect(share).not.toHaveBeenCalled();
+            if (clipboard === 'denied') {
+                await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(viewer));
+            } else {
+                await vi.waitFor(() => expect(root.querySelector('#share-error')?.textContent).toContain('Volvé a tocar'));
+            }
+            await act(async () => shareOnly!.click());
+        }
+        await vi.waitFor(() => expect(share).toHaveBeenCalledExactlyOnceWith({files: [expect.any(File)]}));
+        expect(copy.mock.invocationCallOrder[0]).toBeLessThan(share.mock.invocationCallOrder[0]!);
+        expect(await (share.mock.calls[0]![0].files[0] as File).text()).toBe('%PDF-prueba');
+        expect(root.querySelector('dialog[open]')).not.toBeNull();
+        if (clipboard === 'available') {
+            share.mockClear();
+            copy.mockClear();
+            await act(async () => shareOnly!.click());
+            expect(copy).toHaveBeenCalledExactlyOnceWith(viewer);
+            await vi.waitFor(() => expect(share).toHaveBeenCalledExactlyOnceWith({files: [expect.any(File)]}));
+        }
+        share.mockClear();
+    } else {
+        expect(shareOnly).toBeNull();
+    }
+    if (!supportsMixed) {
+        expect(root.querySelector('#share-send')).toBeNull();
+        return;
+    }
     await act(async () => {
         root.querySelector<HTMLButtonElement>('#share-send')!.click();
     });

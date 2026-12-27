@@ -110,7 +110,9 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const [preparing, setPreparing] = useState(false);
     const [linkCopied, setLinkCopied] = useState(false);
     const [copyFailed, setCopyFailed] = useState(false);
+    const [resumeFilesShare, setResumeFilesShare] = useState(false);
     const generation = useRef(0);
+    const sharingFilesGeneration = useRef<number | null>(null);
 
     const study = !isMulti ? previewItems[0] : undefined;
 
@@ -347,7 +349,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         await sendShare(shareData);
     };
 
-    const sendShare = async (shareData: ShareData) => {
+    const sendShare = async (shareData: ShareData, closeOnSuccess = true) => {
         const currentGeneration = generation.current;
         try {
             if (!canShareData(shareData)) {
@@ -360,6 +362,9 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                 // User cancelled the share dialog
             } else if ((err as Error).message.includes('soporta compartir')) {
                 setFilenameError('El navegador no permite compartir este contenido.');
+            } else if (!closeOnSuccess && (err as Error).name === 'NotAllowedError') {
+                setResumeFilesShare(true);
+                setFilenameError('No se pudo abrir el menú. Volvé a tocar Compartir informe para continuar.');
             } else {
                 setFilenameError('No se pudo completar el envío. Probá de nuevo o usá otro método.');
             }
@@ -368,7 +373,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
 
         if (currentGeneration !== generation.current) return;
         setFilenameError('');
-        handleClose();
+        if (closeOnSuccess) handleClose();
     };
 
     const downloadPrepared = (file: File) => {
@@ -393,6 +398,8 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         : (!prepared && !includeAttachment && includeViewer && study?.viewer ? study.viewer : '');
     const viewerText = prepared ? formatViewerLinksText(preparedViewerLinks) : directViewerText;
     const canSharePrepared = Boolean(prepared && canShareData(prepared));
+    const filesOnly = prepared?.files?.length && viewerText ? {files: prepared.files} : null;
+    const canShareFilesOnly = Boolean(filesOnly && canShareData(filesOnly));
     const message = error || filenameError;
 
     useEffect(() => {
@@ -402,6 +409,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     useEffect(() => {
         setLinkCopied(false);
         setCopyFailed(false);
+        setResumeFilesShare(false);
         if (prepared) readyRef.current?.focus();
     }, [prepared]);
 
@@ -409,17 +417,44 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         const currentGeneration = generation.current;
         try {
             await navigator.clipboard.writeText(viewerText);
-            if (currentGeneration === generation.current) {
-                setFilenameError('');
-                setLinkCopied(true);
-                setCopyFailed(false);
-            }
+            if (currentGeneration !== generation.current) return false;
+            setFilenameError('');
+            setLinkCopied(true);
+            setCopyFailed(false);
+            return true;
         } catch {
             if (currentGeneration === generation.current) {
                 setLinkCopied(false);
                 setCopyFailed(true);
                 setFilenameError('No se pudo copiar automáticamente. Podés hacerlo manualmente.');
             }
+            return false;
+        }
+    }
+
+    async function shareFilesWithViewerLink(shareData: ShareData) {
+        const currentGeneration = generation.current;
+        if (sharingFilesGeneration.current === currentGeneration) return;
+        sharingFilesGeneration.current = currentGeneration;
+        try {
+            if (!resumeFilesShare) {
+                const copied = await copyViewerLink();
+                if (currentGeneration !== generation.current) return;
+                if (!copied) {
+                    setResumeFilesShare(true);
+                    setFilenameError('No se pudo copiar automáticamente. Copiá el enlace manualmente y volvé a tocar Compartir informe.');
+                    return;
+                }
+                if (navigator.userActivation?.isActive === false) {
+                    setResumeFilesShare(true);
+                    setFilenameError('El enlace quedó copiado. Volvé a tocar Compartir informe para continuar.');
+                    return;
+                }
+            }
+            setResumeFilesShare(false);
+            await sendShare(shareData, false);
+        } finally {
+            if (sharingFilesGeneration.current === currentGeneration) sharingFilesGeneration.current = null;
         }
     }
 
@@ -633,6 +668,12 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                                                 ? (linkCopied ? 'Enlace copiado' : 'Copiar enlace al visor')
                                                 : (linkCopied ? 'Enlaces copiados' : 'Copiar enlaces a los visores')}
                                         </button>
+                                        {filesOnly && canShareFilesOnly && (
+                                            <button type="button" className="button secondary" id="share-files-only"
+                                                    onClick={() => void shareFilesWithViewerLink(filesOnly)}>
+                                                {filesOnly.files.length === 1 ? 'Compartir informe' : 'Compartir informes'}
+                                            </button>
+                                        )}
                                     </div>
                                     {copyFailed && (
                                         <label>
@@ -642,7 +683,9 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                                         </label>
                                     )}
                                     <p className="share-doc-hint">
-                                        Descargá y adjuntá los archivos, y pegá {preparedViewerLinks.length === 1 ? 'el enlace' : 'los enlaces'} en WhatsApp o en un correo.
+                                        {canShareFilesOnly
+                                            ? <>Al compartir {filesOnly?.files.length === 1 ? 'el informe' : 'los informes'}, se copia automáticamente {preparedViewerLinks.length === 1 ? 'el enlace' : 'el listado de enlaces'}. Pegalo en el mensaje de WhatsApp o correo.</>
+                                            : <>Descargá y adjuntá los archivos, y pegá {preparedViewerLinks.length === 1 ? 'el enlace' : 'los enlaces'} en WhatsApp o en un correo.</>}
                                     </p>
                                 </>
                             ) : !canSharePrepared && (
@@ -680,7 +723,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                         <button type="button" className="button secondary" onClick={backToSelection}>Volver</button>
                         {canSharePrepared && (
                             <button type="button" className="button primary" id="share-send"
-                                    onClick={() => void sendShare(prepared)}>Compartir
+                                    onClick={() => void sendShare(prepared)}>{viewerText ? 'Compartir todo' : 'Compartir'}
                             </button>
                         )}
                     </> : <button type="submit" className="button primary" id="share-confirm"
