@@ -121,55 +121,65 @@ for (const multiple of [false, true]) {
     });
 }
 
-test('mantiene el título y el pie al preparar ocho informes de Biblioteca', async ({page, hasTouch}) => {
-    await mockArchive(page);
-    let failOnce = true;
-    await page.route('https://www.googleapis.com/drive/v3/files/*?**', route => {
-        const query = new URL(route.request().url()).searchParams;
-        if (!failOnce || query.get('alt') !== 'media') return route.fallback();
-        failOnce = false;
-        return route.fulfill({status: 503, json: {error: {message: 'Falla ficticia de descarga'}}});
-    });
-    await page.setViewportSize({width: 667, height: 375});
-    await page.goto('/#/cronologia');
-    const rows = page.locator('.study-row');
-    await expect(rows).toHaveCount(8);
-    await page.getByRole('button', {name: 'Seleccionar estudios'}).click();
-    for (const study of await rows.getByRole('button', {name: /^Seleccionar /}).all()) await study.click();
-    const trigger = page.getByRole('button', {name: 'Compartir seleccionados (8)', exact: true});
-    await trigger.click();
-    const dialog = page.getByRole('dialog', {name: 'Compartir estudios'});
-    const heading = dialog.getByRole('heading', {name: 'Compartir estudios'});
-    await expect(heading).toBeFocused();
-    const prepare = dialog.getByRole('button', {name: 'Preparar archivos', exact: true});
-    await prepare.click();
-    const warning = dialog.getByRole('alert');
-    await expect(warning).toContainText('No se pudo descargar el archivo');
-    await expect(warning).toBeFocused();
-    await expect(heading).toBeInViewport({ratio: 1});
-    await prepare.click();
-    const readyStatus = dialog.getByRole('status').filter({hasText: 'Listo para compartir'});
-    await expect(readyStatus).toBeFocused();
-    await expect(warning).toBeHidden();
-    const primary = dialog.getByRole('button', {name: 'Compartir', exact: true});
-    const downloads = dialog.getByRole('button', {name: /^Descargar InformeFicticio/});
-    await expect(downloads).toHaveCount(8);
-    await expect(primary).toBeInViewport({ratio: 1});
-    await expect(heading).toBeInViewport({ratio: 1});
+for (const nativeSharing of [true, false]) {
+    test(`mantiene el título y el pie al preparar ocho informes de Biblioteca${nativeSharing ? '' : ' sin compartir nativo'}`, async ({page, hasTouch}) => {
+        await mockArchive(page);
+        await page.addInitScript(supported => {
+            Object.defineProperties(navigator, {
+                share: {value: supported ? async () => {} : undefined},
+                canShare: {value: () => supported},
+            });
+        }, nativeSharing);
+        let failOnce = true;
+        await page.route('https://www.googleapis.com/drive/v3/files/*?**', route => {
+            const query = new URL(route.request().url()).searchParams;
+            if (!failOnce || query.get('alt') !== 'media') return route.fallback();
+            failOnce = false;
+            return route.fulfill({status: 503, json: {error: {message: 'Falla ficticia de descarga'}}});
+        });
+        await page.setViewportSize({width: 667, height: 375});
+        await page.goto('/#/cronologia');
+        const rows = page.locator('.study-row');
+        await expect(rows).toHaveCount(8);
+        await page.getByRole('button', {name: 'Seleccionar estudios'}).click();
+        for (const study of await rows.getByRole('button', {name: /^Seleccionar /}).all()) await study.click();
+        const trigger = page.getByRole('button', {name: 'Compartir seleccionados (8)', exact: true});
+        await trigger.click();
+        const dialog = page.getByRole('dialog', {name: 'Compartir estudios'});
+        const heading = dialog.getByRole('heading', {name: 'Compartir estudios'});
+        await expect(heading).toBeFocused();
+        const prepare = dialog.getByRole('button', {name: 'Preparar archivos', exact: true});
+        await prepare.click();
+        const warning = dialog.getByRole('alert');
+        await expect(warning).toContainText('No se pudo descargar el archivo');
+        await expect(warning).toBeFocused();
+        await expect(heading).toBeInViewport({ratio: 1});
+        await prepare.click();
+        const readyStatus = dialog.getByRole('status').filter({hasText: 'Listo para compartir'});
+        await expect(readyStatus).toBeFocused();
+        await expect(warning).toBeHidden();
+        const share = dialog.getByRole('button', {name: 'Compartir', exact: true});
+        const back = dialog.getByRole('button', {name: 'Volver', exact: true});
+        await expect(share).toHaveCount(nativeSharing ? 1 : 0);
+        const footerAction = nativeSharing ? share : back;
+        const downloads = dialog.getByRole('button', {name: /^Descargar InformeFicticio/});
+        await expect(downloads).toHaveCount(8);
+        await expect(footerAction).toBeInViewport({ratio: 1});
+        await expect(heading).toBeInViewport({ratio: 1});
 
-    await downloads.last().focus();
-    await expect(downloads.last()).toBeInViewport({ratio: 1});
-    await expect(primary).toBeInViewport({ratio: 1});
-    await expect(heading).toBeInViewport({ratio: 1});
-    expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
-    const back = dialog.getByRole('button', {name: 'Volver', exact: true});
-    if (hasTouch) await back.tap();
-    else await back.press('Enter');
-    await expect(heading).toBeFocused();
-    await expect(dialog.getByRole('checkbox').first()).toBeChecked();
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-});
+        await downloads.last().focus();
+        await expect(downloads.last()).toBeInViewport({ratio: 1});
+        await expect(footerAction).toBeInViewport({ratio: 1});
+        await expect(heading).toBeInViewport({ratio: 1});
+        expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+        if (hasTouch) await back.tap();
+        else await back.press('Enter');
+        await expect(heading).toBeFocused();
+        await expect(dialog.getByRole('checkbox').first()).toBeChecked();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+    });
+}
 
 test('mantiene el título y las acciones de Exportar al recorrer el formulario', async ({page, browserName}, testInfo) => {
     await mockArchive(page);
