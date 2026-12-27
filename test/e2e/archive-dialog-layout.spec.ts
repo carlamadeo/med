@@ -87,12 +87,12 @@ for (const multiple of [false, true]) {
         const dialog = page.getByRole('dialog', {name: title, exact: true});
         const body = dialog.locator('.dialog-scroll-body');
         const heading = dialog.getByRole('heading', {name: title, exact: true});
-        const prepare = dialog.getByRole('button', {name: multiple ? 'Preparar archivos' : 'Preparar archivo', exact: true});
+        const share = dialog.getByRole('button', {name: 'Compartir', exact: true});
         for (const [width, height] of [[320, 700], [390, 844], [667, 375]] as const) {
             await page.setViewportSize({width, height});
             const label = `${width}×${height}`;
             await expect(heading).toBeInViewport({ratio: 1});
-            await expect(prepare).toBeInViewport({ratio: 1});
+            await expect(share).toBeInViewport({ratio: 1});
             const overflow = await body.evaluate(element => {
                 const regions = [element, ...element.querySelectorAll('.share-options, .share-study-group')];
                 return Math.max(...regions.map(region => region.scrollWidth - region.clientWidth));
@@ -115,14 +115,14 @@ for (const multiple of [false, true]) {
         await expect(lastAttachment).toBeInViewport({ratio: 1});
         await lastAttachment.press('Space');
         await expect(lastAttachment).toBeChecked();
-        await expect(prepare).toBeInViewport({ratio: 1});
+        await expect(share).toBeInViewport({ratio: 1});
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
     });
 }
 
 for (const nativeSharing of [true, false]) {
-    test(`mantiene el título y el pie al preparar ocho informes de Biblioteca${nativeSharing ? '' : ' sin compartir nativo'}`, async ({page, hasTouch}) => {
+    test(`mantiene el título y el pie al compartir ocho informes de Biblioteca${nativeSharing ? '' : ' sin compartir nativo'}`, async ({page, hasTouch}) => {
         await mockArchive(page);
         await page.addInitScript(supported => {
             Object.defineProperties(navigator, {
@@ -147,39 +147,72 @@ for (const nativeSharing of [true, false]) {
         await trigger.click();
         const dialog = page.getByRole('dialog', {name: 'Compartir estudios'});
         const heading = dialog.getByRole('heading', {name: 'Compartir estudios'});
-        await expect(heading).toBeFocused();
-        const prepare = dialog.getByRole('button', {name: 'Preparar archivos', exact: true});
-        await prepare.click();
-        const warning = dialog.getByRole('alert');
-        await expect(warning).toContainText('No se pudo descargar el archivo');
-        await expect(warning).toBeFocused();
-        await expect(heading).toBeInViewport({ratio: 1});
-        await prepare.click();
-        const readyStatus = dialog.getByRole('status').filter({hasText: 'Listo para compartir'});
-        await expect(readyStatus).toBeFocused();
-        await expect(warning).toBeHidden();
         const share = dialog.getByRole('button', {name: 'Compartir', exact: true});
-        const back = dialog.getByRole('button', {name: 'Volver', exact: true});
-        await expect(share).toHaveCount(nativeSharing ? 1 : 0);
-        const footerAction = nativeSharing ? share : back;
-        const downloads = dialog.getByRole('button', {name: /^Descargar InformeFicticio/});
-        await expect(downloads).toHaveCount(8);
-        await expect(footerAction).toBeInViewport({ratio: 1});
+        const warning = dialog.getByRole('alert');
+        if (nativeSharing) {
+            await expect(warning).toContainText('No se pudo descargar el archivo');
+            await expect(warning).toBeFocused();
+            await expect(heading).toBeInViewport({ratio: 1});
+            const retry = dialog.getByRole('button', {name: 'Reintentar', exact: true});
+            await expect(retry).toBeInViewport({ratio: 1});
+            await retry.click();
+            await expect(warning).toBeHidden();
+            await expect(share).toBeEnabled();
+        } else {
+            await expect(dialog.getByText('Este navegador no permite compartir los informes seleccionados.')).toBeVisible();
+            await expect(share).toBeDisabled();
+            expect(failOnce).toBe(true);
+        }
+        await expect(share).toBeInViewport({ratio: 1});
         await expect(heading).toBeInViewport({ratio: 1});
-
-        await downloads.last().focus();
-        await expect(downloads.last()).toBeInViewport({ratio: 1});
-        await expect(footerAction).toBeInViewport({ratio: 1});
+        await expect(dialog.getByRole('button', {name: /^Descargar /})).toHaveCount(0);
+        await expect(dialog.getByRole('button', {name: 'Copiar enlace al visor'})).toHaveCount(0);
+        const last = dialog.getByRole('checkbox', {name: /Informe PDF/}).last();
+        await last.focus();
+        await expect(last).toBeInViewport({ratio: 1});
+        await expect(share).toBeInViewport({ratio: 1});
         await expect(heading).toBeInViewport({ratio: 1});
         expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
-        if (hasTouch) await back.tap();
-        else await back.press('Enter');
-        await expect(heading).toBeFocused();
-        await expect(dialog.getByRole('checkbox').first()).toBeChecked();
-        await page.keyboard.press('Escape');
+        if (nativeSharing) {
+            if (hasTouch) await share.tap();
+            else await share.press('Enter');
+        } else {
+            await page.keyboard.press('Escape');
+        }
         await expect(dialog).toBeHidden();
     });
 }
+
+test('comparte juntos el informe y el enlace en el celular y copia el enlace en escritorio', async ({page, isMobile}) => {
+    await mockArchive(page);
+    await page.addInitScript(() => {
+        Object.defineProperties(navigator, {
+            share: {value: async (data: ShareData) => sessionStorage.setItem('share-test', JSON.stringify({
+                files: data.files?.map(file => file.name), url: data.url, text: data.text,
+            }))},
+            canShare: {value: () => true},
+            clipboard: {value: {writeText: async (text: string) => sessionStorage.setItem('copy-test', text)}},
+        });
+    });
+    await page.goto('/#/cronologia');
+    const rows = page.locator('.study-row');
+    await expect(rows).toHaveCount(8);
+    await rows.first().getByRole('button', {name: /^Compartir SeguimientoInterdisciplinario/}).click();
+    const dialog = page.getByRole('dialog', {name: 'Compartir estudio', exact: true});
+    await dialog.getByRole('checkbox', {name: 'Enlace al visor'}).check();
+    const share = dialog.getByRole('button', {name: 'Compartir', exact: true});
+    await expect(share).toBeEnabled();
+    await share.click();
+    await expect(dialog).toBeHidden();
+    const result = await page.evaluate(() => ({
+        share: JSON.parse(sessionStorage.getItem('share-test') ?? '{}'),
+        copied: sessionStorage.getItem('copy-test'),
+    }));
+    expect(result.share.files).toHaveLength(1);
+    expect(result.share.files[0]).toMatch(/\.pdf$/);
+    expect(result.share.url).toBe(isMobile ? 'https://example.invalid/visor' : undefined);
+    expect(result.copied).toBe(isMobile ? null : 'https://example.invalid/visor');
+});
 
 test('mantiene el título y las acciones de Exportar al recorrer el formulario', async ({page, browserName}, testInfo) => {
     await mockArchive(page);

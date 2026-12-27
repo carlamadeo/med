@@ -30,6 +30,8 @@ interface ViewerLink {
     url: string;
 }
 
+type AttachmentPreparation = {key: string; files: File[]} | {key: string; error: string};
+
 function sanitizeFilename(name: string): string {
     // Remove invalid filename characters
     let result = name.replace(/[<>:"\\|?*]/g, '_');
@@ -43,18 +45,12 @@ function defaultShareFilename(study: Study, fallback: string): string {
     return sanitizeFilename(studyAttachmentName(study)) || fallback;
 }
 
-async function downloadStudyAttachment(
-    study: Study,
-    basename: string,
-    token: string,
-    usedLowerNames?: Set<string>,
-): Promise<File> {
-    const file = await readVerifiedStudyAttachment(study, token);
+function renameStudyAttachment(file: File, basename: string, usedLowerNames: Set<string>): File {
     const extension = file.type === 'image/jpeg' ? '.jpg' : file.type === 'image/png' ? '.png' : '.pdf';
     const normalized = basename.toLowerCase();
     const hasExtension = normalized.endsWith(extension) || (extension === '.jpg' && normalized.endsWith('.jpeg'));
     const targetName = hasExtension ? basename : `${basename}${extension}`;
-    const finalName = usedLowerNames ? deduplicateFilename(targetName, usedLowerNames) : targetName;
+    const finalName = deduplicateFilename(targetName, usedLowerNames);
     return new File([file], finalName, {type: file.type});
 }
 
@@ -65,23 +61,21 @@ function formatViewerLinksText(links: readonly ViewerLink[]): string {
 }
 
 function buildShareData(files: File[], links: ViewerLink[]): ShareData {
-    const data: ShareData = {};
-    if (files.length) data.files = files;
-    if (links.length === 1 && !files.length) {
-        data.url = links[0]!.url;
-    } else if (links.length) {
-        // With attachments, send links as message text to avoid a separate URL share item.
-        data.text = formatViewerLinksText(links);
-    }
+    const data: ShareData = files.length ? {files} : {};
+    if (links.length === 1) data.url = links[0]!.url;
+    else if (links.length > 1) data.text = formatViewerLinksText(links);
     return data;
 }
 
 function canShareData(data: ShareData): boolean {
     if (typeof navigator.share !== 'function') return false;
     if (typeof navigator.canShare !== 'function') return !data.files?.length;
-    // Some implementations ignore unsupported dictionary members when validating mixed content.
-    if (data.files?.length && !navigator.canShare({files: data.files})) return false;
     return navigator.canShare(data);
+}
+
+function prefersCombinedShare(): boolean {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
 export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: ShareDialogProps) {
@@ -89,7 +83,6 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const titleRef = useRef<HTMLHeadingElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
     const warningRef = useRef<HTMLParagraphElement>(null);
-    const readyRef = useRef<HTMLParagraphElement>(null);
     const activeIds = sharingStudyIds.value.length > 0
         ? sharingStudyIds.value
         : (sharingStudyId.value ? [sharingStudyId.value] : []);
@@ -105,14 +98,13 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     const [multiViewers, setMultiViewers] = useState<string[]>([]);
     const [filename, setFilename] = useState('');
     const [filenameError, setFilenameError] = useState('');
-    const [prepared, setPrepared] = useState<ShareData | null>(null);
-    const [preparedViewerLinks, setPreparedViewerLinks] = useState<ViewerLink[]>([]);
-    const [preparing, setPreparing] = useState(false);
-    const [linkCopied, setLinkCopied] = useState(false);
+    const [prepared, setPrepared] = useState<AttachmentPreparation | null>(null);
+    const [retry, setRetry] = useState(0);
+    const [sharing, setSharing] = useState(false);
     const [copyFailed, setCopyFailed] = useState(false);
     const [resumeFilesShare, setResumeFilesShare] = useState(false);
     const generation = useRef(0);
-    const sharingFilesGeneration = useRef<number | null>(null);
+    const sharingGeneration = useRef<number | null>(null);
 
     const study = !isMulti ? previewItems[0] : undefined;
 
@@ -122,8 +114,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         if (!signedIn) {
             generation.current += 1;
             setPrepared(null);
-            setPreparedViewerLinks([]);
-            setPreparing(false);
+            setSharing(false);
             setSharingStudyId(null);
             setSharingStudyIds([]);
             setShareSelection(null);
@@ -135,8 +126,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
         if (!element) return;
         generation.current += 1;
         setPrepared(null);
-        setPreparedViewerLinks([]);
-        setPreparing(false);
+        setSharing(false);
         if (activeIds.length > 0) {
             const archive = studies.peek();
             const items = activeIds
@@ -199,15 +189,89 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     }, [selection, isMulti]);
 
     const attachmentAvailable = Boolean(study && hasStudyAttachment(study) && !study.pendingAttachment);
-    const hasShareableContent = isMulti
-        ? previewItems.some((item) => (hasStudyAttachment(item) && !item.pendingAttachment) || Boolean(item.viewer))
-        : Boolean(attachmentAvailable || study?.viewer);
+    const viewerAvailable = Boolean(study?.viewer);
+    const selectionReady = previewItems.map(item => item.id).join(',') === activeKey;
+    const selectedAttachments = selectionReady
+        ? previewItems.filter(item => hasStudyAttachment(item) && !item.pendingAttachment &&
+            (isMulti ? multiAttachments.includes(item.id) : includeAttachment))
+        : [];
+    const viewerLinks: ViewerLink[] = selectionReady
+        ? previewItems.filter(item => Boolean(item.viewer) &&
+            (isMulti ? multiViewers.includes(item.id) : includeViewer))
+            .map(item => ({title: item.title, url: item.viewer}))
+        : [];
+    const viewerText = formatViewerLinksText(viewerLinks);
+    const attachmentKey = JSON.stringify(selectedAttachments.map(item => [item.id, item.driveFileId, item.revision]));
+    const currentStudies = studies.value;
+    const hasChangedAttachments = (archive: readonly Study[]) => selectedAttachments.some(item => {
+        const current = archive.find(entry => entry.id === item.id);
+        return !current || current.revision !== item.revision || current.driveFileId !== item.driveFileId;
+    });
+    const selectionChanged = hasChangedAttachments(currentStudies);
+    const canPrepareFiles = typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+    const attachmentResult = prepared?.key === attachmentKey ? prepared : null;
+    const preparationError = attachmentResult && 'error' in attachmentResult ? attachmentResult.error : '';
+    const preparedFiles = attachmentResult && 'files' in attachmentResult ? attachmentResult.files : null;
+    const preparing = selectedAttachments.length > 0 && canPrepareFiles && !preparedFiles &&
+        !preparationError && !selectionChanged && !sessionLost;
+    const hasSelectedContent = selectedAttachments.length > 0 || viewerLinks.length > 0;
+    const canShareSelected = selectedAttachments.length
+        ? Boolean(preparedFiles && canShareData({files: preparedFiles}))
+        : hasSelectedContent && canShareData(buildShareData([], viewerLinks));
+    const combinedSharePreferred = prefersCombinedShare();
+    const shareLinksTogether = Boolean(combinedSharePreferred && preparedFiles?.length &&
+        viewerLinks.length && canShareData(buildShareData(preparedFiles, viewerLinks)));
+    const copyLinksWithFiles = Boolean(selectedAttachments.length && viewerText &&
+        (!combinedSharePreferred || (preparedFiles && !shareLinksTogether)));
+    const unsupported = hasSelectedContent && !preparing && !preparationError && !selectionChanged &&
+        !sessionLost && !canShareSelected;
+    const hasShareableContent = previewItems.some(item =>
+        (hasStudyAttachment(item) && !item.pendingAttachment) || Boolean(item.viewer));
+
+    // Fetch and verify selected reports before the user taps Share, so the native
+    // share API can be invoked from that gesture even for slow Drive downloads.
+    useEffect(() => {
+        if (!isOpen || !selectedAttachments.length || !canPrepareFiles || sessionLost || selectionChanged) return;
+        const controller = new AbortController();
+        const currentGeneration = generation.current;
+        setPrepared(null);
+        const isCurrent = () => !controller.signal.aborted && currentGeneration === generation.current;
+        void (async () => {
+            let currentTarget: Study | undefined;
+            try {
+                const token = await driveAuth.getAccessToken();
+                if (!isCurrent()) return;
+                const files: File[] = [];
+                for (const item of selectedAttachments) {
+                    currentTarget = item;
+                    files.push(await readVerifiedStudyAttachment(item, token, controller.signal));
+                    if (!isCurrent()) return;
+                }
+                if (await driveAuth.getAccessToken() !== token || !isCurrent()) return;
+                setPrepared({key: attachmentKey, files});
+            } catch (err) {
+                if (!isCurrent()) return;
+                let errorMessage: string;
+                if (err instanceof DriveConflictError) {
+                    errorMessage = 'Un archivo seleccionado cambió en Drive. Cerrá el diálogo y actualizá la lista.';
+                } else if (err instanceof StudyAttachmentFormatError || err instanceof DriveSessionError) {
+                    errorMessage = err.message;
+                } else {
+                    if (currentTarget?.driveFileId && err instanceof DriveError && err.status === 404) {
+                        markSourceUnavailable(currentTarget.driveFileId);
+                    }
+                    errorMessage = 'No se pudo descargar el archivo. Revisá la conexión y la sesión.';
+                }
+                setPrepared({key: attachmentKey, error: errorMessage});
+            }
+        })();
+        return () => controller.abort();
+    }, [activeKey, attachmentKey, retry, canPrepareFiles, sessionLost, selectionChanged]);
 
     const handleClose = () => {
         generation.current += 1;
         setPrepared(null);
-        setPreparedViewerLinks([]);
-        setPreparing(false);
+        setSharing(false);
         dialogRef.current?.close();
         setSharingStudyId(null);
         setSharingStudyIds([]);
@@ -219,138 +283,47 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
     };
 
     const handleConfirm = async () => {
-        if (!isOpen) return;
+        const currentGeneration = generation.current;
+        if (!isOpen || !hasSelectedContent || selectionChanged || preparing ||
+            sharingGeneration.current === currentGeneration) return;
         setFilenameError('');
-        if (isMulti) {
-            await handleConfirmMultiple();
+        if (preparationError) {
+            setPrepared(null);
+            setRetry(value => value + 1);
             return;
         }
-        const id = activeIds[0];
-        if (!id || !study) return;
-        if (!includeAttachment && !includeViewer) {
-            setFilenameError('Seleccioná al menos una fuente para compartir');
-            return;
-        }
+        if (!canShareSelected) return;
         const safeFilename = sanitizeFilename(filename);
-        if (includeAttachment && !safeFilename) {
+        if (!isMulti && selectedAttachments.length && !safeFilename) {
             setFilenameError('Ingresá un nombre para el archivo');
             return;
         }
-        const currentSelection = {includeAttachment, includeViewer, filename: safeFilename};
-
-        const files: File[] = [];
-        if (currentSelection.includeAttachment && attachmentAvailable) {
-            const currentGeneration = ++generation.current;
-            setPreparing(true);
-            let currentFileId: string | undefined;
-            try {
-                const token = await driveAuth.getAccessToken();
-                if (currentGeneration !== generation.current) return;
-                const usedLowerNames = new Set<string>();
-                currentFileId = study.driveFileId;
-                files.push(await downloadStudyAttachment(study, currentSelection.filename, token, usedLowerNames));
-                if (await driveAuth.getAccessToken() !== token || currentGeneration !== generation.current) return;
-            } catch (err) {
-                if (currentGeneration !== generation.current) return;
-                if (err instanceof DriveConflictError) {
-                    setFilenameError('Un archivo seleccionado cambió en Drive. Cerrá el diálogo y actualizá la lista.');
-                } else if (err instanceof StudyAttachmentFormatError || err instanceof DriveSessionError) {
-                    setFilenameError(err.message);
-                } else {
-                    if (currentFileId && err instanceof DriveError && err.status === 404) {
-                        markSourceUnavailable(currentFileId);
-                    }
-                    setFilenameError('No se pudo descargar el archivo. Revisá la conexión y la sesión.');
-                }
-                return;
-            } finally {
-                if (currentGeneration === generation.current) setPreparing(false);
+        const usedLowerNames = new Set<string>();
+        const files = (preparedFiles ?? []).map((file, index) =>
+            renameStudyAttachment(file, isMulti
+                ? defaultShareFilename(selectedAttachments[index]!, 'estudio')
+                : safeFilename, usedLowerNames));
+        const shareData = buildShareData(files, copyLinksWithFiles ? [] : viewerLinks);
+        sharingGeneration.current = currentGeneration;
+        setSharing(true);
+        try {
+            if (copyLinksWithFiles) {
+                await shareFilesWithViewerLink(shareData);
+            } else {
+                await sendShare(shareData);
             }
+        } finally {
+            if (sharingGeneration.current === currentGeneration) sharingGeneration.current = null;
+            if (generation.current === currentGeneration) setSharing(false);
         }
-
-        const viewerLinks: ViewerLink[] = [];
-        if (currentSelection.includeViewer && study.viewer) {
-            viewerLinks.push({title: study.title, url: study.viewer});
-        }
-        const shareData = buildShareData(files, viewerLinks);
-        if (files.length) {
-            setPreparedViewerLinks(viewerLinks);
-            setPrepared(shareData);
-            return;
-        }
-        await sendShare(shareData);
     };
 
-    const handleConfirmMultiple = async () => {
-        if (!previewItems.length) return;
-        if (!multiAttachments.length && !multiViewers.length) {
-            setFilenameError('Seleccioná al menos una fuente para compartir');
-            return;
-        }
-
-        const downloadQueue: Array<{ study: Study; baseName: string }> = [];
-        const queuedTargetIds = new Set<string>();
-        for (const item of previewItems) {
-            const canAttach = hasStudyAttachment(item) && !item.pendingAttachment;
-            if (canAttach && multiAttachments.includes(item.id) && !queuedTargetIds.has(item.id)) {
-                queuedTargetIds.add(item.id);
-                downloadQueue.push({
-                    study: item,
-                    baseName: defaultShareFilename(item, 'estudio'),
-                });
-            }
-        }
-
-        const selectedViewerLinks: ViewerLink[] = previewItems
-            .filter((item) => multiViewers.includes(item.id) && Boolean(item.viewer))
-            .map((item) => ({title: item.title, url: item.viewer}));
-
-        const files: File[] = [];
-        if (downloadQueue.length > 0) {
-            const currentGeneration = ++generation.current;
-            setPreparing(true);
-            let currentTarget: Study | null = null;
-            try {
-                const token = await driveAuth.getAccessToken();
-                if (currentGeneration !== generation.current) return;
-                const usedLowerNames = new Set<string>();
-                for (const target of downloadQueue) {
-                    if (currentGeneration !== generation.current) return;
-                    currentTarget = target.study;
-                    const downloaded = await downloadStudyAttachment(target.study, target.baseName, token, usedLowerNames);
-                    files.push(downloaded);
-                }
-                if (await driveAuth.getAccessToken() !== token || currentGeneration !== generation.current) return;
-            } catch (err) {
-                if (currentGeneration !== generation.current) return;
-                if (err instanceof DriveConflictError) {
-                    setFilenameError('Un archivo seleccionado cambió en Drive. Cerrá el diálogo y actualizá la lista.');
-                } else if (err instanceof StudyAttachmentFormatError || err instanceof DriveSessionError) {
-                    setFilenameError(err.message);
-                } else {
-                    if (currentTarget?.driveFileId && err instanceof DriveError && err.status === 404) {
-                        markSourceUnavailable(currentTarget.driveFileId);
-                    }
-                    setFilenameError('No se pudo descargar el archivo. Revisá la conexión y la sesión.');
-                }
-                return;
-            } finally {
-                if (currentGeneration === generation.current) setPreparing(false);
-            }
-        }
-
-        const shareData = buildShareData(files, selectedViewerLinks);
-
-        if (files.length) {
-            setPreparedViewerLinks(selectedViewerLinks);
-            setPrepared(shareData);
-            return;
-        }
-        await sendShare(shareData);
-    };
-
-    const sendShare = async (shareData: ShareData, closeOnSuccess = true) => {
+    const sendShare = async (shareData: ShareData, withCopiedLink = false) => {
         const currentGeneration = generation.current;
+        if (hasChangedAttachments(studies.peek())) {
+            setFilenameError('Un archivo seleccionado cambió en Drive. Cerrá el diálogo y actualizá la lista.');
+            return;
+        }
         try {
             if (!canShareData(shareData)) {
                 throw new Error('El navegador no soporta compartir nativo');
@@ -362,9 +335,9 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                 // User cancelled the share dialog
             } else if ((err as Error).message.includes('soporta compartir')) {
                 setFilenameError('El navegador no permite compartir este contenido.');
-            } else if (!closeOnSuccess && (err as Error).name === 'NotAllowedError') {
+            } else if (withCopiedLink && (err as Error).name === 'NotAllowedError') {
                 setResumeFilesShare(true);
-                setFilenameError('No se pudo abrir el menú. Volvé a tocar Compartir informe para continuar.');
+                setFilenameError('No se pudo abrir el menú. Volvé a tocar Compartir para continuar.');
             } else {
                 setFilenameError('No se pudo completar el envío. Probá de nuevo o usá otro método.');
             }
@@ -373,45 +346,17 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
 
         if (currentGeneration !== generation.current) return;
         setFilenameError('');
-        if (closeOnSuccess) handleClose();
+        handleClose();
     };
 
-    const downloadPrepared = (file: File) => {
-        const url = URL.createObjectURL(file);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = file.name;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-    };
-
-    const viewerAvailable = Boolean(study?.viewer);
-    const currentMultiViewerLinks: ViewerLink[] = isMulti
-        ? previewItems
-            .filter((item) => multiViewers.includes(item.id) && Boolean(item.viewer))
-            .map((item) => ({title: item.title, url: item.viewer}))
-        : [];
-    const directViewerText = isMulti
-        ? (!prepared && !multiAttachments.length ? formatViewerLinksText(currentMultiViewerLinks) : '')
-        : (!prepared && !includeAttachment && includeViewer && study?.viewer ? study.viewer : '');
-    const viewerText = prepared ? formatViewerLinksText(preparedViewerLinks) : directViewerText;
-    const canSharePrepared = Boolean(prepared && canShareData(prepared));
-    const filesOnly = prepared?.files?.length && viewerText ? {files: prepared.files} : null;
-    const canShareFilesOnly = Boolean(filesOnly && canShareData(filesOnly));
-    const message = error || filenameError;
+    const message = error || (selectionChanged
+        ? 'Un archivo seleccionado cambió en Drive. Cerrá el diálogo y actualizá la lista.'
+        : preparationError || filenameError);
 
     useEffect(() => {
-        if (isOpen && preparing) titleRef.current?.focus({preventScroll: true});
-    }, [isOpen, preparing]);
-
-    useEffect(() => {
-        setLinkCopied(false);
         setCopyFailed(false);
         setResumeFilesShare(false);
-        if (prepared) readyRef.current?.focus();
-    }, [prepared]);
+    }, [activeKey, attachmentKey, viewerText]);
 
     async function copyViewerLink() {
         const currentGeneration = generation.current;
@@ -419,12 +364,10 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
             await navigator.clipboard.writeText(viewerText);
             if (currentGeneration !== generation.current) return false;
             setFilenameError('');
-            setLinkCopied(true);
             setCopyFailed(false);
             return true;
         } catch {
             if (currentGeneration === generation.current) {
-                setLinkCopied(false);
                 setCopyFailed(true);
                 setFilenameError('No se pudo copiar automáticamente. Podés hacerlo manualmente.');
             }
@@ -434,58 +377,38 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
 
     async function shareFilesWithViewerLink(shareData: ShareData) {
         const currentGeneration = generation.current;
-        if (sharingFilesGeneration.current === currentGeneration) return;
-        sharingFilesGeneration.current = currentGeneration;
-        try {
-            if (!resumeFilesShare) {
-                const copied = await copyViewerLink();
-                if (currentGeneration !== generation.current) return;
-                if (!copied) {
-                    setResumeFilesShare(true);
-                    setFilenameError('No se pudo copiar automáticamente. Copiá el enlace manualmente y volvé a tocar Compartir informe.');
-                    return;
-                }
-                if (navigator.userActivation?.isActive === false) {
-                    setResumeFilesShare(true);
-                    setFilenameError('El enlace quedó copiado. Volvé a tocar Compartir informe para continuar.');
-                    return;
-                }
+        if (!resumeFilesShare) {
+            const copied = await copyViewerLink();
+            if (currentGeneration !== generation.current) return;
+            if (!copied) {
+                setResumeFilesShare(true);
+                setFilenameError('No se pudo copiar automáticamente. Copiá el enlace manualmente y volvé a tocar Compartir.');
+                return;
             }
-            setResumeFilesShare(false);
-            await sendShare(shareData, false);
-        } finally {
-            if (sharingFilesGeneration.current === currentGeneration) sharingFilesGeneration.current = null;
+            if (navigator.userActivation?.isActive === false) {
+                setResumeFilesShare(true);
+                setFilenameError('El enlace quedó copiado. Volvé a tocar Compartir para continuar.');
+                return;
+            }
         }
+        setResumeFilesShare(false);
+        await sendShare(shareData, true);
     }
 
     useEffect(() => {
         if (isOpen && message) warningRef.current?.focus();
     }, [isOpen, message]);
 
-    function backToSelection() {
-        generation.current += 1;
-        setPrepared(null);
-        setPreparedViewerLinks([]);
-        if (bodyRef.current) bodyRef.current.scrollTop = 0;
-        titleRef.current?.focus();
-    }
-    const multiFileCount = multiAttachments.length;
-    const confirmLabel = preparing
-        ? 'Preparando…'
-        : isMulti
-            ? (multiFileCount > 1 ? 'Preparar archivos' : multiFileCount === 1 ? 'Preparar archivo' : 'Compartir')
-            : (includeAttachment ? 'Preparar archivo' : 'Compartir');
-
     return (
         <dialog id="share" ref={dialogRef} className="dialog dialog-with-scroll"
                 aria-labelledby="share-title" aria-describedby="share-copy"
-                data-busy={String(busy || preparing)}
+                data-busy={String(busy || preparing || sharing)}
                 onCancel={(event) => {
                     if (busy) event.preventDefault(); else handleCancel();
                 }}>
             <form id="share-form" className="dialog-scroll-layout" onSubmit={(event) => {
                 event.preventDefault();
-                if (isOpen && !busy && !preparing) void handleConfirm();
+                if (isOpen && !busy && !sessionLost) void handleConfirm();
             }}>
                 <div className="dialog-heading">
                     <div>
@@ -508,7 +431,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     <button type="button" className="button secondary reconnect" hidden={!sessionLost}
                             onClick={onReconnect}>Reconectar Google Drive
                     </button>
-                    <fieldset hidden={Boolean(prepared)} disabled={busy || sessionLost || preparing || Boolean(prepared)}>
+                    <fieldset disabled={busy || sessionLost || sharing}>
                         <legend>Qué compartir</legend>
                         {isMulti ? (
                             <div className="share-options">
@@ -633,7 +556,7 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                             </div>
                         )}
                     </fieldset>
-                    {!prepared && !isMulti && includeAttachment && <label className="share-filename-field">
+                    {!isMulti && includeAttachment && <label className="share-filename-field">
                         Nombre del archivo
                         <input
                             type="text"
@@ -644,56 +567,37 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                             }}
                             placeholder="ej. 2024-01-15 Ecografía abdominal.pdf"
                             maxLength={120}
-                            disabled={busy || sessionLost || preparing || Boolean(prepared)}
+                            disabled={busy || sessionLost || sharing}
                         />
                         <p className="hint">El nombre se usará para la copia que compartís.</p>
                     </label>}
-                    {prepared && (
-                        <>
-                            <p role="status" className="share-prepared-note" tabIndex={-1} ref={readyRef}>Listo para compartir</p>
-                            {Boolean(prepared.files?.length) && (
-                                <div className="share-links" role="group" aria-label="Descargas individuales">
-                                    {prepared.files?.map(file => (
-                                        <button type="button" className="button secondary button-multiline" key={file.name}
-                                                onClick={() => downloadPrepared(file)}>Descargar {file.name}</button>
-                                    ))}
-                                </div>
-                            )}
-                            {viewerText ? (
-                                <>
-                                    <div className="share-links">
-                                        <button type="button" className="button secondary"
-                                                onClick={() => void copyViewerLink()}>
-                                            {preparedViewerLinks.length === 1
-                                                ? (linkCopied ? 'Enlace copiado' : 'Copiar enlace al visor')
-                                                : (linkCopied ? 'Enlaces copiados' : 'Copiar enlaces a los visores')}
-                                        </button>
-                                        {filesOnly && canShareFilesOnly && (
-                                            <button type="button" className="button secondary" id="share-files-only"
-                                                    onClick={() => void shareFilesWithViewerLink(filesOnly)}>
-                                                {filesOnly.files.length === 1 ? 'Compartir informe' : 'Compartir informes'}
-                                            </button>
-                                        )}
-                                    </div>
-                                    {copyFailed && (
-                                        <label>
-                                            {preparedViewerLinks.length === 1 ? 'Enlace al visor' : 'Enlaces a los visores'}
-                                            <textarea rows={3} readOnly value={viewerText}
-                                                      onFocus={event => event.currentTarget.select()} />
-                                        </label>
-                                    )}
-                                    <p className="share-doc-hint">
-                                        {canShareFilesOnly
-                                            ? <>Al compartir {filesOnly?.files.length === 1 ? 'el informe' : 'los informes'}, se copia automáticamente {preparedViewerLinks.length === 1 ? 'el enlace' : 'el listado de enlaces'}. Pegalo en el mensaje de WhatsApp o correo.</>
-                                            : <>Descargá y adjuntá los archivos, y pegá {preparedViewerLinks.length === 1 ? 'el enlace' : 'los enlaces'} en WhatsApp o en un correo.</>}
-                                    </p>
-                                </>
-                            ) : !canSharePrepared && (
-                                <p className="share-doc-hint">Descargá el archivo para adjuntarlo en WhatsApp o en un correo.</p>
-                            )}
-                        </>
+                    {preparing && (
+                        <p role="status" className="share-prepared-note">
+                            {selectedAttachments.length === 1 ? 'Cargando informe…' : 'Cargando informes…'}
+                        </p>
                     )}
-                    {!prepared && viewerText && (
+                    {copyLinksWithFiles && !unsupported && (
+                        <p className="share-doc-hint">
+                            {viewerLinks.length === 1
+                                ? 'Al compartir, el enlace se copia automáticamente. Pegalo en el mensaje de WhatsApp o correo.'
+                                : 'Al compartir, los enlaces se copian automáticamente. Pegalos en el mensaje de WhatsApp o correo.'}
+                        </p>
+                    )}
+                    {copyFailed && (
+                        <label>
+                            {viewerLinks.length === 1 ? 'Enlace al visor' : 'Enlaces a los visores'}
+                            <textarea rows={3} readOnly value={viewerText}
+                                      onFocus={event => event.currentTarget.select()} />
+                        </label>
+                    )}
+                    {unsupported && (
+                        <p className="share-doc-hint">
+                            {selectedAttachments.length
+                                ? 'Este navegador no permite compartir los informes seleccionados.'
+                                : 'Este navegador no permite compartir enlaces desde el menú del sistema.'}
+                        </p>
+                    )}
+                    {!selectedAttachments.length && viewerText && unsupported && (
                         <div className="share-links">
                             <a className="button secondary button-sm button-multiline"
                                href={`https://wa.me/?text=${encodeURIComponent(viewerText)}`} target="_blank"
@@ -707,9 +611,9 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                     <button type="button" className="button secondary" disabled={busy}
                             onClick={handleCancel}>Cancelar
                     </button>
-                    {onPrint && study && attachmentAvailable && study.driveFileId && !isSourceUnavailable(study.driveFileId) && !prepared && (
+                    {onPrint && study && attachmentAvailable && study.driveFileId && !isSourceUnavailable(study.driveFileId) && (
                         <button type="button" className="button secondary"
-                                disabled={busy || sessionLost || preparing}
+                                disabled={busy || sessionLost || sharing}
                                 onClick={() => {
                                     handleClose();
                                     onPrint(study);
@@ -719,17 +623,11 @@ export function ShareDialog({onReconnect, onPrint, error, busy, sessionLost}: Sh
                             </svg>
                             Imprimir archivo</button>
                     )}
-                    {prepared ? <>
-                        <button type="button" className="button secondary" onClick={backToSelection}>Volver</button>
-                        {canSharePrepared && (
-                            <button type="button" className="button primary" id="share-send"
-                                    onClick={() => void sendShare(prepared)}>{viewerText ? 'Compartir todo' : 'Compartir'}
-                            </button>
-                        )}
-                    </> : <button type="submit" className="button primary" id="share-confirm"
-                                  disabled={busy || preparing || sessionLost || !hasShareableContent}>
-                        {confirmLabel}
-                    </button>}
+                    <button type="submit" className="button primary" id="share-confirm"
+                            disabled={busy || preparing || sharing || sessionLost || selectionChanged || !hasSelectedContent ||
+                                (!canShareSelected && !preparationError)}>
+                        {preparationError ? 'Reintentar' : 'Compartir'}
+                    </button>
                 </div>
             </form>
         </dialog>

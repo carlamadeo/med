@@ -13,6 +13,22 @@ import {DriveError, driveAuth, driveStudyRepo} from '@data';
 import {mockAttachmentMetadata} from './mock-attachment-metadata';
 
 const root = document.createElement('div');
+const confirm = () => root.querySelector<HTMLButtonElement>('#share-confirm')!;
+async function shareSelected() {
+    await vi.waitFor(() => expect(confirm().disabled).toBe(false));
+    await act(async () => confirm().click());
+}
+function mockNativeSharing() {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', Object.create(navigator, {
+        share: {value: share},
+        canShare: {value: () => true},
+        userAgent: {value: navigator.userAgent},
+        maxTouchPoints: {value: 0},
+    }));
+    return share;
+}
+
 beforeEach(() => {
     mockAttachmentMetadata();
 });
@@ -63,6 +79,7 @@ it('keeps the report printable after a temporary download failure and marks miss
     const download = vi.spyOn(driveStudyRepo, 'getDocumentFile')
         .mockRejectedValueOnce(new DriveError(503))
         .mockRejectedValueOnce(new DriveError(404));
+    mockNativeSharing();
     document.body.append(root);
     await act(() => {
         render(h(ShareDialog, {
@@ -72,15 +89,12 @@ it('keeps the report printable after a temporary download failure and marks miss
         }), root);
         setSharingStudyId('report');
     });
-    const submit = () => act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-    await submit();
+
     await vi.waitFor(() => expect(root.querySelector('#share-error')?.textContent).toContain('No se pudo descargar'));
     expect(isSourceUnavailable('report')).toBe(false);
     expect(root.textContent).toContain('Imprimir archivo');
 
-    await submit();
+    await shareSelected();
     await vi.waitFor(() => expect(isSourceUnavailable('report')).toBe(true));
     expect(download).toHaveBeenCalledTimes(2);
 });
@@ -122,12 +136,16 @@ it('shares the viewer link directly when the study has no attachment', async () 
 });
 
 it.each([
-    {viewer: '', supportsMixed: true, clipboard: 'available'},
-    {viewer: 'https://visor.test/1', supportsMixed: true, clipboard: 'available'},
-    {viewer: 'https://visor.test/1', supportsMixed: false, clipboard: 'available'},
-    {viewer: 'https://visor.test/1', supportsMixed: false, clipboard: 'denied'},
-    {viewer: 'https://visor.test/1', supportsMixed: false, clipboard: 'activation-expired'},
-])('prepares the PDF and optional viewer link ($viewer) before sharing (mixed: $supportsMixed, clipboard: $clipboard)', async ({viewer, supportsMixed, clipboard}) => {
+    {viewer: '', device: 'desktop', supportsMixed: true, clipboard: 'available'},
+    {viewer: 'https://visor.test/1', device: 'desktop', supportsMixed: true, clipboard: 'available'},
+    {viewer: 'https://visor.test/1', device: 'desktop', supportsMixed: false, clipboard: 'available'},
+    {viewer: 'https://visor.test/1', device: 'desktop', supportsMixed: false, clipboard: 'denied'},
+    {viewer: 'https://visor.test/1', device: 'desktop', supportsMixed: false, clipboard: 'activation-expired'},
+    {viewer: 'https://visor.test/1', device: 'android', supportsMixed: true, clipboard: 'denied'},
+    {viewer: 'https://visor.test/1', device: 'iphone', supportsMixed: true, clipboard: 'denied'},
+    {viewer: 'https://visor.test/1', device: 'ipad', supportsMixed: true, clipboard: 'denied'},
+    {viewer: 'https://visor.test/1', device: 'android', supportsMixed: false, clipboard: 'available'},
+])('prepares the PDF and optional viewer link ($viewer) on $device (mixed: $supportsMixed, clipboard: $clipboard)', async ({viewer, device, supportsMixed, clipboard}) => {
     setStudies([{
         id: 'one',
         driveFileId: 'one',
@@ -147,11 +165,16 @@ it.each([
     const share = vi.fn().mockResolvedValue(undefined);
     const copy = vi.fn().mockResolvedValue(undefined);
     if (clipboard === 'denied') copy.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+    const userAgent = device === 'android' ? 'Mozilla/5.0 (Linux; Android 15)'
+        : device === 'iphone' ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
+        : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)';
     vi.stubGlobal('navigator', Object.create(navigator, {
         share: {value: share},
-        canShare: {value: (data: ShareData) => supportsMixed || !data.files?.length || !data.text},
+        canShare: {value: (data: ShareData) => supportsMixed || !data.files?.length || !(data.text || data.url)},
         clipboard: {value: {writeText: copy}},
         userActivation: {value: {isActive: clipboard !== 'activation-expired'}},
+        userAgent: {value: userAgent},
+        maxTouchPoints: {value: device === 'desktop' ? 0 : 5},
     }));
     document.body.append(root);
     await act(() => {
@@ -166,15 +189,15 @@ it.each([
     if (viewer) {
         await act(() => root.querySelectorAll<HTMLInputElement>('.share-options input')[1]!.click());
     }
-    await act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-    await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
+    await vi.waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(confirm().textContent?.trim()).toBe('Compartir');
     expect(share).not.toHaveBeenCalled();
-    const shareOnly = root.querySelector<HTMLButtonElement>('#share-files-only');
-    if (viewer) {
-        expect(shareOnly?.textContent?.trim()).toBe('Compartir informe');
-        await act(async () => shareOnly!.click());
+    expect([...root.querySelectorAll('button')].map(button => button.textContent?.trim())).not.toContain('Preparar archivo');
+    expect(root.querySelector('[aria-label="Descargas individuales"]')).toBeNull();
+    const shareTogether = Boolean(viewer && device !== 'desktop' && supportsMixed);
+    if (shareTogether) expect(root.textContent).not.toContain('se copia automáticamente');
+    await shareSelected();
+    if (viewer && !shareTogether) {
         expect(copy).toHaveBeenCalledExactlyOnceWith(viewer);
         if (clipboard !== 'available') {
             expect(share).not.toHaveBeenCalled();
@@ -183,35 +206,20 @@ it.each([
             } else {
                 await vi.waitFor(() => expect(root.querySelector('#share-error')?.textContent).toContain('Volvé a tocar'));
             }
-            await act(async () => shareOnly!.click());
+            await shareSelected();
         }
-        await vi.waitFor(() => expect(share).toHaveBeenCalledExactlyOnceWith({files: [expect.any(File)]}));
-        expect(copy.mock.invocationCallOrder[0]).toBeLessThan(share.mock.invocationCallOrder[0]!);
-        expect(await (share.mock.calls[0]![0].files[0] as File).text()).toBe('%PDF-prueba');
-        expect(root.querySelector('dialog[open]')).not.toBeNull();
-        if (clipboard === 'available') {
-            share.mockClear();
-            copy.mockClear();
-            await act(async () => shareOnly!.click());
-            expect(copy).toHaveBeenCalledExactlyOnceWith(viewer);
-            await vi.waitFor(() => expect(share).toHaveBeenCalledExactlyOnceWith({files: [expect.any(File)]}));
-        }
-        share.mockClear();
     } else {
-        expect(shareOnly).toBeNull();
+        expect(copy).not.toHaveBeenCalled();
     }
-    if (!supportsMixed) {
-        expect(root.querySelector('#share-send')).toBeNull();
-        return;
+    const expectedData = shareTogether ? {files: [expect.any(File)], url: viewer} : {files: [expect.any(File)]};
+    await vi.waitFor(() => expect(share).toHaveBeenCalledExactlyOnceWith(expectedData));
+    if (viewer && !shareTogether) {
+        expect(copy.mock.invocationCallOrder[0]).toBeLessThan(share.mock.invocationCallOrder[0]!);
     }
-    await act(async () => {
-        root.querySelector<HTMLButtonElement>('#share-send')!.click();
-    });
-    expect(share).toHaveBeenCalledOnce();
-    const payload = share.mock.calls[0]![0];
-    expect(payload.files[0].name).toBe('2024-01-01 Estudio.pdf');
-    expect(payload.text).toBe(viewer || undefined);
-    expect(payload.url).toBeUndefined();
+    const file = share.mock.calls[0]![0].files[0] as File;
+    expect(file.name).toBe('2024-01-01 Estudio.pdf');
+    expect(await file.text()).toBe('%PDF-prueba');
+    await vi.waitFor(() => expect(root.querySelector('dialog[open]')).toBeNull());
 });
 
 it('requires reviewing the selected version if the study refreshes while the dialog is open', async () => {
@@ -222,7 +230,8 @@ it('requires reviewing the selected version if the study refreshes while the dia
     };
     setStudies([original]);
     vi.spyOn(driveAuth, 'getAccessToken').mockResolvedValue('token');
-    const loadAttachment = vi.spyOn(driveStudyRepo, 'getDocumentFile');
+    const share = mockNativeSharing();
+    vi.spyOn(driveStudyRepo, 'getDocumentFile').mockResolvedValue(new File(['%PDF-prueba'], 'source.pdf', {type: 'application/pdf'}));
     document.body.append(root);
     await act(() => {
         render(h(ShareDialog, {
@@ -231,13 +240,14 @@ it('requires reviewing the selected version if the study refreshes while the dia
         }), root);
         setSharingStudyId('one');
     });
+    await vi.waitFor(() => expect(confirm().disabled).toBe(false));
     await act(() => setStudies([{...original, revision: '2', reportName: 'otro.pdf'}]));
     await act(() => {
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     });
     await vi.waitFor(() => expect(root.querySelector('#share-error')?.textContent).toContain('cambió en Drive'));
-    expect(loadAttachment).not.toHaveBeenCalled();
-    expect(root.querySelector('#share-send')).toBeNull();
+    expect(share).not.toHaveBeenCalled();
+    expect(confirm().disabled).toBe(true);
 });
 
 it('can prepare another study after closing while retrieval is in progress', async () => {
@@ -254,6 +264,7 @@ it('can prepare another study after closing while retrieval is in progress', asy
     const delayed = Promise.withResolvers<File>();
     const retrieve = async (id: string) => id === 'one' ? delayed.promise : pdf;
     vi.spyOn(driveStudyRepo, 'getDocumentFile').mockImplementation(retrieve);
+    const share = mockNativeSharing();
     document.body.append(root);
     await act(() => {
         render(h(ShareDialog, {
@@ -262,22 +273,14 @@ it('can prepare another study after closing while retrieval is in progress', asy
         }), root);
         setSharingStudyId('one');
     });
-    const submit = () => act(() => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-    await submit();
-    await vi.waitFor(() => expect(root.querySelector('#share-confirm')?.textContent).toContain('Preparando'));
+    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toContain('Cargando'));
+    expect(confirm().disabled).toBe(true);
     await act(() => root.querySelector<HTMLButtonElement>('button[aria-label="Cerrar"]')!.click());
     await act(() => setSharingStudyId('two'));
-    const confirm = root.querySelector<HTMLButtonElement>('#share-confirm')!;
-    expect(confirm.disabled).toBe(false);
-    await submit();
-    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir'));
-    expect(root.textContent).toContain('Descargar 2024-01-01 Estudio dos.pdf');
+    await vi.waitFor(() => expect(confirm().disabled).toBe(false));
     await act(() => delayed.resolve(pdf));
-    expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir');
-    expect(root.textContent).toContain('Descargar 2024-01-01 Estudio dos.pdf');
-    expect(root.textContent).not.toContain('Estudio uno');
+    await shareSelected();
+    expect(share.mock.calls[0]![0].files[0].name).toBe('2024-01-01 Estudio dos.pdf');
 });
 
 it('shares a photo under its original image format', async () => {
@@ -301,12 +304,7 @@ it('shares a photo under its original image format', async () => {
         setSharingStudyId('foto');
     });
 
-    expect(root.querySelector<HTMLButtonElement>('#share-confirm')?.disabled).toBe(false);
-    await act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-    await vi.waitFor(() => expect(root.textContent).toContain('Listo para compartir'));
-    await act(async () => root.querySelector<HTMLButtonElement>('#share-send')!.click());
+    await shareSelected();
 
     const shared = share.mock.calls[0]![0].files[0] as File;
     expect(shared.name).toBe('2024-03-18 Informe fotografiado.png');
@@ -348,8 +346,12 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
         new File([`%PDF-${id}`], `${id}.pdf`, {type: 'application/pdf'}),
     );
     const share = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'share', {configurable: true, value: share});
-    Object.defineProperty(navigator, 'canShare', {configurable: true, value: () => true});
+    const copy = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', Object.create(navigator, {
+        share: {value: share}, canShare: {value: () => true}, clipboard: {value: {writeText: copy}},
+        userAgent: {value: navigator.userAgent},
+        maxTouchPoints: {value: 0},
+    }));
     document.body.append(root);
 
     await act(() => {
@@ -370,25 +372,12 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
         viewerOne.click();
     });
 
-    await act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-
-    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir'));
-    expect(root.querySelector('[role="status"]')?.textContent).not.toContain('https://visor.test/1');
-    const downloadLabels = [...root.querySelectorAll('.dialog-scroll-body [aria-label="Descargas individuales"] button')]
-        .map((button) => button.textContent);
-    expect(downloadLabels).toEqual([
-        'Descargar 2024-03-10 Análisis.pdf',
-        'Descargar 2024-03-10 Análisis-2.pdf',
-    ]);
-    expect(root.querySelector('#share-download-zip')).toBeNull();
-
-    await act(async () => root.querySelector<HTMLButtonElement>('#share-send')!.click());
+    await shareSelected();
+    expect(copy).toHaveBeenCalledExactlyOnceWith('https://visor.test/1');
 
     expect(share).toHaveBeenCalledOnce();
     const payload = share.mock.calls[0]![0];
-    expect(payload.text).toBe('https://visor.test/1');
+    expect(payload.text).toBeUndefined();
     expect(payload.url).toBeUndefined();
     expect(payload.files.map((file: File) => file.name)).toEqual([
         '2024-03-10 Análisis.pdf',
@@ -396,7 +385,7 @@ it('shares multiple selected studies, lets user toggle each source and deduplica
     ]);
 });
 
-it('downloads each prepared file separately when multiple files are selected', async () => {
+it('shares only the selected report after changing the attachment selection', async () => {
     const base = {
         date: '2024-03-10',
         types: ['Otro'],
@@ -434,11 +423,7 @@ it('downloads each prepared file separately when multiple files are selected', a
             ? new File([pdfBytes], 'uno.pdf', {type: 'application/pdf'})
             : new File([pngBytes], 'foto.png', {type: 'image/png'}),
     );
-    const createUrl = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:download-test');
-    Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createUrl});
-    Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: vi.fn()});
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
-    });
+    const share = mockNativeSharing();
     document.body.append(root);
 
     await act(() => {
@@ -450,28 +435,15 @@ it('downloads each prepared file separately when multiple files are selected', a
     });
 
     await act(() => {
-        root.querySelector<HTMLInputElement>('input[data-share-study="one"][data-share-kind="viewer"]')!.click();
+        root.querySelector<HTMLInputElement>('input[data-share-study="one"][data-share-kind="attachment"]')!.click();
     });
-
-    await act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-
-    await vi.waitFor(() => expect(root.querySelectorAll('[aria-label="Descargas individuales"] button')).toHaveLength(2));
-    const downloadButtons = [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Descargas individuales"] button')];
-    await act(() => downloadButtons.forEach(button => button.click()));
-    expect(root.querySelector('#share-download-zip')).toBeNull();
-    expect(createUrl).toHaveBeenCalledTimes(2);
-    const downloadedFiles = createUrl.mock.calls.map(([file]) => file as File);
-    expect(downloadedFiles.map(file => file.name)).toEqual([
-        '2024-03-10 Laboratorio.pdf',
-        '2024-03-10 Radiografía.png',
-    ]);
-    expect(await downloadedFiles[0]!.text()).toBe(pdfBytes);
-    expect(new Uint8Array(await downloadedFiles[1]!.arrayBuffer())).toEqual(pngBytes);
+    await shareSelected();
+    const files = share.mock.calls[0]![0].files as File[];
+    expect(files.map(file => file.name)).toEqual(['2024-03-10 Radiografía.png']);
+    expect(new Uint8Array(await files[0]!.arrayBuffer())).toEqual(pngBytes);
 });
 
-it('combines multiple selected viewer links in ShareData.text and WhatsApp/email links', async () => {
+it('combines multiple selected viewer links in ShareData.text', async () => {
     const base = {
         date: '2024-03-10',
         types: ['Otro'],
@@ -499,11 +471,7 @@ it('combines multiple selected viewer links in ShareData.text and WhatsApp/email
     });
 
     const expectedText = 'Estudio A: https://visor.test/1\nEstudio B: https://visor.test/2';
-    const links = [...root.querySelectorAll<HTMLAnchorElement>('.share-links a')];
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-        `https://wa.me/?text=${encodeURIComponent(expectedText)}`,
-        `mailto:?body=${encodeURIComponent(expectedText)}`,
-    ]);
+    expect(root.querySelector('.share-links a')).toBeNull();
 
     await act(async () => {
         root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
@@ -549,33 +517,18 @@ it('defaults the share filename to the study attachment name instead of reportNa
     const input = root.querySelector<HTMLInputElement>('.share-filename-field input')!;
     expect(input.value).toBe('2026-06-12 Densitometría.pdf');
 
-    await act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-    await vi.waitFor(() => expect(root.querySelector('[role="status"]')?.textContent).toBe('Listo para compartir'));
-    expect(root.textContent).toContain('Descargar 2026-06-12 Densitometría.pdf');
-
-    await act(() => {
-        const back = [...root.querySelectorAll('button')].find((button) => button.textContent === 'Volver')!;
-        back.click();
-    });
+    await vi.waitFor(() => expect(confirm().disabled).toBe(false));
     await act(() => {
         input.value = 'mi-estudio-personalizado';
         input.dispatchEvent(new Event('input', {bubbles: true}));
     });
-    await act(async () => {
-        root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    });
-    await vi.waitFor(() => expect(root.querySelector('#share-send')).not.toBeNull());
-    await act(async () => {
-        root.querySelector<HTMLButtonElement>('#share-send')!.click();
-    });
+    await shareSelected();
 
     expect(share).toHaveBeenCalledOnce();
     expect(share.mock.calls[0]![0].files[0].name).toBe('mi-estudio-personalizado.pdf');
 });
 
-it.each([false, true])('offers a report download and link copying when file sharing is unavailable (text sharing: %s)', async (supportsTextSharing) => {
+it.each([false, true])('keeps direct sharing unavailable when file sharing is unsupported (text sharing: %s)', async (supportsTextSharing) => {
   const viewer = 'https://visor.test/1';
   setStudies([
     {
@@ -606,12 +559,10 @@ it.each([false, true])('offers a report download and link copying when file shar
       // Older implementations may accept mixed content while ignoring the files member.
       canShare: { value: (data: ShareData) => supportsTextSharing && Boolean(data.text || data.url) },
       clipboard: { value: { writeText: copy } },
+      userAgent: { value: navigator.userAgent },
+      maxTouchPoints: { value: 0 },
     })
   );
-  const createUrl = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:download-test');
-  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createUrl });
-  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   document.body.append(root);
   await act(() => {
     render(
@@ -621,33 +572,10 @@ it.each([false, true])('offers a report download and link copying when file shar
     setSharingStudyId('one');
   });
   await act(() => root.querySelectorAll<HTMLInputElement>('.share-options input')[1]!.click());
-  await act(async () => {
-    root
-      .querySelector('form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  });
-  await vi.waitFor(() =>
-    expect(root.querySelector('[aria-label="Descargas individuales"] button')).not.toBeNull()
-  );
-  expect(root.querySelector('#share-download-zip')).toBeNull();
-  expect(root.querySelector('#share-send')).toBeNull();
+  await vi.waitFor(() => expect(root.textContent).toContain('Este navegador no permite compartir los informes'));
+  expect(confirm().disabled).toBe(true);
   expect(share).not.toHaveBeenCalled();
-  expect(root.querySelector('.share-links a')).toBeNull();
-  const copyButton = [...root.querySelectorAll('button')].find(
-    button => button.textContent === 'Copiar enlace al visor'
-  )!;
-  await act(async () => copyButton.click());
-  expect(copy).toHaveBeenCalledExactlyOnceWith(viewer);
-  expect(copyButton.textContent).toBe('Enlace copiado');
-  await act(() =>
-    root.querySelector<HTMLButtonElement>('[aria-label="Descargas individuales"] button')!.click()
-  );
-  expect(createUrl).toHaveBeenCalledOnce();
-  const file = createUrl.mock.calls[0]![0] as File;
-  expect(file.name).toBe('2024-03-10 Laboratorio.pdf');
-  expect(await file.text()).toBe('%PDF-uno');
-
-  copy.mockRejectedValueOnce(new Error('Clipboard unavailable'));
-  await act(async () => copyButton.click());
-  expect(root.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(viewer);
+  expect(copy).not.toHaveBeenCalled();
+  expect(root.querySelector('[aria-label="Descargas individuales"]')).toBeNull();
+  expect([...root.querySelectorAll('button')].map(button => button.textContent?.trim())).not.toContain('Copiar enlace al visor');
 });
