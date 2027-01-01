@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.0.0",
-    "@tanstack/virtual-core": "^3.19.11",
+    "@tanstack/virtual-core": "^3.22.3",
     "@tesseract.js-data/spa": "1.0.0",
     "comlink": "^4.4.2",
     "jszip": "^3.10.2",
